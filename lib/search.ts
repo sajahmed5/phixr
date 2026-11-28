@@ -255,13 +255,20 @@ export async function searchPosts(
  * showed so tapping a result opens a swipe deck. Returns raw cards (useDeck
  * resolves media). Stateful offset in a closure — build once per (mode,q,tag).
  */
-export function makeSearchDeckFetcher(opts: { mode: SearchMode; q?: string; tag?: string; start?: number }): FetchBatch {
+export function makeSearchDeckFetcher(opts: {
+  mode: SearchMode;
+  q?: string;
+  tag?: string;
+  start?: number;
+  /** The chip that was on in the grid, so the deck pages through the same results. */
+  category?: SearchCategory;
+}): FetchBatch {
   let offset = Math.max(0, opts.start ?? 0);
   return async () => {
     const fn = opts.tag ? 'search_posts_by_tag' : opts.mode === 'local' ? 'search_posts_local' : 'search_posts';
     const params = opts.tag
       ? { _name: opts.tag, _limit: PAGE, _offset: offset }
-      : { _q: opts.q ?? '', _limit: PAGE, _offset: offset };
+      : { _q: opts.q ?? '', _limit: PAGE, _offset: offset, _category: opts.category ?? null };
     const { data, error } = await supabase.rpc(fn, params);
     if (error) throw error;
     offset += PAGE;

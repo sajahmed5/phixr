@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DeckView } from '@/components/deck/deck-view';
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
-import { makeSearchDeckFetcher, type SearchMode } from '@/lib/search';
+import { makeSearchDeckFetcher, SEARCH_CATEGORIES, type SearchCategory, type SearchMode } from '@/lib/search';
 
 /**
  * A swipe deck seeded from a search result set (spec §12: "tapping opens a deck
@@ -16,7 +16,13 @@ import { makeSearchDeckFetcher, type SearchMode } from '@/lib/search';
  * tapped item.
  */
 export default function SearchDeckScreen() {
-  const { mode, q, tag, start } = useLocalSearchParams<{ mode?: string; q?: string; tag?: string; start?: string }>();
+  const { mode, q, tag, start, category } = useLocalSearchParams<{
+    mode?: string;
+    q?: string;
+    tag?: string;
+    start?: string;
+    category?: string;
+  }>();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -27,11 +33,13 @@ export default function SearchDeckScreen() {
         q,
         tag,
         start: Number(start ?? 0),
+        category: (SEARCH_CATEGORIES.find((c) => c.key === category)?.key ?? null) as SearchCategory,
       }),
-    [mode, q, tag, start],
+    [mode, q, tag, start, category],
   );
 
-  const title = tag ? `#${tag}` : q ? `“${q}”` : 'Results';
+  const chip = SEARCH_CATEGORIES.find((c) => c.key === category)?.label;
+  const title = tag ? `#${tag}` : q ? `“${q}”${chip ? ` · ${chip}` : ''}` : (chip ?? 'Results');
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.background, paddingTop: insets.top }}>
