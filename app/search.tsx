@@ -134,6 +134,10 @@ export default function SearchScreen() {
 
   const q = debounced;
   const empty = q.length === 0;
+  // A category chip works on its own (28 Nov): with nothing typed, Food / Drink / Shops /
+  // Things to do browse every photo in that group instead of showing recents.
+  const browsing = empty && !!category && (mode === 'worldwide' || mode === 'local');
+  const noQuery = empty && !browsing;
 
   // Run the active search whenever mode or query changes.
   const runSearch = useCallback(async () => {
@@ -153,7 +157,7 @@ export default function SearchScreen() {
       }
       return;
     }
-    if (empty) {
+    if (noQuery) {
       // Worldwide/Local/Accounts show recents (not results) on an empty field.
       setPosts([]);
       setAccounts([]);
@@ -185,7 +189,7 @@ export default function SearchScreen() {
     } finally {
       if (id === runId.current) setLoading(false);
     }
-  }, [mode, q, empty, category]);
+  }, [mode, q, empty, noQuery, category]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- data-loader; runSearch sets loading/results internally
@@ -193,7 +197,7 @@ export default function SearchScreen() {
   }, [runSearch]);
 
   const loadMore = useCallback(async () => {
-    if (loadingMore || !hasMore || empty || mode === 'tags') return;
+    if (loadingMore || !hasMore || noQuery || mode === 'tags') return;
     const id = runId.current;
     setLoadingMore(true);
     offset.current += mode === 'accounts' ? ACCOUNTS_PAGE : PAGE;
@@ -214,7 +218,7 @@ export default function SearchScreen() {
     } finally {
       if (id === runId.current) setLoadingMore(false);
     }
-  }, [loadingMore, hasMore, empty, mode, q, category]);
+  }, [loadingMore, hasMore, noQuery, mode, q, category]);
 
   const remember = useCallback(() => {
     if (q.length >= 2) {
@@ -227,13 +231,14 @@ export default function SearchScreen() {
   const openDeck = useCallback(
     (start: number) => {
       remember();
-      router.push({ pathname: '/deck', params: { mode, q, start: String(start) } });
+      // The chip goes with it, so the swipe deck shows the same photos as the grid.
+      router.push({ pathname: '/deck', params: { mode, q, start: String(start), ...(category ? { category } : {}) } });
     },
-    [mode, q, remember],
+    [mode, q, category, remember],
   );
 
   // ---- render helpers -------------------------------------------------------
-  const showRecents = empty && mode !== 'tags' && recents.length > 0;
+  const showRecents = noQuery && mode !== 'tags' && recents.length > 0;
 
   return (
     <ThemedView style={{ flex: 1 }}>
@@ -340,7 +345,7 @@ export default function SearchScreen() {
       ) : null}
 
       {/* Part 7D: sponsored placements — always labelled, always real distance. */}
-      {mode === 'local' && localView === 'grid' && !empty && sponsored.length > 0 ? (
+      {mode === 'local' && localView === 'grid' && !noQuery && sponsored.length > 0 ? (
         <View style={styles.sponsoredWrap}>
           {sponsored.map((sp) => (
             <Pressable
@@ -439,7 +444,7 @@ export default function SearchScreen() {
         <PostsGrid
           data={posts}
           related={mode === 'worldwide' ? related : []}
-          empty={empty}
+          empty={noQuery}
           mode={mode}
           localReady={mode !== 'local' || !!(settings && (settings.center_label || settings.has_actual_location))}
           onOpen={openDeck}
