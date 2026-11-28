@@ -112,6 +112,16 @@ export function decodeCell(cell: string): { lat: number; lon: number } | null {
   return { lat: (latLo + latHi) / 2, lon: (lonLo + lonHi) / 2 };
 }
 
+/** Whether location is already allowed — checks without ever showing the prompt. */
+export async function hasLocationPermission(): Promise<boolean> {
+  try {
+    const { status } = await Location.getForegroundPermissionsAsync();
+    return status === 'granted';
+  } catch {
+    return false;
+  }
+}
+
 /** Request permission + read the device's current position. Returns null if denied. */
 export async function getCurrentCoords(): Promise<{ lat: number; lon: number } | null> {
   try {

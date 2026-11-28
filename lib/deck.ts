@@ -123,7 +123,7 @@ export async function fetchDiscover(limit = 30): Promise<DeckCard[]> {
  * RPCs predate places; a client-side merge keeps their 300-line ranking bodies
  * untouched. RLS applies, and a failure costs only the pins, never the feed.
  */
-async function withLocationLabels(cards: DeckCard[]): Promise<DeckCard[]> {
+export async function withLocationLabels(cards: DeckCard[]): Promise<DeckCard[]> {
   if (cards.length === 0) return cards;
   try {
     const places = await getPostPlaces(cards.map((c) => c.id));

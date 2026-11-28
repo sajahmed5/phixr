@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-import type { DeckCard, FetchBatch } from '@/lib/deck';
+import { withLocationLabels, type DeckCard, type FetchBatch } from '@/lib/deck';
 import { resolveThumbMedia } from '@/lib/media';
 import { getCurrentCoords } from '@/lib/location';
 import { supabase } from '@/lib/supabase';
@@ -101,6 +101,29 @@ export type MapPin = {
 /** `since` (ISO time): only posts made after it — the map's "This week". */
 export async function getMapPins(q: string, category: SearchCategory, since: string | null = null): Promise<MapPin[]> {
   const { data, error } = await supabase.rpc('get_map_pins', {
+    _q: q.trim() || null,
+    _category: category,
+    _since: since,
+  });
+  if (error) throw error;
+  return (data ?? []) as MapPin[];
+}
+
+/**
+ * #82: photo pins for the area the map is SHOWING, anywhere in the world (scroll to
+ * Bangkok, see Bangkok). Same filters and privacy as getMapPins; only the area differs.
+ */
+export async function getMapPinsInView(
+  bounds: MapBounds,
+  q: string,
+  category: SearchCategory,
+  since: string | null = null,
+): Promise<MapPin[]> {
+  const { data, error } = await supabase.rpc('get_map_pins_in_view', {
+    _north: bounds.north,
+    _south: bounds.south,
+    _east: bounds.east,
+    _west: bounds.west,
     _q: q.trim() || null,
     _category: category,
     _since: since,
@@ -242,7 +265,8 @@ export function makeSearchDeckFetcher(opts: { mode: SearchMode; q?: string; tag?
     const { data, error } = await supabase.rpc(fn, params);
     if (error) throw error;
     offset += PAGE;
-    return (data ?? []) as DeckCard[];
+    // #85: same place lookup as the home feed, so the place pill shows here too.
+    return withLocationLabels((data ?? []) as DeckCard[]);
   };
 }
 

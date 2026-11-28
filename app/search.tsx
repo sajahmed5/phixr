@@ -5,8 +5,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   StyleSheet,
   TextInput,
@@ -387,7 +385,9 @@ export default function SearchScreen() {
             setRecents([]);
           }}
         />
-      ) : loading ? (
+      ) : loading && !(mode === 'local' && localView === 'map') ? (
+        // #83: the map stays on screen while a new search loads — swapping it for a
+        // spinner rebuilt it from scratch, which threw the view back to your location.
         <View style={styles.center}>
           <ActivityIndicator color={theme.textSecondary} />
         </View>
@@ -426,7 +426,15 @@ export default function SearchScreen() {
       ) : mode === 'local' && localView === 'map' ? (
         // #71: the map browses the same result set as the grid — pins follow
         // the live query and chip.
-        <LocalMap query={query} category={category} sponsored={sponsored} />
+        <LocalMap
+          query={query}
+          category={category}
+          sponsored={sponsored}
+          // Where the map opens: changes only when you pick a place, go back to your
+          // location or change the radius — never on a new search (#83).
+          viewKey={settings ? `${settings.center_label ?? ''}|${settings.has_actual_location}|${settings.radius_miles}` : null}
+          radiusMiles={settings?.radius_miles ?? 10}
+        />
       ) : (
         <PostsGrid
           data={posts}
@@ -495,19 +503,20 @@ function RelocationBar({
         <ThemedText type="small" numberOfLines={1} style={{ flex: 1 }}>
           Searching: <ThemedText type="smallBold">{where}</ThemedText>
         </ThemedText>
-        <Pressable onPress={onOpen} hitSlop={6}>
+        {/* #87: "Change" alone wasn't clear — say what it changes. */}
+        <Pressable onPress={onOpen} hitSlop={6} accessibilityRole="button">
           <ThemedText type="small" style={{ color: theme.tint, fontWeight: '700' }}>
-            Change
+            Change location
           </ThemedText>
         </Pressable>
-        {relocated ? (
-          <Pressable onPress={onReset} hitSlop={6}>
-            <ThemedText type="small" style={{ color: theme.textSecondary }}>
-              Reset
-            </ThemedText>
-          </Pressable>
-        ) : null}
       </View>
+      {relocated ? (
+        <Pressable onPress={onReset} hitSlop={6} style={{ marginTop: 6, alignSelf: 'flex-start' }} accessibilityRole="button">
+          <ThemedText type="small" style={{ color: theme.textSecondary, fontWeight: '600' }}>
+            Use my location
+          </ThemedText>
+        </Pressable>
+      ) : null}
       {/* Only reachable when auto-capture failed (permission denied) — the retry path. */}
       {!relocated && !settings?.has_actual_location ? (
         <Pressable onPress={onUseMine} hitSlop={6} style={{ marginTop: 6 }}>
@@ -801,7 +810,7 @@ function PostsGrid({
   const loose = mode === 'local' && venueGroups.length > 0 ? data.filter((p) => !p.venue_id) : data;
 
   if (mode === 'local' && !localReady) {
-    return <EmptyState icon="location-outline" text="Set a place to search nearby — tap Change above." />;
+    return <EmptyState icon="location-outline" text="Set a place to search nearby — tap Change location above." />;
   }
   if (empty) {
     // No query → a "discover" grid of popular posts (ranked by your tag interests +
@@ -927,6 +936,9 @@ function PlaceSearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (p
   const [q, setQ] = useState('');
   const [results, setResults] = useState<GeoPlace[]>([]);
   const [loading, setLoading] = useState(false);
+  // The term the current results are for — "No places found" only once a lookup for
+  // what's typed has actually come back (it flashed while typing before).
+  const [doneFor, setDoneFor] = useState('');
   const rid = useRef(0);
 
   useEffect(() => {
@@ -944,7 +956,10 @@ function PlaceSearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (p
       } catch {
         if (id === rid.current) setResults([]);
       } finally {
-        if (id === rid.current) setLoading(false);
+        if (id === rid.current) {
+          setLoading(false);
+          setDoneFor(term);
+        }
       }
     }, 400);
     return () => clearTimeout(t);
@@ -953,9 +968,8 @@ function PlaceSearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (p
   return (
     <View style={styles.sheetOverlay}>
       <Pressable style={styles.sheetBackdrop} onPress={onClose} accessibilityLabel="Close" />
-      {/* #31: the input autofocuses, so without this the keyboard slid straight over
-          the bottom-anchored sheet and you typed blind. */}
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      {/* #86: the panel drops down from the TOP, results listed straight under the box.
+          Bottom-anchored (#31), the keyboard covered the results however it was padded. */}
       <ThemedView style={[styles.sheet, { borderColor: theme.border }]}>
         <View style={styles.sheetHead}>
           <ThemedText type="subtitle">Search a place</ThemedText>
@@ -985,7 +999,7 @@ function PlaceSearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (p
             data={results}
             keyExtractor={(p, i) => `${p.label}:${i}`}
             keyboardShouldPersistTaps="handled"
-            style={{ maxHeight: 320 }}
+            style={{ maxHeight: 260 }}
             renderItem={({ item }) => (
               <Pressable onPress={() => onPick(item)} style={[styles.placeRow, { borderColor: theme.border }]}>
                 <Ionicons name="pin-outline" size={16} color={theme.textSecondary} />
@@ -995,7 +1009,7 @@ function PlaceSearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (p
               </Pressable>
             )}
             ListEmptyComponent={
-              q.trim().length >= 2 ? (
+              q.trim().length >= 2 && doneFor === q.trim() ? (
                 <ThemedText type="small" themeColor="textSecondary" style={{ padding: 12 }}>
                   No places found.
                 </ThemedText>
@@ -1004,7 +1018,6 @@ function PlaceSearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (p
           />
         )}
       </ThemedView>
-      </KeyboardAvoidingView>
     </View>
   );
 }
@@ -1179,9 +1192,9 @@ const styles = StyleSheet.create({
   relocRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   radii: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
   chip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1 },
-  sheetOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-end' },
+  sheetOverlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'flex-start' },
   sheetBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.5)' },
-  sheet: { borderTopLeftRadius: 18, borderTopRightRadius: 18, borderWidth: 1, padding: 16, paddingBottom: 28 },
+  sheet: { borderBottomLeftRadius: 18, borderBottomRightRadius: 18, borderWidth: 1, borderTopWidth: 0, padding: 16, paddingBottom: 12 },
   sheetHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   placeRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
 });

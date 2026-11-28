@@ -67,6 +67,11 @@ export const SwipeCard = memo(function SwipeCard({
   const router = useRouter();
   const { width } = useWindowDimensions();
   const tagFit = fitTags(card.tags, width - 36);
+  // #84: tapping "+N" opens the row out to every tag (wrapping). Keyed by card id, so
+  // the next card always starts folded without an effect to reset it.
+  const [tagsOpenFor, setTagsOpenFor] = useState<string | null>(null);
+  const tagsOpen = tagsOpenFor === card.id;
+  const visibleTags = tagsOpen ? card.tags : tagFit.shown;
   const [scrimBox, setScrimBox] = useState({ w: 0, h: 0 });
   // Sensitive cover (6B): covered until the viewer taps. Server never sends
   // sensitive cards to minors, so reaching here means an adult viewer.
@@ -259,8 +264,8 @@ export const SwipeCard = memo(function SwipeCard({
         ) : null}
 
         {card.tags.length > 0 ? (
-          <View style={styles.tagRow} pointerEvents="box-none">
-            {tagFit.shown.map((t) => (
+          <View style={[styles.tagRow, tagsOpen && styles.tagRowOpen]} pointerEvents="box-none">
+            {visibleTags.map((t) => (
               <Pressable
                 key={t}
                 onPress={isActive && onOpenTag ? () => onOpenTag(t) : undefined}
@@ -274,10 +279,18 @@ export const SwipeCard = memo(function SwipeCard({
                 </ThemedText>
               </Pressable>
             ))}
-            {tagFit.hidden > 0 ? (
-              <ThemedText type="small" style={styles.tagMore}>
-                +{tagFit.hidden}
-              </ThemedText>
+            {tagFit.hidden > 0 && !tagsOpen ? (
+              <Pressable
+                onPress={isActive ? () => setTagsOpenFor(card.id) : undefined}
+                disabled={!isActive}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={`Show ${tagFit.hidden} more tag${tagFit.hidden === 1 ? '' : 's'}`}
+                style={({ pressed }) => pressed && { opacity: 0.6 }}>
+                <ThemedText type="small" style={styles.tagMore}>
+                  +{tagFit.hidden}
+                </ThemedText>
+              </Pressable>
             ) : null}
           </View>
         ) : null}
@@ -418,6 +431,7 @@ const styles = StyleSheet.create({
   onMedia: { color: '#fff', ...textShadow },
   onMediaDim: { color: 'rgba(255,255,255,0.85)' },
   tagRow: { flexDirection: 'row', flexWrap: 'nowrap', columnGap: 10, overflow: 'hidden' },
+  tagRowOpen: { flexWrap: 'wrap', rowGap: 4 },
   tagMore: { color: 'rgba(255,255,255,0.85)', ...textShadow },
   placePill: {
     flexDirection: 'row',

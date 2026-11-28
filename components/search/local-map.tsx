@@ -4,19 +4,21 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
 import MapView, { Marker, type Region } from 'react-native-maps';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { getVenueBusiness, recordBusinessInsight, type VenueBusiness } from '@/lib/business';
-import { decodeCell } from '@/lib/location';
+import { notify } from '@/lib/confirm';
+import { decodeCell, getCurrentCoords, hasLocationPermission } from '@/lib/location';
 import { mediaSource, signMediaPaths } from '@/lib/media';
 import { setPendingPlace } from '@/lib/pending-place';
 import { placeHref, venuePartHref } from '@/lib/places';
 import {
   getCellPosts,
-  getMapPins,
+  getMapPinsInView,
   getMySearchCentre,
   getPlaceSuggestions,
   getVenuePosts,
@@ -88,6 +90,59 @@ const MAX_SUGGESTED = 8;
 /** Suggestion viewports snap outward to this grid (degrees), so small pans
  *  reuse the same request — here and in the server's cache. */
 const SUGGEST_GRID = 0.005;
+
+/** #82: pins are fetched for the visible area padded by this much on every side, so
+ *  small pans reuse the last answer instead of asking again. */
+const FETCH_PAD = 0.5;
+/** The server returns at most this many pins; a full answer means "zoom in for more",
+ *  so a smaller view inside it is always re-asked. */
+const PIN_LIMIT = 500;
+/** Pause after the map stops moving before asking for its pins. */
+const PAN_SETTLE_MS = 350;
+
+/**
+ * #83: the view you left the map at, kept across searches (and the map being rebuilt
+ * when you clear the box). Only a new search location or radius (`key`) resets it.
+ */
+let savedView: { key: string; region: Region } | null = null;
+function rememberView(key: string, region: Region) {
+  savedView = { key, region };
+}
+
+const normLon = (x: number) => ((((x + 180) % 360) + 360) % 360) - 180;
+
+function padBounds(r: Region, pad: number): MapBounds {
+  const halfLat = (r.latitudeDelta / 2) * (1 + 2 * pad);
+  const halfLon = (r.longitudeDelta / 2) * (1 + 2 * pad);
+  const world = halfLon * 2 >= 360;
+  return {
+    north: Math.min(85, r.latitude + halfLat),
+    south: Math.max(-85, r.latitude - halfLat),
+    east: world ? 180 : normLon(r.longitude + halfLon),
+    west: world ? -180 : normLon(r.longitude - halfLon),
+  };
+}
+
+/** Is the whole visible region inside bounds we already fetched? */
+function covers(b: MapBounds, r: Region): boolean {
+  const inner = padBounds(r, 0);
+  if (inner.north > b.north || inner.south < b.south) return false;
+  if (b.west === -180 && b.east === 180) return true;
+  if (b.west > b.east || inner.west > inner.east) return false; // antimeridian: just re-ask
+  return inner.west >= b.west && inner.east <= b.east;
+}
+
+/** The view that frames your search radius around your search centre. */
+function centreRegion(c: { lat: number; lon: number } | null, miles: number): Region {
+  if (!c) return { latitude: 54, longitude: -2.5, latitudeDelta: 9, longitudeDelta: 9 };
+  const latDelta = Math.max(0.02, (miles * 1609.34 * 2.2) / 111_320);
+  return {
+    latitude: c.lat,
+    longitude: c.lon,
+    latitudeDelta: latDelta,
+    longitudeDelta: latDelta / Math.max(Math.cos((c.lat * Math.PI) / 180), 0.2),
+  };
+}
 
 type VenuePin = MapPin & { lat: number; lon: number };
 /** An area pin: a coarse cell, or a ~300m square inside one (Stage 3).
@@ -195,18 +250,34 @@ export function LocalMap({
   query,
   category,
   sponsored,
+  viewKey,
+  radiusMiles,
 }: {
   query: string;
   category: SearchCategory;
   /** Passed down from the search screen's single fetch, so map + grid share
    *  one impression count per search. */
   sponsored?: SponsoredResult[];
+  /** Search location + radius; null until they've loaded. A change re-frames the map. */
+  viewKey: string | null;
+  radiusMiles: number;
 }) {
   const theme = useTheme();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const mapRef = useRef<MapView>(null);
   const [pins, setPins] = useState<MapPin[] | null>(null);
-  const [region, setRegion] = useState<Region | null>(null);
+  const [region, setRegion] = useState<Region | null>(() =>
+    viewKey && savedView?.key === viewKey ? savedView.region : null,
+  );
+  // The view key the map is currently framed for.
+  const framedKey = useRef<string | null>(viewKey && savedView?.key === viewKey ? viewKey : null);
+  const mapMounted = useRef(false);
+  const [mapSize, setMapSize] = useState({ w: 0, h: 0 });
+  // #81: the blue "you are here" dot — on once location is allowed.
+  const [showMe, setShowMe] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [loadingPins, setLoadingPins] = useState(false);
   const [selected, setSelected] = useState<Selected | null>(null);
   const [cardPosts, setCardPosts] = useState<CardPost[] | null>(null);
   // Part 13E: the verified claiming business's hours, links and offers.
@@ -243,43 +314,103 @@ export function LocalMap({
     return m;
   }, [pins]);
 
+  // Frame the map on your search centre + radius: on first open, and whenever you pick
+  // another place, go back to your location or change the radius. Never on a new
+  // search (#83) — the map stays where you left it.
   useEffect(() => {
+    if (!viewKey || framedKey.current === viewKey) return;
     let alive = true;
-    const since = thisWeek ? new Date(Date.now() - WEEK_MS).toISOString() : null;
-    void getMapPins(query, category, since)
-      .then((ps) => {
-        if (!alive) return;
-        setSelected(null); // a new search invalidates the open card
-        setPins(ps);
-        const coords = [
-          ...ps.filter((p) => p.lat != null && p.lon != null).map((p) => ({ lat: p.lat!, lon: p.lon! })),
-          ...ps
-            .filter((p) => p.kind === 'cell' && p.cell)
-            .map((p) => decodeCell(p.cell!))
-            .filter((c): c is { lat: number; lon: number } => !!c),
-        ];
-        if (coords.length > 0) {
-          const lats = coords.map((c) => c.lat);
-          const lons = coords.map((c) => c.lon);
-          setRegion({
-            latitude: (Math.max(...lats) + Math.min(...lats)) / 2,
-            longitude: (Math.max(...lons) + Math.min(...lons)) / 2,
-            latitudeDelta: Math.max(0.02, (Math.max(...lats) - Math.min(...lats)) * 1.4),
-            longitudeDelta: Math.max(0.02, (Math.max(...lons) - Math.min(...lons)) * 1.4),
-          });
-        } else if (query.trim() || category) {
-          // No photos match yet: still open the map at the search centre, at
-          // street zoom, so the real places matching the search can show.
-          void getMySearchCentre().then((c) => {
-            if (alive && c) setRegion({ latitude: c.lat, longitude: c.lon, latitudeDelta: 0.02, longitudeDelta: 0.02 });
-          });
-        }
-      })
-      .catch(() => alive && setPins([]));
+    void getMySearchCentre().then((c) => {
+      if (!alive) return;
+      framedKey.current = viewKey;
+      const r = centreRegion(c, radiusMiles);
+      if (mapMounted.current) {
+        mapRef.current?.animateToRegion(r, 350);
+        // Programmatic moves aren't reported back (see moveTo) — record it ourselves.
+        setTimeout(() => {
+          if (!alive) return;
+          setRegion(r);
+          rememberView(viewKey, r);
+        }, 400);
+      } else {
+        setRegion(r);
+      }
+    });
     return () => {
       alive = false;
     };
-  }, [query, category, thisWeek]);
+  }, [viewKey, radiusMiles]);
+
+  useEffect(() => {
+    void hasLocationPermission().then((ok) => ok && setShowMe(true));
+  }, []);
+
+  // #82: pins for the area the map is SHOWING, anywhere in the world. Asked again a
+  // moment after the map stops, unless the last answer already covers the view.
+  const filters = `${query.trim().toLowerCase()}|${category ?? ''}|${thisWeek}`;
+  const fetched = useRef<{ filters: string; bounds: MapBounds; full: boolean } | null>(null);
+  const reqId = useRef(0);
+  useEffect(() => {
+    if (!region) return;
+    const last = fetched.current;
+    const sameFilters = last?.filters === filters;
+    if (last && sameFilters && !last.full && covers(last.bounds, region)) return;
+    const t = setTimeout(
+      () => {
+        const id = ++reqId.current;
+        const bounds = padBounds(region, FETCH_PAD);
+        const since = thisWeek ? new Date(Date.now() - WEEK_MS).toISOString() : null;
+        setLoadingPins(true);
+        getMapPinsInView(bounds, query, category, since)
+          .then((ps) => {
+            if (id !== reqId.current) return;
+            if (!sameFilters) setSelected(null); // a new search invalidates the open card
+            fetched.current = { filters, bounds, full: ps.length >= PIN_LIMIT };
+            setPins(ps);
+          })
+          .catch(() => {
+            if (id === reqId.current) setPins((cur) => cur ?? []);
+          })
+          .finally(() => {
+            if (id === reqId.current) setLoadingPins(false);
+          });
+      },
+      sameFilters ? PAN_SETTLE_MS : 0,
+    );
+    return () => clearTimeout(t);
+  }, [region, filters, query, category, thisWeek]);
+
+  const onRegionChangeComplete = (r: Region) => {
+    setRegion(r);
+    if (viewKey) rememberView(viewKey, r);
+  };
+
+  // The map doesn't report where it ended up after a move WE make (animateToRegion),
+  // only after a finger drag — so report it ourselves once the animation is done, or
+  // the pins and the remembered view (#83) stay on the old spot.
+  const moveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const moveTo = (r: Region, ms: number) => {
+    mapRef.current?.animateToRegion(r, ms);
+    if (moveTimer.current) clearTimeout(moveTimer.current);
+    moveTimer.current = setTimeout(() => onRegionChangeComplete(r), ms + 50);
+  };
+  useEffect(() => () => {
+    if (moveTimer.current) clearTimeout(moveTimer.current);
+  }, []);
+
+  // #81: jump to where the phone is (asks for location the first time).
+  const findMe = async () => {
+    if (locating) return;
+    setLocating(true);
+    const c = await getCurrentCoords();
+    setLocating(false);
+    if (!c) {
+      notify('Location is off', 'Allow Phixr to use your location in Settings to jump to where you are.');
+      return;
+    }
+    setShowMe(true);
+    moveTo({ latitude: c.lat, longitude: c.lon, latitudeDelta: 0.02, longitudeDelta: 0.02 }, 400);
+  };
 
   // Stage 2: fetch suggested places for the settled street-zoom viewport.
   const suggestKey = useMemo(() => {
@@ -387,20 +518,6 @@ export function LocalMap({
     };
   }, [venuePins, sponsoredPins, sponsoredIds, region]);
 
-  // Stage 2: hollow pins take only the slots photo and sponsored pins leave,
-  // never a place already on the map as a photo pin. Places Phixr already
-  // has photos of (that just don't match this search) go first.
-  const hollowPins = useMemo(() => {
-    if (!region || region.latitudeDelta >= STREET_ZOOM_DELTA) return [];
-    const onMap = new Set([...venuePins.map((v) => v.id), ...sponsoredIds]);
-    return suggestions
-      .filter((s) => !(s.venue_id && onMap.has(s.venue_id)) && inRegion(s.lat, s.lon, region))
-      .map((s, i) => ({ s, i }))
-      .sort((a, b) => b.s.post_count - a.s.post_count || a.i - b.i)
-      .slice(0, Math.min(MAX_SUGGESTED, freeSlots))
-      .map(({ s }) => s);
-  }, [suggestions, venuePins, sponsoredIds, region, freeSlots]);
-
   const openSuggestion = (place: PlaceSuggestion) => {
     setSelected({ kind: 'suggestion', place });
     setCardPosts(null);
@@ -457,6 +574,38 @@ export function LocalMap({
     return path ? thumbUrls[path] : undefined;
   };
 
+  // Stage 2: hollow pins take only the slots photo and sponsored pins leave,
+  // never a place already on the map as a photo pin. Places Phixr already
+  // has photos of (that just don't match this search) go first.
+  // #88: a grey pin that would sit on a photo pin (or on another grey pin) is left
+  // out at this zoom — it was covering Aunty Ji's and catching the tap. Zooming in
+  // spreads them apart and it comes back.
+  const hollowPins = useMemo(() => {
+    if (!region || region.latitudeDelta >= STREET_ZOOM_DELTA) return [];
+    const onMap = new Set([...venuePins.map((v) => v.id), ...sponsoredIds]);
+    const ptLat = mapSize.h > 0 ? mapSize.h / region.latitudeDelta : 0;
+    const ptLon = mapSize.w > 0 ? mapSize.w / region.longitudeDelta : 0;
+    const near = (a: { lat: number; lon: number }, b: { lat: number; lon: number }, dx: number, dy: number) =>
+      Math.abs((a.lon - b.lon) * ptLon) < dx && Math.abs((a.lat - b.lat) * ptLat) < dy;
+    const solid = [
+      ...clusters.map((c) => ({ lat: c.lat, lon: c.lon, tall: c.venues.length === 1 && photoPins.has(c.venues[0].id) })),
+      ...sponsoredPins.map((sp) => ({ lat: sp.pin.lat, lon: sp.pin.lon, tall: false })),
+    ];
+    const kept: PlaceSuggestion[] = [];
+    const ranked = suggestions
+      .filter((s) => !(s.venue_id && onMap.has(s.venue_id)) && inRegion(s.lat, s.lon, region))
+      .map((s, i) => ({ s, i }))
+      .sort((a, b) => b.s.post_count - a.s.post_count || a.i - b.i)
+      .map(({ s }) => s);
+    for (const s of ranked) {
+      if (kept.length >= Math.min(MAX_SUGGESTED, freeSlots)) break;
+      if (solid.some((p) => near(s, p, 130, p.tall ? 80 : 40))) continue;
+      if (kept.some((k) => near(s, k, 110, 28))) continue;
+      kept.push(s);
+    }
+    return kept;
+  }, [suggestions, venuePins, sponsoredIds, sponsoredPins, region, freeSlots, clusters, photoPins, mapSize]);
+
   // Stage 3: zoomed right in, a budgeted venue whose photos span 2+ areas
   // (a park) also shows a small count bubble per ~300m area, so you can see
   // which part of it people photographed. Parts ride on their venue's budget
@@ -497,7 +646,7 @@ export function LocalMap({
   );
 
   const zoomInto = (c: { lat: number; lon: number }) =>
-    mapRef.current?.animateToRegion(
+    moveTo(
       {
         latitude: c.lat,
         longitude: c.lon,
@@ -515,37 +664,29 @@ export function LocalMap({
     void Linking.openURL(url!);
   };
 
-  if (pins === null) {
+  if (!region) {
     return (
       <View style={styles.center}>
         <ActivityIndicator color={theme.textSecondary} />
       </View>
     );
   }
-  const noPhotoPins = venuePins.length === 0 && cellPins.length === 0;
-  if (noPhotoPins && !region) {
-    return (
-      <View style={styles.center}>
-        <ThemedText type="small" themeColor="textSecondary" style={styles.centerText}>
-          {thisWeek
-            ? 'Nothing posted around here this week.'
-            : query.trim() || category
-              ? 'Nothing matching this search has a location yet.'
-              : 'No located posts in your area yet — pictures tagged with a place show up here.'}
-        </ThemedText>
-        {thisWeek ? <Button title="Show all time" variant="secondary" onPress={() => setThisWeek(false)} /> : null}
-      </View>
-    );
-  }
+  const noPhotoPins = pins !== null && venuePins.length === 0 && cellPins.length === 0;
 
   return (
-    <View style={styles.fill}>
+    <View
+      style={styles.fill}
+      onLayout={(e) => setMapSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <MapView
-        ref={mapRef}
+        ref={(m) => {
+          mapRef.current = m;
+          mapMounted.current = !!m;
+        }}
         style={styles.fill}
-        initialRegion={region ?? undefined}
-        onRegionChangeComplete={setRegion}
-        showsUserLocation={false}
+        initialRegion={region}
+        onRegionChangeComplete={onRegionChangeComplete}
+        showsUserLocation={showMe}
+        showsMyLocationButton={false}
         // Stage 1: at street zoom Apple's own POI labels disappear, so Phixr
         // pins are the only pins on the map.
         showsPointsOfInterests={(region?.latitudeDelta ?? 1) >= STREET_ZOOM_DELTA}
@@ -555,6 +696,7 @@ export function LocalMap({
         {partPins.map((p) => (
           <Marker
             key={`pt-${p.id}-${p.cell}`}
+            zIndex={Z.part}
             coordinate={{ latitude: p.centre.lat, longitude: p.centre.lon }}
             onPress={() => router.push(venuePartHref(p.id, p.cell!, `${p.name ?? 'This place'} · this area`))}>
             <View style={[styles.partPin, { backgroundColor: p.is_business ? BRAND.accent : PIN_DARK }]}>
@@ -569,6 +711,7 @@ export function LocalMap({
         {hollowPins.map((s) => (
           <Marker
             key={`sg-${s.provider_place_id}`}
+            zIndex={Z.hollow}
             coordinate={{ latitude: s.lat, longitude: s.lon }}
             onPress={() => openSuggestion(s)}>
             <View style={styles.pinCol}>
@@ -586,6 +729,7 @@ export function LocalMap({
           c.venues.length > 1 ? (
             <Marker
               key={`c-${i}-${c.venues.length}`}
+              zIndex={Z.venue}
               coordinate={{ latitude: c.lat, longitude: c.lon }}
               onPress={() => zoomInto(c)}>
               <View style={styles.mergePin}>
@@ -599,6 +743,7 @@ export function LocalMap({
             // customer-tagged place, so the two are tellable at a glance.
             <Marker
               key={c.venues[0].id}
+              zIndex={photoUri(c.venues[0]) ? Z.photo : Z.venue}
               coordinate={{ latitude: c.venues[0].lat, longitude: c.venues[0].lon }}
               onPress={() => void openVenue(c.venues[0])}>
               <View style={styles.pinCol}>
@@ -633,6 +778,7 @@ export function LocalMap({
         {overflowClusters.map((c, i) => (
           <Marker
             key={`of-${i}-${c.venues.length}`}
+            zIndex={Z.overflow}
             coordinate={{ latitude: c.lat, longitude: c.lon }}
             onPress={() => zoomInto(c)}>
             <View style={styles.overflowPin}>
@@ -646,6 +792,7 @@ export function LocalMap({
         {sponsoredPins.map(({ sp, pin }) => (
           <Marker
             key={`sp-${sp.id}`}
+            zIndex={Z.sponsored}
             coordinate={{ latitude: pin.lat, longitude: pin.lon }}
             onPress={() => {
               recordSponsoredClick(sp.id);
@@ -669,6 +816,7 @@ export function LocalMap({
           c.points.length > 1 ? (
             <Marker
               key={`ac-${i}-${c.points.length}`}
+              zIndex={Z.area}
               coordinate={{ latitude: c.lat, longitude: c.lon }}
               onPress={() => zoomInto(c)}>
               <View style={styles.cellPin}>
@@ -680,6 +828,7 @@ export function LocalMap({
           ) : (
             <Marker
               key={`a-${c.points[0].id}-${c.points[0].excludeFine ? 'rest' : 'all'}`}
+              zIndex={Z.area}
               coordinate={{ latitude: c.points[0].centre.lat, longitude: c.points[0].centre.lon }}
               onPress={() => void openCell(c.points[0])}>
               <View style={styles.cellPin}>
@@ -709,6 +858,33 @@ export function LocalMap({
           This week
         </ThemedText>
       </Pressable>
+
+      {loadingPins ? (
+        <View style={[styles.loadingChip, { backgroundColor: theme.background, borderColor: theme.border }]}>
+          <ActivityIndicator size="small" color={theme.textSecondary} />
+        </View>
+      ) : null}
+
+      {/* #81: back to where you are, like Google Maps. Hidden under an open card. */}
+      {!selected ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Show my location"
+          hitSlop={6}
+          onPress={() => void findMe()}
+          style={({ pressed }) => [
+            styles.findMe,
+            { bottom: 16 + insets.bottom },
+            { backgroundColor: theme.background, borderColor: theme.border },
+            pressed && { opacity: 0.8 },
+          ]}>
+          {locating ? (
+            <ActivityIndicator size="small" color={BRAND.accent} />
+          ) : (
+            <Ionicons name="navigate" size={20} color={BRAND.accent} />
+          )}
+        </Pressable>
+      ) : null}
 
       {noPhotoPins && !selected ? (
         <View style={[styles.hint, { backgroundColor: theme.background, borderColor: theme.border }]}>
@@ -884,6 +1060,10 @@ export function LocalMap({
   );
 }
 
+/** #88: which pin wins when two overlap. Drawing order alone doesn't decide it on
+ *  iPhone, so photo pins are lifted explicitly; grey suggestions sit at the bottom. */
+const Z = { hollow: 1, area: 2, part: 3, overflow: 4, venue: 5, photo: 6, sponsored: 7 } as const;
+
 /** Neutral pin colour for customer-tagged (unclaimed) places. */
 const PIN_DARK = '#2A2A28';
 /** Stage 2 hollow pins: outline and text, quieter than any photo pin. */
@@ -998,6 +1178,29 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  loadingChip: {
+    position: 'absolute',
+    top: 10,
+    left: 12,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  findMe: {
+    position: 'absolute',
+    right: 12,
+    bottom: 16,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...PIN_SHADOW,
   },
   hint: {
     position: 'absolute',
