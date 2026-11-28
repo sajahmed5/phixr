@@ -215,6 +215,9 @@ async function appleDetails(placeId: string): Promise<Candidate | null> {
 
 /** Query text for a category chip when the user typed nothing. "Things to
  *  do" has no single good query ("attraction" alone found one allotment). */
+/** Venue types that count as Food as well as their own group (cafés serve meals). */
+const FOOD_ALSO = new Set(['cafe', 'coffee_shop', 'tea_house']);
+
 const CATEGORY_QUERY: Record<string, string[]> = {
   food: ['food'],
   drink: ['bar', 'cafe'],
@@ -417,9 +420,10 @@ Deno.serve(withSentry('places', async (req) => {
         return json({ error: 'bounds_required' }, 400);
       }
       if (north - south > SUGGEST_MAX_SPAN_DEG || east - west > SUGGEST_MAX_SPAN_DEG) return json({ places: [] });
-      const category = body.category && CATEGORY_QUERY[body.category] ? body.category : null;
+      // #90: chips can be combined ("food,drink"); a place matches any of them.
+      const cats = [...new Set((body.category ?? '').split(',').map((c) => c.trim()).filter((c) => CATEGORY_QUERY[c]))];
       const typed = (body.query ?? '').trim().slice(0, 80);
-      const queries = typed ? [typed] : category ? CATEGORY_QUERY[category] : [];
+      const queries = typed ? [typed] : [...new Set(cats.flatMap((c) => CATEGORY_QUERY[c]))];
       if (!queries.length || !APPLE_READY) return json({ places: [] });
       const b: Bounds = { north, south, east, west };
 
@@ -449,8 +453,9 @@ Deno.serve(withSentry('places', async (req) => {
           const m = byIdx.get(i);
           return { ...c, venue_id: m?.venue_id ?? null, post_count: m?.post_count ?? 0, category_group: m?.category_group ?? 'other' };
         })
-        // With a chip on, keep only places in that group — same rule as the photo pins.
-        .filter((p) => !category || p.category_group === category);
+        // With chips on, keep only places in those groups — same rule as the photo
+        // pins (venue_in_category_group: cafés also count as Food).
+        .filter((p) => !cats.length || cats.includes(p.category_group) || (cats.includes('food') && FOOD_ALSO.has(p.category ?? '')));
       return json({ places });
     }
 
