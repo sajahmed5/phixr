@@ -17,13 +17,31 @@ export type SearchPost = DeckCard & {
 };
 
 /** Category filter chips (brief 7A). null = everything. */
-export type SearchCategory = 'food' | 'drink' | 'shops' | 'todo' | null;
-export const SEARCH_CATEGORIES: { key: Exclude<SearchCategory, null>; label: string }[] = [
+export type CategoryKey = 'food' | 'drink' | 'shops' | 'todo';
+/**
+ * The chips as the server takes them: one or more keys comma-joined ("food,drink",
+ * #90 — chips can be combined; a post matches ANY of them), or null for none.
+ */
+export type SearchCategory = string | null;
+export const SEARCH_CATEGORIES: { key: CategoryKey; label: string }[] = [
   { key: 'food', label: 'Food' },
   { key: 'drink', label: 'Drink' },
   { key: 'shops', label: 'Shops' },
   { key: 'todo', label: 'Things to do' },
 ];
+
+/** Selected chips → the server value. Always in chip order, so the same set is one key. */
+export function categoryParam(keys: readonly CategoryKey[]): SearchCategory {
+  const set = new Set(keys);
+  const ordered = SEARCH_CATEGORIES.map((c) => c.key).filter((k) => set.has(k));
+  return ordered.length ? ordered.join(',') : null;
+}
+
+/** The server value (or a route param) → the chips it names; unknown keys dropped. */
+export function parseCategories(value?: string | null): CategoryKey[] {
+  const wanted = new Set((value ?? '').split(',').map((k) => k.trim()));
+  return SEARCH_CATEGORIES.map((c) => c.key).filter((k) => wanted.has(k));
+}
 
 /** A paid placement in local search (brief 7D): always labelled, real distance. */
 export type SponsoredResult = {
@@ -355,8 +373,13 @@ export async function getSearchSettings(): Promise<SearchSettings> {
 export async function setSearchLocationFromDevice(): Promise<boolean> {
   const coords = await getCurrentCoords();
   if (!coords) return false;
-  const lat = Math.round(coords.lat * 100) / 100;
-  const lon = Math.round(coords.lon * 100) / 100;
+  return saveSearchLocation(coords.lat, coords.lon);
+}
+
+/** Save a device position as the search location — snapped to ~1 km first (see above). */
+export async function saveSearchLocation(rawLat: number, rawLon: number): Promise<boolean> {
+  const lat = Math.round(rawLat * 100) / 100;
+  const lon = Math.round(rawLon * 100) / 100;
   const { data: u } = await supabase.auth.getUser();
   if (!u.user) return false;
   const { error } = await supabase

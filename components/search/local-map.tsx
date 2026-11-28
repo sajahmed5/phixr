@@ -252,15 +252,20 @@ export function LocalMap({
   sponsored,
   viewKey,
   radiusMiles,
+  onLocated,
 }: {
   query: string;
   category: SearchCategory;
   /** Passed down from the search screen's single fetch, so map + grid share
    *  one impression count per search. */
   sponsored?: SponsoredResult[];
-  /** Search location + radius; null until they've loaded. A change re-frames the map. */
+  /** Changes only when you pick a location, tap "Use my location" or change the radius
+   *  (#91: picking the same place again still counts); null until settings load. A
+   *  change re-frames the map on your search centre. */
   viewKey: string | null;
   radiusMiles: number;
+  /** #91: "find me" also makes where you are the search location (bar, grid, map agree). */
+  onLocated?: (coords: { lat: number; lon: number }) => Promise<unknown>;
 }) {
   const theme = useTheme();
   const router = useRouter();
@@ -327,6 +332,7 @@ export function LocalMap({
       if (mapMounted.current) {
         mapRef.current?.animateToRegion(r, 350);
         // Programmatic moves aren't reported back (see moveTo) — record it ourselves.
+        // A late stale report can't undo this: those re-read the real view (syncRegion).
         setTimeout(() => {
           if (!alive) return;
           setRegion(r);
@@ -380,10 +386,39 @@ export function LocalMap({
     return () => clearTimeout(t);
   }, [region, filters, query, category, thisWeek]);
 
-  const onRegionChangeComplete = (r: Region) => {
+  const commitRegion = (r: Region) => {
     setRegion(r);
     if (viewKey) rememberView(viewKey, r);
   };
+  /**
+   * #91: during a move the map can send a late, stale "settled at" report for where it
+   * WAS — which overwrote the new view, so picking Manchester left the pins (and the
+   * remembered view) on the old spot. So every report re-reads where the map really is
+   * now; the payload is only a fallback.
+   */
+  const syncRegion = (fallback?: Region) => {
+    const map = mapRef.current;
+    if (!map) {
+      if (fallback) commitRegion(fallback);
+      return;
+    }
+    map
+      .getMapBoundaries()
+      .then(({ northEast: ne, southWest: sw }) => {
+        const latitudeDelta = ne.latitude - sw.latitude;
+        let longitudeDelta = ne.longitude - sw.longitude;
+        if (longitudeDelta <= 0) longitudeDelta += 360; // spans the antimeridian
+        if (!(latitudeDelta > 0)) throw new Error('empty bounds');
+        commitRegion({
+          latitude: sw.latitude + latitudeDelta / 2,
+          longitude: normLon(sw.longitude + longitudeDelta / 2),
+          latitudeDelta,
+          longitudeDelta,
+        });
+      })
+      .catch(() => fallback && commitRegion(fallback));
+  };
+  const onRegionChangeComplete = (r: Region) => syncRegion(r);
 
   // The map doesn't report where it ended up after a move WE make (animateToRegion),
   // only after a finger drag — so report it ourselves once the animation is done, or
@@ -392,7 +427,7 @@ export function LocalMap({
   const moveTo = (r: Region, ms: number) => {
     mapRef.current?.animateToRegion(r, ms);
     if (moveTimer.current) clearTimeout(moveTimer.current);
-    moveTimer.current = setTimeout(() => onRegionChangeComplete(r), ms + 50);
+    moveTimer.current = setTimeout(() => syncRegion(r), ms + 50);
   };
   useEffect(() => () => {
     if (moveTimer.current) clearTimeout(moveTimer.current);
@@ -410,6 +445,9 @@ export function LocalMap({
     }
     setShowMe(true);
     moveTo({ latitude: c.lat, longitude: c.lon, latitudeDelta: 0.02, longitudeDelta: 0.02 }, 400);
+    // The search location becomes "My location" too (#91). That doesn't change
+    // `viewKey` (only an explicit pick does), so the map stays zoomed in on you.
+    await onLocated?.(c).catch(() => {});
   };
 
   // Stage 2: fetch suggested places for the settled street-zoom viewport.
@@ -891,9 +929,12 @@ export function LocalMap({
           <ThemedText type="small" themeColor="textSecondary" style={styles.centerText}>
             {thisWeek
               ? 'Nothing posted here this week — turn off This week to see everything.'
-              : region && region.latitudeDelta < STREET_ZOOM_DELTA
-                ? 'No photos match yet — these are places nearby. Be the first to post one.'
-                : 'No photos match yet — zoom in to see places nearby.'}
+              : !wantsSuggestions
+                ? // #90: browsing with nothing typed — no grey suggestions in this case.
+                  'No photos here yet — move the map, or be the first to post one.'
+                : region && region.latitudeDelta < STREET_ZOOM_DELTA
+                  ? 'No photos match yet — these are places nearby. Be the first to post one.'
+                  : 'No photos match yet — zoom in to see places nearby.'}
           </ThemedText>
         </View>
       ) : null}

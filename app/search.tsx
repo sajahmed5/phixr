@@ -38,6 +38,7 @@ import {
   searchPosts,
   searchTags,
   setSearchCenter,
+  saveSearchLocation,
   setSearchLocationFromDevice,
   setSearchRadius,
   trendingTags,
@@ -45,7 +46,8 @@ import {
   type AccountHit,
   type GeoPlace,
   type RecentSearch,
-  type SearchCategory,
+  categoryParam,
+  type CategoryKey,
   type SearchMode,
   type SearchPost,
   type SponsoredResult,
@@ -83,7 +85,9 @@ export default function SearchScreen() {
   const [error, setError] = useState(false);
   const [relocating, setRelocating] = useState(false);
   // Part 7: category filter chips, Grid/Map toggle, sponsored strip (Local).
-  const [category, setCategory] = useState<SearchCategory>(null);
+  // #90: chips combine (Food + Drink); `category` is what the server takes ("food,drink").
+  const [chips, setChips] = useState<CategoryKey[]>([]);
+  const category = useMemo(() => categoryParam(chips), [chips]);
   const [localView, setLocalView] = useState<'grid' | 'map'>('grid');
   const [sponsored, setSponsored] = useState<SponsoredResult[]>([]);
 
@@ -126,11 +130,6 @@ export default function SearchScreen() {
     void recommendedAccounts(10).then(setRecommended).catch(() => {});
   }, [mode, recommended.length]);
 
-  const applyMyLocation = useCallback(async () => {
-    const ok = await setSearchLocationFromDevice().catch(() => false);
-    if (ok) setSettings(await getSearchSettings().catch(() => null));
-    else notify('Location permission needed', 'Allow location for Phixr in iOS Settings, then try again.');
-  }, []);
 
   const q = debounced;
   const empty = q.length === 0;
@@ -191,6 +190,35 @@ export default function SearchScreen() {
     }
   }, [mode, q, empty, noQuery, category]);
 
+  // Bumped whenever you choose where to search (a place — even the same one again —
+  // "Use my location", or a radius), so the map re-centres there (#91).
+  const [frameNonce, setFrameNonce] = useState(0);
+  const reframe = useCallback(() => setFrameNonce((n) => n + 1), []);
+
+  /**
+   * #89/#91: search where the phone is RIGHT NOW. Fresh position (asks for permission
+   * the first time), any picked city cleared, so the bar reads "My location" and the
+   * grid and map agree. `coords` comes from the map's find-me button, which has just
+   * read the position itself; there the map stays zoomed in on you (no re-frame).
+   */
+  const goToMyLocation = useCallback(
+    async (coords?: { lat: number; lon: number }): Promise<boolean> => {
+      const ok = coords
+        ? await saveSearchLocation(coords.lat, coords.lon).catch(() => false)
+        : await setSearchLocationFromDevice().catch(() => false);
+      if (!ok) {
+        notify('Location is off', 'Allow Phixr to use your location in Settings, then try again.');
+        return false;
+      }
+      await resetSearchCenter().catch(() => {});
+      setSettings(await getSearchSettings().catch(() => null));
+      if (!coords) reframe();
+      void runSearch();
+      return true;
+    },
+    [reframe, runSearch],
+  );
+
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- data-loader; runSearch sets loading/results internally
     void runSearch();
@@ -238,7 +266,10 @@ export default function SearchScreen() {
   );
 
   // ---- render helpers -------------------------------------------------------
-  const showRecents = noQuery && mode !== 'tags' && recents.length > 0;
+  // #90: the Local map opens with nothing typed too — browse the area, most popular
+  // places first. Recents only stand in for the grid.
+  const mapOpen = mode === 'local' && localView === 'map';
+  const showRecents = noQuery && !mapOpen && mode !== 'tags' && recents.length > 0;
 
   return (
     <ThemedView style={{ flex: 1 }}>
@@ -292,18 +323,14 @@ export default function SearchScreen() {
         <RelocationBar
           settings={settings}
           onOpen={() => setRelocating(true)}
-          onReset={async () => {
-            await resetSearchCenter();
-            const s = await getSearchSettings();
-            setSettings(s);
-            void runSearch();
-          }}
+          onReset={() => void goToMyLocation()}
           onRadius={async (miles) => {
             await setSearchRadius(miles);
             setSettings((s) => (s ? { ...s, radius_miles: miles } : s));
+            reframe();
             void runSearch();
           }}
-          onUseMine={() => void applyMyLocation().then(() => void runSearch())}
+          onUseMine={() => void goToMyLocation()}
         />
       ) : null}
 
@@ -311,13 +338,13 @@ export default function SearchScreen() {
       {mode === 'local' || mode === 'worldwide' ? (
         <View style={styles.filterRow}>
           {SEARCH_CATEGORIES.map((c) => {
-            const on = category === c.key;
+            const on = chips.includes(c.key);
             return (
               <Pressable
                 key={c.key}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on }}
-                onPress={() => setCategory(on ? null : c.key)}
+                onPress={() => setChips((cur) => (on ? cur.filter((k) => k !== c.key) : [...cur, c.key]))}
                 style={[
                   styles.filterChip,
                   { borderColor: theme.border },
@@ -435,10 +462,11 @@ export default function SearchScreen() {
           query={query}
           category={category}
           sponsored={sponsored}
-          // Where the map opens: changes only when you pick a place, go back to your
-          // location or change the radius — never on a new search (#83).
-          viewKey={settings ? `${settings.center_label ?? ''}|${settings.has_actual_location}|${settings.radius_miles}` : null}
+          // Where the map opens: changes only when you choose a location or radius —
+          // never on a new search (#83), and not on find-me (it's already on you).
+          viewKey={settings ? `frame-${frameNonce}` : null}
           radiusMiles={settings?.radius_miles ?? 10}
+          onLocated={(c) => goToMyLocation(c)}
         />
       ) : (
         <PostsGrid
@@ -463,7 +491,11 @@ export default function SearchScreen() {
             const s = await getSearchSettings();
             setSettings(s);
             setRelocating(false);
+            reframe();
             void runSearch();
+          }}
+          onUseCurrent={async () => {
+            if (await goToMyLocation()) setRelocating(false);
           }}
         />
       ) : null}
@@ -500,7 +532,7 @@ function RelocationBar({
 }) {
   const theme = useTheme();
   const relocated = !!settings?.center_label;
-  const where = relocated ? settings!.center_label! : settings?.has_actual_location ? 'Your location' : 'No location set';
+  const where = relocated ? settings!.center_label! : settings?.has_actual_location ? 'My location' : 'No location set';
   return (
     <View style={[styles.reloc, { borderColor: theme.border }]}>
       <View style={styles.relocRow}>
@@ -936,7 +968,16 @@ function PostsGrid({
   );
 }
 
-function PlaceSearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (p: GeoPlace) => void }) {
+function PlaceSearchSheet({
+  onClose,
+  onPick,
+  onUseCurrent,
+}: {
+  onClose: () => void;
+  onPick: (p: GeoPlace) => void;
+  /** #89: search where the phone is right now. */
+  onUseCurrent: () => Promise<void>;
+}) {
   const theme = useTheme();
   const [q, setQ] = useState('');
   const [results, setResults] = useState<GeoPlace[]>([]);
@@ -944,6 +985,7 @@ function PlaceSearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (p
   // The term the current results are for — "No places found" only once a lookup for
   // what's typed has actually come back (it flashed while typing before).
   const [doneFor, setDoneFor] = useState('');
+  const [locating, setLocating] = useState(false);
   const rid = useRef(0);
 
   useEffect(() => {
@@ -982,8 +1024,27 @@ function PlaceSearchSheet({ onClose, onPick }: { onClose: () => void; onPick: (p
             <Ionicons name="close" size={22} color={theme.text} />
           </Pressable>
         </View>
-        <ThemedText type="small" themeColor="textSecondary" style={{ marginBottom: 8 }}>
-          Search somewhere you&apos;re not — a city or area. Your location permission isn&apos;t needed.
+        {/* #89: one tap back to where you are, before typing anywhere else. */}
+        <Pressable
+          accessibilityRole="button"
+          disabled={locating}
+          onPress={async () => {
+            setLocating(true);
+            await onUseCurrent();
+            setLocating(false);
+          }}
+          style={({ pressed }) => [styles.placeRow, { borderColor: theme.border }, pressed && { opacity: 0.6 }]}>
+          {locating ? (
+            <ActivityIndicator size="small" color={BRAND.accent} />
+          ) : (
+            <Ionicons name="navigate" size={16} color={BRAND.accent} />
+          )}
+          <ThemedText type="default" style={{ flex: 1, color: BRAND.accent, fontWeight: '600' }}>
+            Use my current location
+          </ThemedText>
+        </Pressable>
+        <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: 10, marginBottom: 8 }}>
+          Or search somewhere you&apos;re not — a city or area.
         </ThemedText>
         <View style={[styles.searchBar, { backgroundColor: theme.backgroundElement, borderColor: theme.border, marginHorizontal: 0 }]}>
           <Ionicons name="location-outline" size={18} color={theme.textSecondary} />
