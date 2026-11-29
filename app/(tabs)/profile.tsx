@@ -81,6 +81,8 @@ export default function ProfileScreen() {
   }, [handle]);
 
   const loadSwipes = useCallback(async (t: 'liked' | 'skipped') => {
+    // Keep the tab totals in step with the list being shown.
+    void getMySwipeCounts().then(setSwipeCounts).catch(() => {});
     try {
       const rows = await getMySwipes(t === 'liked' ? 'right' : 'left');
       if (t === 'liked') setLiked(rows);
@@ -181,6 +183,11 @@ export default function ProfileScreen() {
       await undoSwipe(postId);
       if (tab === 'liked') setLiked((p) => p?.filter((x) => x.post_id !== postId) ?? p);
       else setSkipped((p) => p?.filter((x) => x.post_id !== postId) ?? p);
+      // #92–#94: the tab totals move with the list straight away (they only updated on
+      // the next visit before), then the server's count settles any drift.
+      const key = tab === 'liked' ? 'liked' : 'skipped';
+      setSwipeCounts((c) => (c ? { ...c, [key]: Math.max(0, c[key] - 1) } : c));
+      void getMySwipeCounts().then(setSwipeCounts).catch(() => {});
     } catch {
       /* ignore */
     }
