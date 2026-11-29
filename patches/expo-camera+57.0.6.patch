@@ -1,0 +1,188 @@
+diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
+index 21382f8..0271425 100644
+--- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
++++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/CameraViewModule.kt
+@@ -474,6 +474,11 @@ class CameraViewModule : Module() {
+       AsyncFunction("pausePreview") { view: ExpoCameraView ->
+         view.pausePreview()
+       }
++
++      // Phixr patch (#98): tap to focus. x/y are dp in the camera view.
++      AsyncFunction("focusAt") { view: ExpoCameraView, x: Float, y: Float ->
++        view.focusAt(x, y)
++      }.runOnQueue(Queues.MAIN)
+     }
+   }
+ 
+diff --git a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
+index 999a22c..1543a46 100644
+--- a/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
++++ b/node_modules/expo-camera/android/src/main/java/expo/modules/camera/ExpoCameraView.kt
+@@ -673,6 +673,20 @@ class ExpoCameraView(
+     } ?: emptyList()
+   }
+ 
++  /** Phixr patch (#98): tap to focus. x/y are dp within this view. */
++  fun focusAt(x: Float, y: Float) {
++    val cam = camera ?: return
++    val density = resources.displayMetrics.density
++    val point = previewView.meteringPointFactory.createPoint(x * density, y * density)
++    val action = FocusMeteringAction.Builder(
++      point,
++      FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE
++    )
++      .setAutoCancelDuration(5, java.util.concurrent.TimeUnit.SECONDS)
++      .build()
++    cam.cameraControl.startFocusAndMetering(action)
++  }
++
+   fun resumePreview() {
+     shouldCreateCamera = true
+     previewPaused = false
+diff --git a/node_modules/expo-camera/build/Camera.types.d.ts b/node_modules/expo-camera/build/Camera.types.d.ts
+index 0ee50ec..8b00bc9 100644
+--- a/node_modules/expo-camera/build/Camera.types.d.ts
++++ b/node_modules/expo-camera/build/Camera.types.d.ts
+@@ -471,6 +471,8 @@ export interface CameraViewRef {
+     readonly launchModernScanner: () => Promise<void>;
+     readonly resumePreview: () => Promise<void>;
+     readonly pausePreview: () => Promise<void>;
++    /** Phixr patch (#98): tap to focus (native only). */
++    readonly focusAt?: (x: number, y: number) => Promise<void>;
+ }
+ /**
+  * @hidden
+diff --git a/node_modules/expo-camera/build/CameraView.d.ts b/node_modules/expo-camera/build/CameraView.d.ts
+index da858fa..461dac3 100644
+--- a/node_modules/expo-camera/build/CameraView.d.ts
++++ b/node_modules/expo-camera/build/CameraView.d.ts
+@@ -48,6 +48,8 @@ export default class CameraView extends Component<CameraViewProps> {
+      * Pauses the camera preview. It is not recommended to use `takePictureAsync` when preview is paused.
+      */
+     pausePreview(): Promise<void>;
++    /** Phixr patch (#98): focus at a point in the view, in points/dp. */
++    focusAt(x: number, y: number): Promise<void>;
+     static ConversionTables: {
+         [prop: string]: unknown;
+         type: Record<keyof import("./Camera.types").CameraType, import("./Camera.types").CameraNativeProps["facing"]>;
+diff --git a/node_modules/expo-camera/build/CameraView.js b/node_modules/expo-camera/build/CameraView.js
+index 78f8198..ffdf9e2 100644
+--- a/node_modules/expo-camera/build/CameraView.js
++++ b/node_modules/expo-camera/build/CameraView.js
+@@ -107,6 +107,12 @@ export default class CameraView extends Component {
+     async pausePreview() {
+         return this._cameraRef.current?.pausePreview();
+     }
++    /**
++     * Phixr patch (#98): focus (and meter exposure) at a point in the view, in points/dp.
++     */
++    async focusAt(x, y) {
++        return this._cameraRef.current?.focusAt?.(x, y);
++    }
+     // Values under keys from this object will be transformed to native options
+     static ConversionTables = ConversionTables;
+     static defaultProps = {
+diff --git a/node_modules/expo-camera/ios/CameraViewModule.swift b/node_modules/expo-camera/ios/CameraViewModule.swift
+index e199463..3897965 100644
+--- a/node_modules/expo-camera/ios/CameraViewModule.swift
++++ b/node_modules/expo-camera/ios/CameraViewModule.swift
+@@ -247,6 +247,11 @@ public final class CameraViewModule: Module, ScannerResultHandler {
+         view.pausePreview()
+       }
+ 
++      // Phixr patch (#98): tap to focus. x/y are points in the camera view.
++      AsyncFunction("focusAt") { (view: CameraView, x: Double, y: Double) in
++        view.focus(atViewPoint: CGPoint(x: x, y: y))
++      }.runOnQueue(.main)
++
+       AsyncFunction("getAvailablePictureSizes") {
+         return PictureSize.allCases.map { $0.rawValue }
+       }
+diff --git a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
+index 7a6568c..7c602fd 100644
+--- a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
++++ b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
+@@ -209,6 +209,35 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+     }
+   }
+ 
++  /// Phixr patch (#98): tap to focus. Points focus and exposure at a spot (device
++  /// coordinates, 0..1) and keeps them adjusting there as the scene moves.
++  func focus(at devicePoint: CGPoint) {
++    guard let device = captureDeviceInput?.device else {
++      return
++    }
++
++    do {
++      try device.lockForConfiguration()
++      defer { device.unlockForConfiguration() }
++      if device.isFocusPointOfInterestSupported {
++        device.focusPointOfInterest = devicePoint
++        if device.isFocusModeSupported(.continuousAutoFocus) {
++          device.focusMode = .continuousAutoFocus
++        } else if device.isFocusModeSupported(.autoFocus) {
++          device.focusMode = .autoFocus
++        }
++      }
++      if device.isExposurePointOfInterestSupported {
++        device.exposurePointOfInterest = devicePoint
++        if device.isExposureModeSupported(.continuousAutoExposure) {
++          device.exposureMode = .continuousAutoExposure
++        }
++      }
++    } catch {
++      log.info("\(#function): \(error.localizedDescription)")
++    }
++  }
++
+   func updateZoom() {
+     guard let device = captureDeviceInput?.device, let delegate else {
+       return
+diff --git a/node_modules/expo-camera/ios/Current/CameraView.swift b/node_modules/expo-camera/ios/Current/CameraView.swift
+index 4692d00..bb4f319 100644
+--- a/node_modules/expo-camera/ios/Current/CameraView.swift
++++ b/node_modules/expo-camera/ios/Current/CameraView.swift
+@@ -286,6 +286,14 @@ public class CameraView: ExpoView, EXAppLifecycleListener, EXCameraInterface, Ca
+     }
+   }
+ 
++  /// Phixr patch (#98): tap to focus at a point in this view (points, main thread).
++  func focus(atViewPoint point: CGPoint) {
++    let devicePoint = previewLayer.captureDevicePointConverted(fromLayerPoint: point)
++    sessionQueue.async {
++      self.sessionManager.focus(at: devicePoint)
++    }
++  }
++
+   func takePictureRef(options: TakePictureOptions) async throws -> PictureRef {
+     guard let photoOutput = sessionManager.currentPhotoOutput else {
+       throw CameraOutputNotReadyException()
+diff --git a/node_modules/expo-camera/src/Camera.types.ts b/node_modules/expo-camera/src/Camera.types.ts
+index 7cf0a07..b5cc21c 100644
+--- a/node_modules/expo-camera/src/Camera.types.ts
++++ b/node_modules/expo-camera/src/Camera.types.ts
+@@ -505,6 +505,8 @@ export interface CameraViewRef {
+   readonly launchModernScanner: () => Promise<void>;
+   readonly resumePreview: () => Promise<void>;
+   readonly pausePreview: () => Promise<void>;
++  /** Phixr patch (#98): tap to focus (native only). */
++  readonly focusAt?: (x: number, y: number) => Promise<void>;
+ }
+ 
+ /**
+diff --git a/node_modules/expo-camera/src/CameraView.tsx b/node_modules/expo-camera/src/CameraView.tsx
+index b2cc359..5eaf42b 100644
+--- a/node_modules/expo-camera/src/CameraView.tsx
++++ b/node_modules/expo-camera/src/CameraView.tsx
+@@ -153,6 +153,11 @@ export default class CameraView extends Component<CameraViewProps> {
+     return this._cameraRef.current?.pausePreview();
+   }
+ 
++  /** Phixr patch (#98): focus at a point in the view, in points/dp. */
++  async focusAt(x: number, y: number): Promise<void> {
++    return this._cameraRef.current?.focusAt?.(x, y);
++  }
++
+   // Values under keys from this object will be transformed to native options
+   static ConversionTables = ConversionTables;
+ 
