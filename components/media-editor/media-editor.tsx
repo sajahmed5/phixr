@@ -55,6 +55,7 @@ import { toVideoOverlays, type VideoOverlay } from '@/lib/video-overlays';
 type Tool = 'filter' | 'text' | 'sticker' | 'draw';
 
 /** Filter preview tile size; the bordered swatch adds its 2pt border either side. */
+const STICKER_TRAY_HEIGHT = 176; // two rows; the rest scrolls
 const SWATCH = 44;
 
 /**
@@ -150,6 +151,12 @@ export function MediaEditor({
   // Filters and drawing need a re-encode to survive on video, so they're photo-only.
   const [tool, setTool] = useState<Tool>(isVideo ? 'text' : 'filter');
   const [stickerTab, setStickerTab] = useState<StickerSet | 'emoji'>('words');
+  // The tray opens to two rows; the handle expands it to most of the screen. Picking a
+  // sticker closes it again. Each tab remembers how far you'd scrolled.
+  const [stickersExpanded, setStickersExpanded] = useState(false);
+  const stickerOffsets = useRef<Record<string, number>>({});
+  const stickerScrollRef = useRef<ScrollView>(null);
+  const stickerRestored = useRef<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
@@ -192,6 +199,14 @@ export function MediaEditor({
         ],
       })),
     [update, cw, ch],
+  );
+  // Picking from the tray places the sticker and folds an expanded tray away.
+  const pickSticker = useCallback(
+    (glyph: string) => {
+      addSticker(glyph);
+      setStickersExpanded(false);
+    },
+    [addSticker],
   );
 
   const commitTransform = useCallback(
@@ -426,6 +441,18 @@ export function MediaEditor({
 
           {tool === 'sticker' ? (
             <View>
+              <Pressable
+                onPress={() => setStickersExpanded((e) => !e)}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel={stickersExpanded ? 'Show fewer stickers' : 'Show more stickers'}
+                style={styles.stickerHandle}>
+                <Ionicons name="chevron-up" size={13} color={stickersExpanded ? '#666' : '#ddd'} />
+                <View style={styles.stickerHandleLine} />
+                <View style={styles.stickerHandleLine} />
+                <View style={styles.stickerHandleLine} />
+                <Ionicons name="chevron-down" size={13} color={stickersExpanded ? '#ddd' : '#666'} />
+              </Pressable>
               {/* Words / Icons / Doodles are Phixr's own; Emoji keeps the system set. */}
               <View style={styles.stickerTabs}>
                 {STICKER_TABS.map((t) => {
@@ -436,16 +463,34 @@ export function MediaEditor({
                       onPress={() => setStickerTab(t.key)}
                       accessibilityRole="tab"
                       accessibilityState={{ selected: on }}
-                      style={[styles.stickerTab, on && styles.stickerTabOn]}>
+                      style={[styles.stickerTab, on && styles.stickerTabOn]}
+                      onPressIn={() => {
+                        stickerRestored.current = null;
+                      }}>
                       <Text style={[styles.stickerTabText, on && styles.stickerTabTextOn]}>{t.label}</Text>
                     </Pressable>
                   );
                 })}
               </View>
-              <ScrollView style={styles.stickerScroll} contentContainerStyle={styles.stickerGrid}>
+              <ScrollView
+                key={stickerTab}
+                ref={stickerScrollRef}
+                style={{ maxHeight: stickersExpanded ? Math.round(winH * 0.55) : STICKER_TRAY_HEIGHT }}
+                contentContainerStyle={styles.stickerGrid}
+                scrollEventThrottle={32}
+                onScroll={(e) => {
+                  stickerOffsets.current[stickerTab] = e.nativeEvent.contentOffset.y;
+                }}
+                // Back where you left off on this tab (once per opening of the tray/tab).
+                onContentSizeChange={() => {
+                  if (stickerRestored.current === stickerTab) return;
+                  stickerRestored.current = stickerTab;
+                  const y = stickerOffsets.current[stickerTab] ?? 0;
+                  if (y > 0) stickerScrollRef.current?.scrollTo({ y, animated: false });
+                }}>
                 {stickerTab === 'emoji'
                   ? STICKERS.map((e) => (
-                      <Pressable key={e} style={styles.stickerCell} onPress={() => addSticker(e)}>
+                      <Pressable key={e} style={styles.stickerCell} onPress={() => pickSticker(e)}>
                         <Text style={{ fontSize: 32 }}>{e}</Text>
                       </Pressable>
                     ))
@@ -454,7 +499,7 @@ export function MediaEditor({
                         key={st.id}
                         style={styles.stickerCell}
                         accessibilityLabel={`${st.label} sticker`}
-                        onPress={() => addSticker(st.id)}>
+                        onPress={() => pickSticker(st.id)}>
                         <StickerGlyph glyph={st.id} size={stickerTab === 'words' ? 30 : 34} />
                       </Pressable>
                     ))}
@@ -531,7 +576,10 @@ export function MediaEditor({
               icon="happy-outline"
               label="Sticker"
               active={tool === 'sticker'}
-              onPress={() => setTool('sticker')}
+              onPress={() => {
+                stickerRestored.current = null; // reopened tray → back to where you were
+                setTool('sticker');
+              }}
             />
             {!isVideo ? (
               <ToolTab
@@ -642,7 +690,11 @@ function ToolTab({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
+  // Above the canvas: an expanded sticker tray shrinks the canvas, and the photo
+  // (centred, drawn at its own size) would otherwise spill up over these buttons.
   topBar: {
+    zIndex: 2,
+    backgroundColor: '#000',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -659,7 +711,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   doneText: { color: '#fff', fontWeight: '700' },
-  canvasArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  canvasArea: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   panel: { backgroundColor: '#111' },
   rowPad: {
     paddingHorizontal: 12,
@@ -691,8 +743,8 @@ const styles = StyleSheet.create({
   stickerTabOn: { backgroundColor: BRAND.accent, borderColor: BRAND.accent },
   stickerTabText: { color: '#bbb', fontSize: 13, fontWeight: '600' },
   stickerTabTextOn: { color: '#fff' },
-  // Two rows show; the rest scrolls.
-  stickerScroll: { maxHeight: 176 },
+  stickerHandle: { alignSelf: 'center', alignItems: 'center', paddingTop: 6, paddingHorizontal: 24, gap: 2 },
+  stickerHandleLine: { width: 22, height: 2, borderRadius: 1, backgroundColor: '#bbb' },
   stickerGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 6, paddingVertical: 6 },
   stickerCell: { width: '25%', height: 80, alignItems: 'center', justifyContent: 'center' },
   drawRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
