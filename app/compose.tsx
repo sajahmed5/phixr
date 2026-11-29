@@ -5,6 +5,7 @@ import { useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -25,6 +26,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { isBusinessProfile } from '@/lib/account-type';
 import { useOnline } from '@/lib/connectivity';
+import { useKeepFocusedVisible } from '@/lib/use-keep-focused-visible';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { listGroups, type AudienceGroup } from '@/lib/groups';
 import DateTimePicker from '@react-native-community/datetimepicker';
@@ -53,6 +55,7 @@ export default function ComposeScreen() {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
   const scrollRef = useRef<ScrollView>(null);
+  const { reveal, scrollProps } = useKeepFocusedVisible(scrollRef);
   const captionY = useRef(0);
   const { composition, updateDraft, submit, retryUpload, clear, queueOffline } = useUpload();
   const { user, profile } = useAuth();
@@ -301,6 +304,7 @@ export default function ComposeScreen() {
       <View style={[styles.fill, { paddingBottom: keyboard }]}>
         <ScrollView
           ref={scrollRef}
+          {...scrollProps}
           contentContainerStyle={[styles.content, { paddingBottom: 24 }]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive">
@@ -507,6 +511,7 @@ export default function ComposeScreen() {
             geoSuggestions={(result?.suggestions.places ?? []).map((p) => p.name)}
             selected={draft.tags}
             onChange={(tags) => updateDraft({ tags })}
+            onInputFocus={reveal}
           />
 
           {/* Paid partnership (brief 9A/9C) — adults only; the label is permanent
@@ -547,86 +552,94 @@ export default function ComposeScreen() {
               backgroundColor: theme.background,
             },
           ]}>
-          {bizOptions.length > 0 ? (
-            <View style={styles.postAsRow}>
-              <ThemedText type="small" themeColor="textSecondary">
-                Post as
-              </ThemedText>
-              {[null, ...bizOptions].map((b) => {
-                const on = (b?.business_id ?? null) === (actingBiz?.business_id ?? null);
-                return (
-                  <Pressable
-                    key={b?.business_id ?? 'me'}
-                    accessibilityRole="button"
-                    onPress={() => setActingBiz(b)}
-                    style={[styles.postAsChip, { borderColor: on ? BRAND.accent : theme.border }]}>
-                    <ThemedText type="small">
-                      {b ? `@${b.profiles?.handle ?? 'business'}` : 'Me'}
-                    </ThemedText>
-                  </Pressable>
-                );
-              })}
-            </View>
-          ) : null}
-          {actingBiz ? (
-            <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-              Business posts publish through their schedule — save a draft or schedule below.
-            </ThemedText>
+          {/* While typing, the whole bar is just "Done" (closes the keyboard): the Post
+              button sat right above the keyboard and was easy to hit by accident. */}
+          {keyboard > 0 ? (
+            <Button title="Done" variant="secondary" onPress={Keyboard.dismiss} />
           ) : (
-            <Button
-              title={
-                offlineMode
-                  ? 'Post when back online'
-                  : phase === 'uploading'
-                    ? 'Post when ready'
-                    : 'Post'
-              }
-              onPress={onPost}
-              disabled={!canPost}
-              loading={composition.posting}
-            />
-          )}
-          {isBusiness || actingBiz ? (
-            <View style={styles.draftRow}>
+            <>
+            {bizOptions.length > 0 ? (
+              <View style={styles.postAsRow}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Post as
+                </ThemedText>
+                {[null, ...bizOptions].map((b) => {
+                  const on = (b?.business_id ?? null) === (actingBiz?.business_id ?? null);
+                  return (
+                    <Pressable
+                      key={b?.business_id ?? 'me'}
+                      accessibilityRole="button"
+                      onPress={() => setActingBiz(b)}
+                      style={[styles.postAsChip, { borderColor: on ? BRAND.accent : theme.border }]}>
+                      <ThemedText type="small">
+                        {b ? `@${b.profiles?.handle ?? 'business'}` : 'Me'}
+                      </ThemedText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ) : null}
+            {actingBiz ? (
+              <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+                Business posts publish through their schedule — save a draft or schedule below.
+              </ThemedText>
+            ) : (
               <Button
-                title="Save draft"
-                variant="secondary"
-                onPress={onSaveDraft}
-                disabled={savingDraft || (offlineMode ? !!actingBiz : phase !== 'ready')}
+                title={
+                  offlineMode
+                    ? 'Post when back online'
+                    : phase === 'uploading'
+                      ? 'Post when ready'
+                      : 'Post'
+                }
+                onPress={onPost}
+                disabled={!canPost}
+                loading={composition.posting}
               />
-              <Button
-                title="Schedule…"
-                variant="secondary"
-                onPress={() => setPickerOpen(true)}
-                disabled={!canPost || phase !== 'ready' || savingDraft}
-              />
-            </View>
-          ) : null}
-          {pickerOpen ? (
-            <View>
-              <DateTimePicker
-                value={when}
-                mode="datetime"
-                minimumDate={new Date()}
-                onChange={(_e, d) => {
-                  if (d) setWhen(d);
-                }}
-              />
+            )}
+            {isBusiness || actingBiz ? (
               <View style={styles.draftRow}>
                 <Button
-                  title="Confirm schedule"
-                  onPress={() => void onSchedule(when)}
-                  disabled={savingDraft}
+                  title="Save draft"
+                  variant="secondary"
+                  onPress={onSaveDraft}
+                  disabled={savingDraft || (offlineMode ? !!actingBiz : phase !== 'ready')}
                 />
-                <Button title="Cancel" variant="secondary" onPress={() => setPickerOpen(false)} />
+                <Button
+                  title="Schedule…"
+                  variant="secondary"
+                  onPress={() => setPickerOpen(true)}
+                  disabled={!canPost || phase !== 'ready' || savingDraft}
+                />
               </View>
-            </View>
-          ) : null}
-          {flagged ? (
-            <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-              This post will be reviewed before it appears to others.
-            </ThemedText>
-          ) : null}
+            ) : null}
+            {pickerOpen ? (
+              <View>
+                <DateTimePicker
+                  value={when}
+                  mode="datetime"
+                  minimumDate={new Date()}
+                  onChange={(_e, d) => {
+                    if (d) setWhen(d);
+                  }}
+                />
+                <View style={styles.draftRow}>
+                  <Button
+                    title="Confirm schedule"
+                    onPress={() => void onSchedule(when)}
+                    disabled={savingDraft}
+                  />
+                  <Button title="Cancel" variant="secondary" onPress={() => setPickerOpen(false)} />
+                </View>
+              </View>
+            ) : null}
+            {flagged ? (
+              <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+                This post will be reviewed before it appears to others.
+              </ThemedText>
+            ) : null}
+            </>
+          )}
         </View>
       </View>
       {/* This route is presented as a modal, which iOS puts in its own container —

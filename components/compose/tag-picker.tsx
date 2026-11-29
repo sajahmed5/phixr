@@ -16,6 +16,8 @@ type Props = {
   analysing: boolean; // pipeline still running → suggestions not in yet
   selected: SelectedTag[];
   onChange: (next: SelectedTag[]) => void;
+  /** Called when the tag box is focused (the screen scrolls it above the keyboard). */
+  onInputFocus?: () => void;
 };
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -32,6 +34,7 @@ export function TagPicker({
   analysing,
   selected,
   onChange,
+  onInputFocus,
 }: Props) {
   const theme = useTheme();
   const [query, setQuery] = useState('');
@@ -40,11 +43,15 @@ export function TagPicker({
   const [search, setSearch] = useState<{ q: string; rows: Tag[] }>({ q: '', rows: [] });
 
   const has = (name: string) => selected.some((t) => t.name === name);
-  const add = (name: string, source: SelectedTag['source']) => {
-    const n = normaliseTag(name);
-    if (!n || has(n)) return;
-    onChange([...selected, { name: n, source }]);
+  const addMany = (names: string[], source: SelectedTag['source']) => {
+    const next = [...selected];
+    for (const raw of names) {
+      const n = normaliseTag(raw);
+      if (n && !next.some((t) => t.name === n)) next.push({ name: n, source });
+    }
+    if (next.length !== selected.length) onChange(next);
   };
+  const add = (name: string, source: SelectedTag['source']) => addMany([name], source);
   const remove = (name: string) => onChange(selected.filter((t) => t.name !== name));
   const toggle = (name: string, source: SelectedTag['source']) =>
     has(name) ? remove(name) : add(name, source);
@@ -74,6 +81,19 @@ export function TagPicker({
     if (!normalisedQuery) return;
     add(normalisedQuery, 'user');
     setQuery('');
+  }
+
+  // A comma ends a tag: "cool," adds "cool" and clears the box for the next one, and a
+  // pasted "cool, fun, pink" adds all three. Whatever follows the last comma stays typed.
+  function onChangeQuery(text: string) {
+    if (!text.includes(',')) {
+      setQuery(text);
+      return;
+    }
+    const parts = text.split(',');
+    const rest = parts.pop() ?? '';
+    addMany(parts, 'user');
+    setQuery(rest.trimStart());
   }
 
   return (
@@ -110,7 +130,8 @@ export function TagPicker({
         autoCapitalize="none"
         autoCorrect={false}
         value={query}
-        onChangeText={setQuery}
+        onChangeText={onChangeQuery}
+        onFocus={onInputFocus}
         onSubmitEditing={commitTyped}
         returnKeyType="done"
       />
