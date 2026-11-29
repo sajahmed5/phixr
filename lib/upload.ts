@@ -1,12 +1,12 @@
 import { File } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { Platform } from 'react-native';
-import { Video } from 'react-native-compressor';
 
 import { isOnline } from '@/lib/connectivity';
 import { fineCell } from '@/lib/location';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '@/lib/supabase';
 import { findOrCreateTag } from '@/lib/tags';
+import { compressVideo } from '@/lib/video-compress';
 import type { VideoOverlay } from '@/lib/video-overlays';
 
 // The pipeline's in-edge decode budget (see media-pipeline config). Downscale images
@@ -104,9 +104,9 @@ async function prepareVideo(
   if (Platform.OS === 'web') return media;
   let out = media;
   try {
-    const uri = await Video.compress(
+    const uri = await compressVideo(
       media.uri,
-      { compressionMethod: 'manual', maxSize: VIDEO_MAX_EDGE, bitrate: VIDEO_BITRATE, preserveMetadata: false },
+      { maxSize: VIDEO_MAX_EDGE, bitrate: VIDEO_BITRATE },
       (p) => onProgress?.(Math.min(1, Math.max(0, p))),
     );
     out = { ...media, uri, mime: 'video/mp4', fileName: 'upload.mp4' };
