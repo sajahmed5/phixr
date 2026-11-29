@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
+import { StickerGlyph } from '@/components/stickers/phixr-stickers';
 import type { VideoOverlay } from '@/lib/video-overlays';
 
 /**
@@ -52,7 +53,7 @@ export function VideoOverlays({
                 {o.text}
               </Text>
             ) : (
-              <Text style={{ fontSize }}>{o.emoji}</Text>
+              <StickerGlyph glyph={o.emoji} size={fontSize} />
             )}
           </View>
         );

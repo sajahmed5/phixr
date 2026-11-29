@@ -6,6 +6,7 @@ import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanima
 
 import type { OverlayLayer } from '@/components/media-editor/types';
 import { BRAND } from '@/constants/config';
+import { StickerGlyph } from '@/components/stickers/phixr-stickers';
 
 const TEXT_BASE = 34;
 /** Selection badge size. Also the corner offset, so a badge sits fully outside. */
@@ -138,7 +139,7 @@ export function EditableOverlay({
             {layer.text}
           </Text>
         ) : (
-          <Text style={{ fontSize: STICKER_BASE }}>{layer.emoji}</Text>
+          <StickerGlyph glyph={layer.emoji} size={STICKER_BASE} />
         )}
 
         {selected ? (
