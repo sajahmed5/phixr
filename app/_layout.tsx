@@ -28,6 +28,7 @@ import { NotificationsProvider } from '@/lib/notifications-provider';
 import { initSentry, Sentry } from '@/lib/sentry';
 import { OutboxProvider } from '@/lib/outbox-provider';
 import { UploadManagerProvider } from '@/lib/upload-manager';
+import { isOpenOnWebWhileClosed, webAppClosed } from '@/lib/web-access';
 
 // Initialise crash reporting as early as possible — before any component renders — so a
 // crash during startup is still captured. No-ops when no DSN is configured.
@@ -126,6 +127,12 @@ function useAuthGuard(status: AuthStatus) {
     if (status === 'loading') return;
 
     const parts = segments as string[];
+    // Before launch the web app is closed (lib/web-access.ts): everything except the
+    // public pages shows "coming soon", signed in or not, and no other redirect applies.
+    if (webAppClosed) {
+      if (!isOpenOnWebWhileClosed(parts)) router.replace('/coming-soon');
+      return;
+    }
     // Mid password reset: the screen manages its own session (signed out until the
     // email link's recovery session starts), so never redirect away from it.
     if (parts[0] === 'reset-password') return;
@@ -173,7 +180,7 @@ function RootNavigator() {
   // Award the once-per-day "active day" bonus the first time we reach a ready session
   // this launch. Server-capped to 1/day, so this is safe/idempotent.
   useEffect(() => {
-    if (status === 'ready' && !activeDayFired.current) {
+    if (status === 'ready' && !activeDayFired.current && !webAppClosed) {
       activeDayFired.current = true;
       awardActiveDay();
     }
@@ -184,7 +191,7 @@ function RootNavigator() {
   // current version at signup, so they are not prompted.
   useEffect(() => {
     // Not over the "choose a new password" screen; they show once it's done.
-    if (resettingPassword) return;
+    if (resettingPassword || webAppClosed) return;
     if (status === 'ready' && profile && profile.terms_version !== TERMS_VERSION && !termsShown.current) {
       termsShown.current = true;
       router.push('/legal/accept');
@@ -296,6 +303,7 @@ function RootNavigator() {
       <Stack.Screen name="account-deletion" options={{ headerShown: true, title: 'Delete your account' }} />
       <Stack.Screen name="auth/confirm" options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="recover" options={{ headerShown: true, title: 'Account recovery' }} />
+      <Stack.Screen name="coming-soon" options={{ headerShown: false, gestureEnabled: false }} />
     </Stack>
   );
 }
