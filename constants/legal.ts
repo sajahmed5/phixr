@@ -397,6 +397,8 @@ Google Cloud — Vision safety scanning of uploaded images and video posters, an
 
 Google Places — venue search, when you search for places. Your search words and approximate position are sent to Google.
 
+GIPHY — GIF search when you add a GIF to a video post. Your search words are sent to GIPHY through our servers, without your account details. When anyone views a post with a GIF, the GIF loads from GIPHY's servers, which receive the viewer's IP address and basic device information. GIPHY is based in the United States.
+
 Apple App Store and Google Play — app distribution, in-app purchases and, for beta testers, TestFlight.
 
 Stripe — planned: advertiser card billing and creator payouts, once switched on. Stripe also acts as a controller for some data it needs for its own legal duties, such as identity checks, under its own privacy policy.

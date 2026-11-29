@@ -14,6 +14,7 @@ import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -48,7 +49,10 @@ import {
   StickerGlyph,
   type StickerSet,
 } from '@/components/stickers/phixr-stickers';
+import { GifTray } from '@/components/media-editor/gif-tray';
 import { ThemedText } from '@/components/themed-text';
+import type { Gif } from '@/lib/giphy';
+import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { exportEditedImage, type ExportedMedia } from '@/lib/media-editor';
 import { toVideoOverlays, type VideoOverlay } from '@/lib/video-overlays';
 
@@ -150,7 +154,13 @@ export function MediaEditor({
   const { doc, update, undo, redo, canUndo, canRedo } = useEditorHistory(EMPTY_DOC);
   // Filters and drawing need a re-encode to survive on video, so they're photo-only.
   const [tool, setTool] = useState<Tool>(isVideo ? 'text' : 'filter');
-  const [stickerTab, setStickerTab] = useState<StickerSet | 'emoji'>('words');
+  const [stickerTab, setStickerTab] = useState<StickerSet | 'emoji' | 'gifs'>('words');
+  // GIFs only on video: a photo is flattened on Done, which would freeze a GIF.
+  const stickerTabs = useMemo(
+    () => (isVideo ? [...STICKER_TABS, { key: 'gifs' as const, label: 'GIFs' }] : STICKER_TABS),
+    [isVideo],
+  );
+  const keyboard = useKeyboardHeight();
   // The tray opens to two rows; the handle expands it to most of the screen. Picking a
   // sticker closes it again. Each tab remembers how far you'd scrolled.
   const [stickersExpanded, setStickersExpanded] = useState(false);
@@ -198,6 +208,29 @@ export function MediaEditor({
           { id: nextId('st'), kind: 'sticker', emoji, x: cw / 2, y: ch / 2, scale: 1, rotation: 0 },
         ],
       })),
+    [update, cw, ch],
+  );
+  const pickGif = useCallback(
+    (gif: Gif) => {
+      Keyboard.dismiss();
+      update((d) => ({
+        ...d,
+        layers: [
+          ...d.layers,
+          {
+            id: nextId('gif'),
+            kind: 'gif',
+            url: gif.url,
+            aspect: gif.width / gif.height,
+            x: cw / 2,
+            y: ch / 2,
+            scale: 1,
+            rotation: 0,
+          },
+        ],
+      }));
+      setStickersExpanded(false);
+    },
     [update, cw, ch],
   );
   // Picking from the tray places the sticker and folds an expanded tray away.
@@ -336,7 +369,12 @@ export function MediaEditor({
           <Pressable onPress={redo} disabled={!canRedo || exporting} hitSlop={8}>
             <Ionicons name="arrow-redo" size={22} color={canRedo ? '#fff' : '#666'} />
           </Pressable>
-          <Pressable style={styles.doneBtn} onPress={onDonePress} disabled={exporting || !image}>
+          <Pressable
+            style={styles.doneBtn}
+            onPress={onDonePress}
+            // Photos need the decoded image to export; video has none to wait for (this
+            // used to disable Done on every video, so a video couldn't leave the editor).
+            disabled={exporting || (!isVideo && !image)}>
             {exporting ? (
               <ActivityIndicator size="small" color="#fff" />
             ) : (
@@ -434,7 +472,12 @@ export function MediaEditor({
 
       {/* Contextual panel */}
       {!exporting ? (
-        <View style={[styles.panel, { paddingBottom: insets.bottom + 6 }]}>
+        <View
+          style={[
+            styles.panel,
+            // Typing a GIF search: lift the tray (and its results) above the keyboard.
+            { paddingBottom: tool === 'sticker' && keyboard > 0 ? keyboard : insets.bottom + 6 },
+          ]}>
           {tool === 'filter' ? (
             <FilterSwatches image={image} activeId={doc.filterId} onPick={setFilter} />
           ) : null}
@@ -455,7 +498,7 @@ export function MediaEditor({
               </Pressable>
               {/* Words / Icons / Doodles are Phixr's own; Emoji keeps the system set. */}
               <View style={styles.stickerTabs}>
-                {STICKER_TABS.map((t) => {
+                {stickerTabs.map((t) => {
                   const on = stickerTab === t.key;
                   return (
                     <Pressable
@@ -472,6 +515,17 @@ export function MediaEditor({
                   );
                 })}
               </View>
+              {isVideo ? (
+                // Kept mounted (just hidden) so the search and results survive tab switches.
+                <View style={stickerTab === 'gifs' ? undefined : styles.hidden}>
+                  <GifTray
+                    maxHeight={stickersExpanded ? Math.round(winH * 0.5) : STICKER_TRAY_HEIGHT - 40}
+                    cellWidth={Math.floor((winW - 16 - 8) / 3)}
+                    onPick={pickGif}
+                  />
+                </View>
+              ) : null}
+              {stickerTab === 'gifs' ? null : (
               <ScrollView
                 key={stickerTab}
                 ref={stickerScrollRef}
@@ -504,6 +558,7 @@ export function MediaEditor({
                       </Pressable>
                     ))}
               </ScrollView>
+              )}
             </View>
           ) : null}
 
@@ -743,6 +798,7 @@ const styles = StyleSheet.create({
   stickerTabOn: { backgroundColor: BRAND.accent, borderColor: BRAND.accent },
   stickerTabText: { color: '#bbb', fontSize: 13, fontWeight: '600' },
   stickerTabTextOn: { color: '#fff' },
+  hidden: { display: 'none' },
   stickerHandle: { alignSelf: 'center', alignItems: 'center', paddingTop: 6, paddingHorizontal: 24, gap: 2 },
   stickerHandleLine: { width: 22, height: 2, borderRadius: 1, backgroundColor: '#bbb' },
   stickerGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 6, paddingVertical: 6 },

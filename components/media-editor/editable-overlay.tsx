@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import { Pressable, StyleSheet, Text } from 'react-native';
@@ -12,6 +13,8 @@ const TEXT_BASE = 34;
 /** Selection badge size. Also the corner offset, so a badge sits fully outside. */
 const BADGE = 24;
 const STICKER_BASE = 52;
+/** Must match GIF_BASE in lib/video-overlays.ts. */
+const GIF_BASE = 140;
 
 export type Transform = { x: number; y: number; scale: number; rotation: number };
 
@@ -138,6 +141,13 @@ export function EditableOverlay({
             }}>
             {layer.text}
           </Text>
+        ) : layer.kind === 'gif' ? (
+          <Image
+            source={{ uri: layer.url }}
+            style={{ width: GIF_BASE, height: GIF_BASE / layer.aspect }}
+            contentFit="contain"
+            autoplay
+          />
         ) : (
           <StickerGlyph glyph={layer.emoji} size={STICKER_BASE} />
         )}
