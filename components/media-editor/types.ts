@@ -27,7 +27,21 @@ export type StickerLayer = {
   rotation: number;
 };
 
-export type OverlayLayer = TextLayer | StickerLayer;
+/** An animated GIF from GIPHY — video posts only (a photo export would freeze it). */
+export type GifLayer = {
+  id: string;
+  kind: 'gif';
+  /** GIPHY media URL (animated WebP/GIF). */
+  url: string;
+  /** width / height of the GIF. */
+  aspect: number;
+  x: number;
+  y: number;
+  scale: number;
+  rotation: number;
+};
+
+export type OverlayLayer = TextLayer | StickerLayer | GifLayer;
 
 /** A freehand brush stroke; points are in capture-view px. */
 export type Stroke = {

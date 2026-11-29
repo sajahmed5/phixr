@@ -1,3 +1,4 @@
+import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { StickerGlyph } from '@/components/stickers/phixr-stickers';
@@ -52,6 +53,13 @@ export function VideoOverlays({
                 }}>
                 {o.text}
               </Text>
+            ) : o.kind === 'gif' ? (
+              <Image
+                source={{ uri: o.url }}
+                style={{ width: o.size * width, height: (o.size * width) / o.aspect }}
+                contentFit="contain"
+                autoplay
+              />
             ) : (
               <StickerGlyph glyph={o.emoji} size={fontSize} />
             )}
