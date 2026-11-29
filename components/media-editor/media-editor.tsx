@@ -690,7 +690,11 @@ function ToolTab({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#000' },
+  // Above the canvas: an expanded sticker tray shrinks the canvas, and the photo
+  // (centred, drawn at its own size) would otherwise spill up over these buttons.
   topBar: {
+    zIndex: 2,
+    backgroundColor: '#000',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -707,7 +711,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   doneText: { color: '#fff', fontWeight: '700' },
-  canvasArea: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  canvasArea: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   panel: { backgroundColor: '#111' },
   rowPad: {
     paddingHorizontal: 12,

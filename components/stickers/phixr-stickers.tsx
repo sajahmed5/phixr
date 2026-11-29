@@ -231,7 +231,7 @@ export const PHIXR_STICKERS: StickerDef[] = [
       <Path d="M25 36q7 7 14 0" fill="none" stroke={CREAM} strokeWidth={3} strokeLinecap="round" />
     </G>
   )),
-  icon('crown', 'Crown', ORANGE, () => (
+  icon('crown-badge', 'Crown', ORANGE, () => (
     <Path d="M18 41l2-17 7 7 5-11 5 11 7-7 2 17z" fill={YELLOW} />
   )),
   icon('music', 'Music', CREAM, () => (
@@ -378,6 +378,10 @@ export const PHIXR_STICKERS: StickerDef[] = [
 ];
 
 const BY_ID = new Map(PHIXR_STICKERS.map((s) => [s.id, s]));
+if (__DEV__ && BY_ID.size !== PHIXR_STICKERS.length) {
+  // Two stickers sharing an id draw the same art — and a posted video would show the wrong one.
+  console.warn('[stickers] duplicate sticker id in PHIXR_STICKERS');
+}
 
 export function isPhixrSticker(glyph: string): boolean {
   return BY_ID.has(glyph);
