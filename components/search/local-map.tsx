@@ -2,7 +2,17 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  FlatList,
+  LayoutAnimation,
+  Linking,
+  PanResponder,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+} from 'react-native';
 import MapView, { Marker, type Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,7 +25,7 @@ import { notify } from '@/lib/confirm';
 import { decodeCell, getCurrentCoords, hasLocationPermission } from '@/lib/location';
 import { mediaSource, signMediaPaths } from '@/lib/media';
 import { setPendingPlace } from '@/lib/pending-place';
-import { placeHref, venuePartHref } from '@/lib/places';
+import { getPlacePosts, placeHref, venuePartHref } from '@/lib/places';
 import {
   getCellPosts,
   getMapPinsInView,
@@ -287,6 +297,17 @@ export function LocalMap({
   const [cardPosts, setCardPosts] = useState<CardPost[] | null>(null);
   // Part 13E: the verified claiming business's hours, links and offers.
   const [cardBiz, setCardBiz] = useState<VenueBusiness | null>(null);
+  // #111: the card's drag handle pulls it up into a grid of every photo there.
+  const [cardExpanded, setCardExpanded] = useState(false);
+  const [allPosts, setAllPosts] = useState<CardPost[] | null>(null);
+  const loadingAllFor = useRef<string | null>(null);
+  /** Every card change goes through here, so a new card always opens folded. */
+  const selectCard = (s: Selected | null) => {
+    setSelected(s);
+    setCardExpanded(false);
+    setAllPosts(null);
+    loadingAllFor.current = null;
+  };
   // Stage 2: suggested places per (search, snapped viewport) — kept for the
   // session so panning back costs nothing.
   const [suggestCache, setSuggestCache] = useState<Record<string, PlaceSuggestion[]>>({});
@@ -370,7 +391,7 @@ export function LocalMap({
         getMapPinsInView(bounds, query, category, since)
           .then((ps) => {
             if (id !== reqId.current) return;
-            if (!sameFilters) setSelected(null); // a new search invalidates the open card
+            if (!sameFilters) selectCard(null); // a new search invalidates the open card
             fetched.current = { filters, bounds, full: ps.length >= PIN_LIMIT };
             setPins(ps);
           })
@@ -474,7 +495,7 @@ export function LocalMap({
   );
 
   const openVenue = async (pin: VenuePin) => {
-    setSelected({ kind: 'venue', pin });
+    selectCard({ kind: 'venue', pin });
     setCardPosts(null);
     setCardBiz(null);
     void getVenueBusiness(pin.id)
@@ -496,7 +517,7 @@ export function LocalMap({
   };
 
   const openCell = async (pin: CellPin) => {
-    setSelected({ kind: 'cell', pin });
+    selectCard({ kind: 'cell', pin });
     setCardPosts(null);
     setCardBiz(null);
     try {
@@ -507,6 +528,64 @@ export function LocalMap({
       setCardPosts([]);
     }
   };
+
+  // #111: unfold the card into every photo from the place (public only — the same
+  // RPCs as the place page), or fold it back. Loaded once per open card.
+  const setExpanded = (next: boolean) => {
+    if (!selected || selected.kind === 'suggestion') return;
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setCardExpanded(next);
+    if (!next || allPosts !== null) return;
+    const sel = selected;
+    const key = `${sel.kind}:${sel.pin.id}`;
+    if (loadingAllFor.current === key) return;
+    loadingAllFor.current = key;
+    void (async () => {
+      try {
+        const rows =
+          sel.kind === 'venue'
+            ? await getPlacePosts({ venueId: sel.pin.id }, 200)
+            : await getCellPosts(sel.pin.id, query, category, 60, !!sel.pin.excludeFine);
+        const signed = await signMediaPaths(rows.map((p) => p.thumbnail_url));
+        if (loadingAllFor.current !== key) return;
+        setAllPosts(rows.map((p) => ({ ...p, signed: signed.get(p.thumbnail_url) ?? p.thumbnail_url })));
+      } catch {
+        if (loadingAllFor.current === key) setAllPosts([]);
+      } finally {
+        if (loadingAllFor.current === key) loadingAllFor.current = null;
+      }
+    })();
+  };
+
+  // Card is inset 12 each side with 14 padding; three columns, 4pt gaps.
+  const gridCellW = Math.max(60, Math.floor((mapSize.w - 24 - 28 - 8) / 3));
+
+  // Drag the handle (or the card's header) up to unfold, down to fold; dragging a
+  // folded card down closes it. Taps on the header's buttons still work.
+  const openPlacePage = (pin: VenuePin) =>
+    router.push({
+      pathname: '/place',
+      params: {
+        venue: pin.id,
+        label: pin.name ?? 'This place',
+        ...(pin.like_rate != null ? { liked: String(Math.round(pin.like_rate * 100)) } : {}),
+        ...(pin.distance_m != null ? { dist: formatDistance(pin.distance_m) } : {}),
+      },
+    });
+
+  // The handlers only run on a gesture, never during render, so the ref they touch
+  // (via setExpanded / selectCard) isn't read while rendering.
+  // eslint-disable-next-line react-hooks/refs
+  const cardPan = PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (_e, g) => Math.abs(g.dy) > 8 && Math.abs(g.dy) > Math.abs(g.dx),
+    onPanResponderRelease: (_e, g) => {
+      if (g.dy < -24) setExpanded(true);
+      else if (g.dy > 24) {
+        if (cardExpanded) setExpanded(false);
+        else selectCard(null);
+      }
+    },
+  });
 
   // Sponsored placements (max SPONSORED_SLOTS): the only guaranteed pins,
   // always labelled. Where the venue also has an organic pin we reuse it (its
@@ -557,7 +636,7 @@ export function LocalMap({
   }, [venuePins, sponsoredPins, sponsoredIds, region]);
 
   const openSuggestion = (place: PlaceSuggestion) => {
-    setSelected({ kind: 'suggestion', place });
+    selectCard({ kind: 'suggestion', place });
     setCardPosts(null);
     setCardBiz(null);
   };
@@ -954,7 +1033,7 @@ export function LocalMap({
                 </ThemedText>
               ) : null}
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close place card" hitSlop={8} onPress={() => setSelected(null)}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close place card" hitSlop={8} onPress={() => selectCard(null)}>
               <Ionicons name="close" size={22} color={theme.textSecondary} />
             </Pressable>
           </View>
@@ -987,13 +1066,37 @@ export function LocalMap({
 
       {/* Place / area card */}
       {selected && selected.kind !== 'suggestion' ? (
-        <View style={[styles.card, { backgroundColor: theme.background, borderColor: theme.border }]}>
+        <View
+          style={[
+            styles.card,
+            styles.placeCard,
+            cardExpanded && styles.cardExpanded,
+            { backgroundColor: theme.background, borderColor: theme.border },
+          ]}>
+          <View {...cardPan.panHandlers} style={styles.cardDragZone}>
+          <Pressable
+            onPress={() => setExpanded(!cardExpanded)}
+            hitSlop={{ top: 8, bottom: 4, left: 40, right: 40 }}
+            accessibilityRole="button"
+            accessibilityLabel={cardExpanded ? 'Show fewer photos' : 'Show all photos from here'}
+            style={styles.dragHandleWrap}>
+            <View style={[styles.dragHandle, { backgroundColor: theme.textSecondary }]} />
+          </Pressable>
           <View style={styles.cardHead}>
             <View style={styles.cardTitle}>
               <View style={styles.cardTitleRow}>
-                <ThemedText type="subtitle" numberOfLines={1} style={styles.cardName}>
-                  {selected.kind === 'venue' ? selected.pin.name : (selected.pin.name ?? 'This area')}
-                </ThemedText>
+                <Pressable
+                  disabled={selected.kind !== 'venue'}
+                  onPress={() => selected.kind === 'venue' && openPlacePage(selected.pin)}
+                  accessibilityRole={selected.kind === 'venue' ? 'link' : undefined}
+                  style={styles.cardNamePress}>
+                  <ThemedText type="subtitle" numberOfLines={1} style={styles.cardName}>
+                    {selected.kind === 'venue' ? selected.pin.name : (selected.pin.name ?? 'This area')}
+                  </ThemedText>
+                  {selected.kind === 'venue' ? (
+                    <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+                  ) : null}
+                </Pressable>
                 {selected.kind === 'venue' && selected.pin.is_business ? (
                   <View style={styles.bizBadge}>
                     <ThemedText type="small" style={styles.bizBadgeText}>
@@ -1025,9 +1128,10 @@ export function LocalMap({
                   : `${selected.pin.post_count} picture${selected.pin.post_count === 1 ? '' : 's'} around here`}
               </ThemedText>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close place card" hitSlop={8} onPress={() => setSelected(null)}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close place card" hitSlop={8} onPress={() => selectCard(null)}>
               <Ionicons name="close" size={22} color={theme.textSecondary} />
             </Pressable>
+          </View>
           </View>
           {cardBiz ? (
             <View style={styles.bizBlock}>
@@ -1053,19 +1157,37 @@ export function LocalMap({
               ))}
             </View>
           ) : null}
-          {cardPosts === null ? (
+          {cardExpanded ? null : cardPosts === null ? (
             <ActivityIndicator color={theme.textSecondary} />
           ) : (
             <View style={styles.thumbRow}>
-              {cardPosts.slice(0, 4).map((p) => (
-                <Pressable key={p.id} onPress={() => router.push(`/post/${p.id}`)} style={styles.thumbWrap}>
-                  <Image source={mediaSource(p.signed)} style={styles.thumb} contentFit="cover" />
-                </Pressable>
-              ))}
+              {cardPosts.slice(0, 4).map((p, i) => {
+                // #111: the last tile says how many more there are and unfolds the card.
+                const more = i === 3 ? Math.max(selected.pin.post_count, cardPosts.length) - 3 : 0;
+                return (
+                  <Pressable
+                    key={p.id}
+                    onPress={() => (more > 1 ? setExpanded(true) : router.push(`/post/${p.id}`))}
+                    accessibilityLabel={more > 1 ? `Show all ${more + 3} photos` : 'Open photo'}
+                    style={styles.thumbWrap}>
+                    <Image source={mediaSource(p.signed)} style={styles.thumb} contentFit="cover" />
+                    {more > 1 ? (
+                      <View style={styles.moreTile}>
+                        <ThemedText type="smallBold" style={styles.moreText}>
+                          +{more}
+                        </ThemedText>
+                      </View>
+                    ) : null}
+                  </Pressable>
+                );
+              })}
             </View>
           )}
           {selected.kind === 'venue' ? (
             <View style={styles.actionRow}>
+              <View style={styles.actionBtn}>
+                <Button title="Open page" onPress={() => openPlacePage(selected.pin)} />
+              </View>
               <View style={styles.actionBtn}>
                 <Button title="Directions" variant="secondary" onPress={() => directions(selected.pin)} />
               </View>
@@ -1094,6 +1216,44 @@ export function LocalMap({
                 </View>
               ) : null}
             </View>
+          ) : null}
+          {cardExpanded ? (
+            allPosts === null ? (
+              <ActivityIndicator style={{ padding: 16 }} color={theme.textSecondary} />
+            ) : (
+              <FlatList
+                data={allPosts}
+                numColumns={3}
+                keyExtractor={(p) => p.id}
+                style={styles.fill}
+                columnWrapperStyle={styles.gridRow}
+                contentContainerStyle={[styles.gridContent, { paddingBottom: insets.bottom + 8 }]}
+                ListHeaderComponent={
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.gridCount}>
+                    {allPosts.length} photo{allPosts.length === 1 ? '' : 's'} · most liked first
+                  </ThemedText>
+                }
+                ListEmptyComponent={
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.centerText}>
+                    No public photos from here yet.
+                  </ThemedText>
+                }
+                renderItem={({ item }) => (
+                  <Pressable
+                    onPress={() => router.push(`/post/${item.id}`)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Open photo"
+                    style={[styles.gridCell, { width: gridCellW }]}>
+                    <Image
+                      source={mediaSource(item.signed)}
+                      style={styles.thumb}
+                      contentFit="cover"
+                      recyclingKey={item.id}
+                    />
+                  </Pressable>
+                )}
+              />
+            )
           ) : null}
         </View>
       ) : null}
@@ -1295,8 +1455,27 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   offerText: { flexShrink: 1 },
-  actionRow: { flexDirection: 'row', gap: 8 },
-  actionBtn: { flex: 1 },
+  // Up to four buttons (Open page, Directions, Menu, Book): two per row.
+  actionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  actionBtn: { flexGrow: 1, flexBasis: '40%' },
+  // #111: the place card's handle, "+N" tile and unfolded grid.
+  placeCard: { paddingTop: 4 },
+  cardExpanded: { top: 12 },
+  cardDragZone: { gap: 6 },
+  dragHandleWrap: { alignSelf: 'center', paddingVertical: 4, paddingHorizontal: 24 },
+  dragHandle: { width: 38, height: 5, borderRadius: 3, opacity: 0.5 },
+  cardNamePress: { flexDirection: 'row', alignItems: 'center', gap: 2, flexShrink: 1 },
+  moreTile: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moreText: { color: '#fff', fontSize: 16 },
+  gridContent: { gap: 4 },
+  gridRow: { gap: 4 },
+  gridCell: { aspectRatio: 1, borderRadius: 6, overflow: 'hidden' },
+  gridCount: { marginBottom: 2 },
   thumbWrap: { flex: 1, aspectRatio: 1, borderRadius: 8, overflow: 'hidden' },
   thumb: { width: '100%', height: '100%' },
 });
