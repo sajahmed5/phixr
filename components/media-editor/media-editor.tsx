@@ -42,6 +42,12 @@ import {
   type TextLayer,
 } from '@/components/media-editor/types';
 import { useEditorHistory } from '@/components/media-editor/use-editor-history';
+import {
+  PHIXR_STICKERS,
+  STICKER_TABS,
+  StickerGlyph,
+  type StickerSet,
+} from '@/components/stickers/phixr-stickers';
 import { ThemedText } from '@/components/themed-text';
 import { exportEditedImage, type ExportedMedia } from '@/lib/media-editor';
 import { toVideoOverlays, type VideoOverlay } from '@/lib/video-overlays';
@@ -143,6 +149,7 @@ export function MediaEditor({
   const { doc, update, undo, redo, canUndo, canRedo } = useEditorHistory(EMPTY_DOC);
   // Filters and drawing need a re-encode to survive on video, so they're photo-only.
   const [tool, setTool] = useState<Tool>(isVideo ? 'text' : 'filter');
+  const [stickerTab, setStickerTab] = useState<StickerSet | 'emoji'>('words');
   const [selected, setSelected] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
 
@@ -418,16 +425,41 @@ export function MediaEditor({
           ) : null}
 
           {tool === 'sticker' ? (
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.rowPad}>
-              {STICKERS.map((e) => (
-                <Pressable key={e} style={styles.sticker} onPress={() => addSticker(e)}>
-                  <Text style={{ fontSize: 30 }}>{e}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
+            <View>
+              {/* Words / Icons / Doodles are Phixr's own; Emoji keeps the system set. */}
+              <View style={styles.stickerTabs}>
+                {STICKER_TABS.map((t) => {
+                  const on = stickerTab === t.key;
+                  return (
+                    <Pressable
+                      key={t.key}
+                      onPress={() => setStickerTab(t.key)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: on }}
+                      style={[styles.stickerTab, on && styles.stickerTabOn]}>
+                      <Text style={[styles.stickerTabText, on && styles.stickerTabTextOn]}>{t.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <ScrollView style={styles.stickerScroll} contentContainerStyle={styles.stickerGrid}>
+                {stickerTab === 'emoji'
+                  ? STICKERS.map((e) => (
+                      <Pressable key={e} style={styles.stickerCell} onPress={() => addSticker(e)}>
+                        <Text style={{ fontSize: 32 }}>{e}</Text>
+                      </Pressable>
+                    ))
+                  : PHIXR_STICKERS.filter((st) => st.set === stickerTab).map((st) => (
+                      <Pressable
+                        key={st.id}
+                        style={styles.stickerCell}
+                        accessibilityLabel={`${st.label} sticker`}
+                        onPress={() => addSticker(st.id)}>
+                        <StickerGlyph glyph={st.id} size={stickerTab === 'words' ? 30 : 34} />
+                      </Pressable>
+                    ))}
+              </ScrollView>
+            </View>
           ) : null}
 
           {tool === 'draw' ? (
@@ -648,7 +680,21 @@ const styles = StyleSheet.create({
   filterSwatchCanvas: { width: SWATCH, height: SWATCH },
   chipLabel: { color: '#aaa', fontSize: 11 },
   chipActive: { color: BRAND.accent, fontWeight: '600' },
-  sticker: { padding: 6 },
+  stickerTabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, paddingTop: 10 },
+  stickerTab: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#555',
+  },
+  stickerTabOn: { backgroundColor: BRAND.accent, borderColor: BRAND.accent },
+  stickerTabText: { color: '#bbb', fontSize: 13, fontWeight: '600' },
+  stickerTabTextOn: { color: '#fff' },
+  // Two rows show; the rest scrolls.
+  stickerScroll: { maxHeight: 176 },
+  stickerGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 6, paddingVertical: 6 },
+  stickerCell: { width: '25%', height: 80, alignItems: 'center', justifyContent: 'center' },
   drawRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   brushDotWrap: {
     width: 34,

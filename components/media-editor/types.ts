@@ -67,8 +67,11 @@ export const PALETTE = [
 /** Brush sizes offered while drawing. */
 export const BRUSH_SIZES = [4, 10, 20];
 
-/** Emoji/sticker palette. */
-export const STICKERS = ['😀', '😍', '🔥', '💯', '✨', '🎉', '❤️', '👍', '😂', '🥳', '🌟', '📸'];
+/** Emoji tab of the sticker tray (Phixr's own stickers: components/stickers/phixr-stickers). */
+export const STICKERS = [
+  '😀', '😍', '🔥', '💯', '✨', '🎉', '❤️', '👍', '😂', '🥳', '🌟', '📸',
+  '😎', '🤩', '🥹', '😋', '🙌', '👀', '🌈', '☕️', '🍕', '🐶', '🌸', '🌍',
+];
 
 let seq = 0;
 /** Monotonic id for new layers/strokes (no Math.random — deterministic across renders). */
