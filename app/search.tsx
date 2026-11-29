@@ -158,6 +158,11 @@ export default function SearchScreen() {
     }
     if (noQuery) {
       // Worldwide/Local/Accounts show recents (not results) on an empty field.
+      // #95: this run replaces any search still in flight, and that one is no longer
+      // allowed to turn the spinner off (stale run id) — so this run must. Without it,
+      // clearing the box mid-search left the spinner on for good once Recents (which
+      // covered it) were cleared or absent.
+      setLoading(false);
       setPosts([]);
       setAccounts([]);
       setRelated([]);
