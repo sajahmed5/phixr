@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   AppState,
   Linking,
   Platform,
@@ -27,6 +28,7 @@ import type { PickedMedia } from '@/lib/upload';
 import { useUpload } from '@/lib/upload-manager';
 
 const MAX_VIDEO_MS = 60_000;
+const FOCUS_SIZE = 72;
 const CAMERA_VIDEO_BITRATE = 5_000_000;
 
 export default function CameraScreen() {
@@ -116,6 +118,41 @@ export default function CameraScreen() {
         }),
     [zoom, zoomStart],
   );
+
+  // Tap to focus (#98): focus and exposure follow the tapped spot (expo-camera is
+  // patched with focusAt — patches/expo-camera+57.0.6.patch). A square marks the spot.
+  const [focusMark, setFocusMark] = useState<{ x: number; y: number; key: number } | null>(null);
+  const [focusAnim] = useState(() => new Animated.Value(0));
+  const focusScale = useMemo(
+    () => focusAnim.interpolate({ inputRange: [0, 1], outputRange: [1.4, 1] }),
+    [focusAnim],
+  );
+  const focusAt = useCallback(
+    (x: number, y: number) => {
+      void cameraRef.current?.focusAt?.(x, y)?.catch(() => {});
+      setFocusMark({ x, y, key: Date.now() });
+      focusAnim.stopAnimation();
+      focusAnim.setValue(0);
+      Animated.sequence([
+        Animated.timing(focusAnim, { toValue: 1, duration: 180, useNativeDriver: true }),
+        Animated.delay(700),
+        Animated.timing(focusAnim, { toValue: 0, duration: 300, useNativeDriver: true }),
+      ]).start();
+    },
+    [focusAnim],
+  );
+  const tapFocus = useMemo(
+    () =>
+      Gesture.Tap()
+        .runOnJS(true)
+        .maxDuration(400)
+        // eslint-disable-next-line react-hooks/refs -- runs on a tap, not during render
+        .onEnd((e, ok) => {
+          if (ok) focusAt(e.x, e.y);
+        }),
+    [focusAt],
+  );
+  const previewGestures = useMemo(() => Gesture.Race(pinchZoom, tapFocus), [pinchZoom, tapFocus]);
 
   // The camera preview goes black after the app is backgrounded (or the tab is left) unless
   // CameraView is remounted. Mount it only while the screen is focused AND the app is in the
@@ -318,7 +355,7 @@ export default function CameraScreen() {
   return (
     <View style={styles.container}>
       {cameraLive ? (
-        <GestureDetector gesture={pinchZoom}>
+        <GestureDetector gesture={previewGestures}>
           <View style={StyleSheet.absoluteFill}>
             <CameraView
               ref={cameraRef}
@@ -333,6 +370,23 @@ export default function CameraScreen() {
               videoQuality="1080p"
               videoBitrate={CAMERA_VIDEO_BITRATE}
             />
+            {focusMark ? (
+              <Animated.View
+                key={focusMark.key}
+                pointerEvents="none"
+                style={[
+                  styles.focusSquare,
+                  {
+                    left: focusMark.x - FOCUS_SIZE / 2,
+                    top: focusMark.y - FOCUS_SIZE / 2,
+                    opacity: focusAnim,
+                    transform: [
+                      { scale: focusScale },
+                    ],
+                  },
+                ]}
+              />
+            ) : null}
             {zoom > 0.005 ? (
               <View style={[styles.zoomPill, { top: insets.top + 64 }]} pointerEvents="none">
                 <ThemedText type="small" style={{ color: '#fff', fontWeight: '700' }}>
@@ -701,6 +755,14 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,77,79,0.6)',
   },
   hint: { color: 'rgba(255,255,255,0.7)' },
+  focusSquare: {
+    position: 'absolute',
+    width: FOCUS_SIZE,
+    height: FOCUS_SIZE,
+    borderWidth: 1.5,
+    borderColor: '#FFD23F',
+    borderRadius: 4,
+  },
   savedCard: {
     flexDirection: 'row',
     alignItems: 'center',
