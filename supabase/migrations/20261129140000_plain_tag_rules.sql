@@ -174,5 +174,14 @@ insert into public.tag_label_rules (label, action, rename_to, note) values
   ('grille',                   'drop',   null,         'catalogue word'),
   -- People
   ('human body',               'drop',   null,         'catalogue word'),
-  ('facial hair',              'drop',   null,         'catalogue word')
+  ('facial hair',              'drop',   null,         'catalogue word'),
+  -- Plants (seen on a beach-flower test photo)
+  ('wildflower',               'rename', 'flowers',    'plain words'),
+  ('herbaceous plant',         'drop',   null,         'catalogue word'),
+  ('annual plant',             'drop',   null,         'catalogue word'),
+  ('perennial plant',          'drop',   null,         'catalogue word'),
+  ('shrub',                    'drop',   null,         'catalogue word'),
+  ('subshrub',                 'drop',   null,         'catalogue word'),
+  ('houseplant',               'rename', 'plants',     'plain words'),
+  ('flowerpot',                'rename', 'plants',     'plain words')
 on conflict (label) do nothing;
