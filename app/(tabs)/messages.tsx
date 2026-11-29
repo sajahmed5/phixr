@@ -17,6 +17,7 @@ import {
   setConversationArchived,
   setConversationPinned,
   setMuted,
+  onAppForeground,
   subscribeToInbox,
   type Conversation,
 } from '@/lib/messages';
@@ -68,7 +69,12 @@ export default function MessagesScreen() {
       markInboxSeen(); // clear the tab badge on open (even if messages stay unread)
       void load();
       const unsub = subscribeToInbox(() => void load());
-      return unsub;
+      // Back from the background: messages that landed meanwhile weren't delivered live.
+      const offForeground = onAppForeground(() => void load());
+      return () => {
+        unsub();
+        offForeground();
+      };
     }, [load]),
   );
 
