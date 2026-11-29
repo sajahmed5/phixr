@@ -1,10 +1,11 @@
 // ============================================================================
 // giphy — GIF search for the editor's GIF tab (Saj, 2026-11-29).
 //
-// POST { q?: string, offset?: number } with the user's JWT.
+// POST { q?: string, offset?: number, platform?: 'ios' | 'android' } with the user's JWT.
 //   q empty → trending; otherwise search. 24 results per page.
 //
-// The GIPHY API key stays SERVER-SIDE (secret GIPHY_API_KEY). Results are
+// The GIPHY API keys stay SERVER-SIDE: GIPHY_API_KEY_IOS / GIPHY_API_KEY_ANDROID (one
+// GIPHY app per platform, each with its own hourly allowance), GIPHY_API_KEY as fallback. Results are
 // rating-limited: PG for adults, G for under-18 accounts (profiles.age_band).
 // Only what the app draws is returned: id, title, an animated WebP/GIF url
 // (GIPHY's 200px-wide rendition) and its size — no tracking fields.
@@ -17,7 +18,13 @@ import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 import { withSentry } from '../_shared/sentry.ts';
 
-const KEY = Deno.env.get('GIPHY_API_KEY') ?? '';
+const KEYS: Record<string, string> = {
+  ios: Deno.env.get('GIPHY_API_KEY_IOS') ?? '',
+  android: Deno.env.get('GIPHY_API_KEY_ANDROID') ?? '',
+};
+const FALLBACK_KEY = Deno.env.get('GIPHY_API_KEY') ?? KEYS.ios ?? KEYS.android ?? '';
+const keyFor = (platform: unknown) =>
+  (typeof platform === 'string' && KEYS[platform]) || FALLBACK_KEY || KEYS.ios || KEYS.android;
 const SEARCHES_PER_HOUR = Number(Deno.env.get('GIPHY_SEARCHES_PER_HOUR') ?? 60);
 const PAGE = 24;
 const TRENDING_TTL_MS = 10 * 60 * 1000;
@@ -62,7 +69,6 @@ function toGif(d: any): Gif | null {
 Deno.serve(withSentry('giphy', async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-  if (!KEY) return json({ error: 'giphy_not_configured' }, 501);
 
   const auth = req.headers.get('Authorization');
   if (!auth?.startsWith('Bearer ')) return json({ error: 'unauthorized' }, 401);
@@ -74,7 +80,7 @@ Deno.serve(withSentry('giphy', async (req) => {
   const uid = userData?.user?.id;
   if (!uid) return json({ error: 'unauthorized' }, 401);
 
-  let body: { q?: unknown; offset?: unknown };
+  let body: { q?: unknown; offset?: unknown; platform?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -82,6 +88,8 @@ Deno.serve(withSentry('giphy', async (req) => {
   }
   const q = typeof body.q === 'string' ? body.q.trim().slice(0, 50) : '';
   const offset = Math.max(0, Math.min(Number(body.offset) || 0, 480));
+  const key = keyFor(body.platform);
+  if (!key) return json({ error: 'giphy_not_configured' }, 501);
 
   // Under-18 accounts only ever see G-rated GIFs.
   const { data: prof } = await uclient.from('profiles').select('age_band').eq('id', uid).maybeSingle();
@@ -94,7 +102,7 @@ Deno.serve(withSentry('giphy', async (req) => {
   if (!allowed(uid)) return json({ error: 'rate_limited' }, 429);
 
   const params = new URLSearchParams({
-    api_key: KEY,
+    api_key: key,
     limit: String(PAGE),
     offset: String(offset),
     rating,

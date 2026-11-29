@@ -1,3 +1,5 @@
+import { Platform } from 'react-native';
+
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -18,7 +20,9 @@ export class GifSearchError extends Error {
 }
 
 export async function searchGifs(q: string, offset = 0): Promise<Gif[]> {
-  const { data, error } = await supabase.functions.invoke('giphy', { body: { q, offset } });
+  const { data, error } = await supabase.functions.invoke('giphy', {
+    body: { q, offset, platform: Platform.OS },
+  });
   if (error) {
     // FunctionsHttpError carries the response; read our { error } code from it.
     let code = '';
