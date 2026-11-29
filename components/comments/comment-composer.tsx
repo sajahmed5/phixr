@@ -2,8 +2,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { CommentStickerTray } from '@/components/comments/comment-sticker-tray';
 import { ThemedText } from '@/components/themed-text';
 import { BRAND } from '@/constants/config';
+import { gifComment, stickerComment } from '@/lib/comment-media';
 import { COMMENT_MAX_LENGTH } from '@/lib/comments';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -14,10 +16,9 @@ type ComposerProps = {
   onCancelContext?: () => void;
   initialText?: string;
   autoFocus?: boolean;
+  /** Sticker / GIF tray (off while editing: a text comment can't turn into a sticker). */
+  stickers?: boolean;
 };
-
-// Quick emojis that insert into the comment field (like Instagram's row).
-const QUICK_EMOJIS = ['❤️', '🙌', '🔥', '👏', '😢', '😍', '😮', '😂'];
 
 const COUNTER_SHOWS_AT = COMMENT_MAX_LENGTH - 100;
 
@@ -27,6 +28,7 @@ export function CommentComposer({
   onCancelContext,
   initialText = '',
   autoFocus,
+  stickers = true,
 }: ComposerProps) {
   const theme = useTheme();
   // The sheet remounts this composer (keyed by mode) when switching to reply/edit,
@@ -45,6 +47,17 @@ export function CommentComposer({
   const trimmed = text.trim();
   const overLimit = text.length > COMMENT_MAX_LENGTH;
   const canSend = trimmed.length > 0 && !overLimit && !submitting;
+
+  // A Phixr sticker or GIF goes out on its own, straight away (reports #104/#105).
+  async function sendCode(code: string) {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await onSubmit(code);
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function send() {
     if (!canSend) return;
@@ -73,20 +86,13 @@ export function CommentComposer({
         </View>
       ) : null}
 
-      <View style={styles.emojiBar}>
-        {QUICK_EMOJIS.map((e) => (
-          <Pressable
-            key={e}
-            accessibilityLabel={`Add ${e}`}
-            onPress={() => setText((t) => (t + e).slice(0, COMMENT_MAX_LENGTH))}
-            hitSlop={4}
-            style={styles.emojiButton}>
-            <ThemedText type="default" style={styles.emoji}>
-              {e}
-            </ThemedText>
-          </Pressable>
-        ))}
-      </View>
+      {stickers ? (
+        <CommentStickerTray
+          onSticker={(g) => void sendCode(stickerComment(g))}
+          onGif={(g) => void sendCode(gifComment(g))}
+          onEmoji={(e) => setText((t) => (t + e).slice(0, COMMENT_MAX_LENGTH))}
+        />
+      ) : null}
       {quickReplies.length > 0 && !text ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 12, paddingBottom: 6 }}>
           {quickReplies.slice(0, 4).map((q) => (
@@ -153,14 +159,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   contextText: { flex: 1 },
-  emojiBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: 6,
-    paddingBottom: 4,
-  },
-  emojiButton: { padding: 4 },
-  emoji: { fontSize: 24 },
   row: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   input: {
     flex: 1,

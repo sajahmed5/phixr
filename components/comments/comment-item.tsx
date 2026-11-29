@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { MentionText } from '@/components/mention-text';
+import { StickerGlyph } from '@/components/stickers/phixr-stickers';
 import { ThemedText } from '@/components/themed-text';
 import { BRAND } from '@/constants/config';
+import { parseCommentMedia } from '@/lib/comment-media';
 import { REACTION_EMOJIS, type CommentView } from '@/lib/comments';
 import { formatRelative } from '@/lib/relative-time';
 import { useTheme } from '@/hooks/use-theme';
@@ -87,9 +89,7 @@ export function CommentItem(props: Props) {
             This comment was deleted.
           </ThemedText>
         ) : (
-          <MentionText type="default" style={styles.text}>
-            {comment.body ?? ''}
-          </MentionText>
+          <CommentBody body={comment.body} />
         )}
 
         {/* Reaction pills */}
@@ -231,6 +231,8 @@ const styles = StyleSheet.create({
   avatarSmall: { width: 28, height: 28, borderRadius: 14 },
   avatarFallback: { alignItems: 'center', justifyContent: 'center' },
   body: { flex: 1, gap: 4 },
+  media: { alignSelf: 'flex-start', paddingVertical: 2 },
+  gif: { borderRadius: 10, marginTop: 2 },
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -266,3 +268,32 @@ const styles = StyleSheet.create({
   viewReplies: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 },
   replyLine: { width: 24, height: StyleSheet.hairlineWidth },
 });
+
+/** A comment's text, or the sticker / GIF it carries (reports #104/#105). */
+function CommentBody({ body }: { body: string | null }) {
+  const media = parseCommentMedia(body);
+  if (media?.kind === 'sticker') {
+    return (
+      <View style={styles.media} accessibilityLabel="Sticker">
+        <StickerGlyph glyph={media.glyph} size={44} />
+      </View>
+    );
+  }
+  if (media?.kind === 'gif') {
+    const w = media.aspect >= 1 ? 180 : Math.round(180 * media.aspect);
+    return (
+      <Image
+        source={{ uri: media.url }}
+        style={[styles.gif, { width: w, height: w / media.aspect }]}
+        contentFit="cover"
+        autoplay
+        accessibilityLabel="GIF"
+      />
+    );
+  }
+  return (
+    <MentionText type="default" style={styles.text}>
+      {body ?? ''}
+    </MentionText>
+  );
+}
