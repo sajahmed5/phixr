@@ -1,10 +1,9 @@
 import { Image } from 'expo-image';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
+  Keyboard,
   ScrollView,
   StyleSheet,
   Switch,
@@ -24,6 +23,8 @@ import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { mediaSource } from '@/lib/media';
 import { getPostForEdit, updatePost, type EditablePost } from '@/lib/posts';
+import { useKeepFocusedVisible } from '@/lib/use-keep-focused-visible';
+import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 
 const CAPTION_MAX = 2200;
 const ALT_MAX = 1000;
@@ -33,6 +34,9 @@ export default function EditPostScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
+  const keyboard = useKeyboardHeight();
+  const scrollRef = useRef<ScrollView>(null);
+  const { reveal, scrollProps } = useKeepFocusedVisible(scrollRef);
 
   const [post, setPost] = useState<EditablePost | null>(null);
   const [loadError, setLoadError] = useState(false);
@@ -94,12 +98,16 @@ export default function EditPostScreen() {
 
   return (
     <ThemedView style={styles.fill}>
-      <KeyboardAvoidingView
-        style={styles.fill}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* Lift the form and the button bar above the keyboard, the same way the post
+          composer does (KeyboardAvoidingView mis-measures inside this sheet-style modal
+          and left the Tags box under the keyboard). */}
+      <View style={[styles.fill, { paddingBottom: keyboard }]}>
         <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 96 }]}
-          keyboardShouldPersistTaps="handled">
+          ref={scrollRef}
+          {...scrollProps}
+          contentContainerStyle={[styles.content, { paddingBottom: 24 }]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="interactive">
           <Image source={mediaSource(post.media_url)} style={styles.preview} contentFit="cover" />
           <ThemedText type="small" themeColor="textSecondary">
             The media can&apos;t be changed — edit the details below.
@@ -157,6 +165,7 @@ export default function EditPostScreen() {
             geoSuggestions={[]}
             selected={tags}
             onChange={setTags}
+            onInputFocus={reveal}
           />
 
           {saveError ? <FormMessage tone="error">{saveError}</FormMessage> : null}
@@ -166,19 +175,26 @@ export default function EditPostScreen() {
           style={[
             styles.saveBar,
             {
-              paddingBottom: insets.bottom + 12,
+              // No home-indicator gap while the keyboard is up (it covers that area).
+              paddingBottom: keyboard > 0 ? 12 : insets.bottom + 12,
               borderTopColor: theme.border,
               backgroundColor: theme.background,
             },
           ]}>
-          <Button
-            title="Save changes"
-            onPress={save}
-            loading={saving}
-            disabled={tags.length === 0}
-          />
+          {/* While typing, this is just "Done" (closes the keyboard), so a tap meant for
+              the keyboard can't save by accident. */}
+          {keyboard > 0 ? (
+            <Button title="Done" variant="secondary" onPress={Keyboard.dismiss} />
+          ) : (
+            <Button
+              title="Save changes"
+              onPress={save}
+              loading={saving}
+              disabled={tags.length === 0}
+            />
+          )}
         </View>
-      </KeyboardAvoidingView>
+      </View>
       {/* This route is presented as a modal, which iOS puts in its own container —
           the app-wide button can't reach it. */}
       <ReportFab />
@@ -204,11 +220,8 @@ const styles = StyleSheet.create({
   },
   toggleText: { flex: 1, gap: 2 },
   saveBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    padding: 16,
+    paddingHorizontal: 16,
+    paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
   },
 });
