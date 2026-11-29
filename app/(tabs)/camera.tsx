@@ -1,6 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
+import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -21,6 +22,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { BRAND } from '@/constants/config';
 import { useAuth } from '@/lib/auth-context';
+import { discardSavedPost, getSavedPost, savedAgo, type SavedPost } from '@/lib/saved-post';
 import type { PickedMedia } from '@/lib/upload';
 import { useUpload } from '@/lib/upload-manager';
 
@@ -30,9 +32,53 @@ const CAMERA_VIDEO_BITRATE = 5_000_000;
 export default function CameraScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { profile } = useAuth();
+  const { profile, user } = useAuth();
   const { begin } = useUpload();
   const { dest } = useLocalSearchParams<{ dest?: string }>();
+
+  // A post the user saved for later (personal accounts; lib/saved-post), offered back
+  // as "Continue your post". Re-read each time the camera comes into view.
+  const [saved, setSaved] = useState<SavedPost | null>(null);
+  const userId = user?.id;
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      if (userId) {
+        void getSavedPost(userId)
+          .then((p) => alive && setSaved(p))
+          .catch(() => {});
+      }
+      return () => {
+        alive = false;
+      };
+    }, [userId]),
+  );
+  const continueSaved = useCallback(() => {
+    if (!saved) return;
+    begin(
+      saved.media[0],
+      { visibility: saved.draft.visibility },
+      saved.media.slice(1),
+      saved.overlays,
+      { id: saved.compId, draft: saved.draft },
+    );
+    router.push('/compose');
+  }, [saved, begin, router]);
+  const discardSaved = useCallback(() => {
+    if (!saved || !userId) return;
+    const uid = userId;
+    Alert.alert('Delete your saved post?', "It's only on this phone, so it can't be brought back.", [
+      { text: 'Keep it', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          setSaved(null);
+          void discardSavedPost(uid, saved.compId);
+        },
+      },
+    ]);
+  }, [saved, userId]);
 
   // Capture destination: a normal post, or a 24h story (entered from the rail's +).
   const [target, setTarget] = useState<'post' | 'story'>('post');
@@ -350,6 +396,40 @@ export default function CameraScreen() {
 
       {/* Bottom controls */}
       <View style={[styles.bottomBar, { paddingBottom: insets.bottom + 24 }]}>
+        {saved && target === 'post' && !recording ? (
+          <View style={styles.savedCard}>
+            <Pressable
+              onPress={continueSaved}
+              style={styles.savedMain}
+              accessibilityRole="button"
+              accessibilityLabel="Continue your saved post">
+              {saved.media[0].type === 'image' ? (
+                <Image source={{ uri: saved.media[0].uri }} style={styles.savedThumb} contentFit="cover" />
+              ) : (
+                <View style={[styles.savedThumb, styles.savedThumbVideo]}>
+                  <Ionicons name="videocam" size={20} color="#fff" />
+                </View>
+              )}
+              <View style={styles.savedText}>
+                <ThemedText type="smallBold" style={{ color: '#fff' }}>
+                  Continue your post
+                </ThemedText>
+                <ThemedText type="small" style={{ color: 'rgba(255,255,255,0.75)' }} numberOfLines={1}>
+                  {saved.draft.caption.trim() || 'Saved'} · {savedAgo(saved.savedAt)}
+                </ThemedText>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color="#fff" />
+            </Pressable>
+            <Pressable
+              onPress={discardSaved}
+              hitSlop={8}
+              style={styles.savedClose}
+              accessibilityRole="button"
+              accessibilityLabel="Delete saved post">
+              <Ionicons name="close" size={18} color="#fff" />
+            </Pressable>
+          </View>
+        ) : null}
         <View style={styles.modeRow}>
           <ModeTab
             label="Photo"
@@ -621,4 +701,18 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,77,79,0.6)',
   },
   hint: { color: 'rgba(255,255,255,0.7)' },
+  savedCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    width: '90%',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.25)',
+  },
+  savedMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10 },
+  savedThumb: { width: 44, height: 44, borderRadius: 8, backgroundColor: '#333' },
+  savedThumbVideo: { alignItems: 'center', justifyContent: 'center' },
+  savedText: { flex: 1 },
+  savedClose: { paddingHorizontal: 14, paddingVertical: 14 },
 });
