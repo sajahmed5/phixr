@@ -2,7 +2,7 @@
   "name": "phixr",
   "short_name": "phixr",
   "description": "Swipe-based photo & video discovery.",
-  "start_url": "/",
+  "start_url": "/login",
   "scope": "/",
   "display": "standalone",
   "background_color": "#000000",

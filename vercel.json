@@ -1,5 +1,5 @@
 {
-  "buildCommand": "npx expo export --platform web && node scripts/patch-web-head.js",
+  "buildCommand": "npx expo export --platform web && node scripts/patch-web-head.js && node scripts/install-landing.js",
   "outputDirectory": "dist",
   "framework": null,
   "headers": [
@@ -8,5 +8,5 @@
       "headers": [{ "key": "Content-Type", "value": "application/json" }]
     }
   ],
-  "rewrites": [{ "source": "/((?!\\.well-known/).*)", "destination": "/index.html" }]
+  "rewrites": [{ "source": "/((?!\\.well-known/).*)", "destination": "/app.html" }]
 }
