@@ -21,9 +21,17 @@ import { BRAND, SUPPORT_EMAIL } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { getAdsConsent, setAdsConsent } from '@/lib/ads';
 import { analytics } from '@/lib/analytics';
+import {
+  cachedFollowingLayout,
+  chooseFollowingLayout,
+  fetchFollowingLayout,
+  subscribeFollowingLayout,
+  type FollowingLayout,
+  type LayoutState,
+} from '@/lib/following-layout';
 import { useAuth } from '@/lib/auth-context';
 import { isBusinessProfile } from '@/lib/account-type';
-import { confirm } from '@/lib/confirm';
+import { confirm, notify } from '@/lib/confirm';
 import { isSimulatingOffline, setSimulatedOffline } from '@/lib/connectivity';
 import {
   getThemePreference,
@@ -277,6 +285,7 @@ export default function SettingsScreen() {
 
         <Group title="Display">
           <AppearanceRow />
+          <FollowingLayoutRow />
         </Group>
 
         <Group title="Notifications">
@@ -569,6 +578,55 @@ function AppearanceRow() {
             <ThemedText type="small">{o.title}</ThemedText>
           </Pressable>
         ))}
+      </View>
+    </View>
+  );
+}
+
+// #103: Following tab layout — List (one post at a time) or Board (mosaic).
+function FollowingLayoutRow() {
+  const theme = useTheme();
+  const [state, setState] = useState<LayoutState | null>(cachedFollowingLayout);
+  useEffect(() => subscribeFollowingLayout(setState), []);
+  useEffect(() => {
+    void fetchFollowingLayout().catch(() => {});
+  }, []);
+  const options: { v: FollowingLayout; title: string }[] = [
+    { v: 'list', title: 'List' },
+    { v: 'board', title: 'Board' },
+  ];
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowText}>
+        <ThemedText type="default">Following layout</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          List shows one post at a time. Board shows posts as tiles; tap one to open it.
+        </ThemedText>
+      </View>
+      <View style={styles.triChips}>
+        {options.map((o) => {
+          const on = state?.layout === o.v;
+          return (
+            <Pressable
+              key={o.v}
+              accessibilityRole="button"
+              accessibilityLabel={`Following layout: ${o.title}`}
+              accessibilityState={{ selected: on }}
+              disabled={!state}
+              onPress={() => {
+                chooseFollowingLayout(o.v).catch(() =>
+                  notify('Couldn’t change the layout', 'Try again in a moment.'),
+                );
+              }}
+              style={[
+                styles.triChip,
+                { borderColor: on ? BRAND.accent : theme.border },
+                on ? styles.triChipOn : null,
+              ]}>
+              <ThemedText type="small">{o.title}</ThemedText>
+            </Pressable>
+          );
+        })}
       </View>
     </View>
   );
