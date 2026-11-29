@@ -369,7 +369,12 @@ export function MediaEditor({
           <Pressable onPress={redo} disabled={!canRedo || exporting} hitSlop={8}>
             <Ionicons name="arrow-redo" size={22} color={canRedo ? '#fff' : '#666'} />
           </Pressable>
-          <Pressable style={styles.doneBtn} onPress={onDonePress} disabled={exporting || !image}>
+          <Pressable
+            style={styles.doneBtn}
+            onPress={onDonePress}
+            // Photos need the decoded image to export; video has none to wait for (this
+            // used to disable Done on every video, so a video couldn't leave the editor).
+            disabled={exporting || (!isVideo && !image)}>
             {exporting ? (
               <ActivityIndicator size="small" color="#fff" />
             ) : (
