@@ -15,6 +15,7 @@ import { dismissCameraCoach } from '@/lib/coach-marks';
 import { isOnline, isPermanentServerError } from '@/lib/connectivity';
 import { useOutbox } from '@/lib/outbox-provider';
 import { takePendingPlace, type PlaceRef } from '@/lib/pending-place';
+import { discardSavedPost } from '@/lib/saved-post';
 import {
   createPost,
   UploadFailed,
@@ -52,6 +53,10 @@ type PipelinePhase = 'uploading' | 'ready' | 'rejected' | 'failed';
 
 export type Composition = {
   id: string;
+  /** Unique per begin() — a continued saved post keeps its id but gets a new run. */
+  run: number;
+  /** Continued from a post kept on the phone (its draft is the user's, not defaults). */
+  restored: boolean;
   media: PickedMedia;
   /** Carousel extras (items 2..5); empty for a single-media post. */
   extras: PickedMedia[];
@@ -76,15 +81,23 @@ export type Composition = {
 
 type UploadContextValue = {
   composition: Composition | null;
-  /** Start a new composition from picked/captured media (+ optional carousel extras). */
-  begin: (media: PickedMedia, defaults: { visibility: 'public' | 'private' | 'groups' }, extras?: PickedMedia[], overlays?: VideoOverlay[]) => void;
+  /** Start a new composition from picked/captured media (+ optional carousel extras).
+   *  `restore` continues a post kept on the phone (lib/saved-post): same id, its draft. */
+  begin: (
+    media: PickedMedia,
+    defaults: { visibility: 'public' | 'private' | 'groups' },
+    extras?: PickedMedia[],
+    overlays?: VideoOverlay[],
+    restore?: { id: string; draft: Draft },
+  ) => void;
   updateDraft: (patch: Partial<Draft>) => void;
   /** Retry a failed upload — keeps the draft (no re-entering caption/tags). */
   retryUpload: () => void;
   /** Post now if ready, else post automatically once the upload finishes. */
   submit: () => void;
-  /** Clear the composition (discard, or after the user acknowledges completion). */
-  clear: () => void;
+  /** Clear the composition (discard, or after the user acknowledges completion). With
+   *  `run`, only if that composition is still the current one. */
+  clear: (run?: number) => void;
   /** No connection: hand the composition to the offline outbox, which posts it (or saves
    *  it to Drafts) once the signal returns, and clear the composer. */
   queueOffline: (intent: 'post' | 'draft') => void;
@@ -94,6 +107,7 @@ const UploadContext = createContext<UploadContextValue | undefined>(undefined);
 
 let counter = 0;
 const nextId = () => `comp_${Date.now()}_${counter++}`;
+let runCounter = 0;
 
 export function UploadManagerProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -123,12 +137,14 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
         draft: c.draft,
         overlays: c.overlays,
       });
+      // The outbox has its own copy now, so a "saved for later" copy of this post goes.
+      if (user?.id) void discardSavedPost(user.id, c.id);
       abortRef.current?.();
       abortRef.current = null;
       ref.current = null;
       setComposition(null);
     },
-    [enqueuePost],
+    [enqueuePost, user?.id],
   );
 
   const doSubmit = useCallback(async () => {
@@ -176,6 +192,8 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
       if (user?.id) void trackFirst(user.id, 'first_post'); // milestone only, no post id/media
       void dismissCameraCoach(); // first post made → the camera nudge is no longer needed
       set((x) => ({ ...x, posting: false, postedId: id }));
+      // Posted: a "saved for later" copy of this post is no longer needed.
+      if (user?.id) void discardSavedPost(user.id, c.id);
     } catch (e) {
       // Signal dropped between upload and publish: the media is already processed, so the
       // outbox only has to publish once the connection is back.
@@ -261,10 +279,18 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
   );
 
   const begin = useCallback(
-    (media: PickedMedia, defaults: { visibility: 'public' | 'private' | 'groups' }, extras: PickedMedia[] = [], overlays: VideoOverlay[] = []) => {
+    (
+      media: PickedMedia,
+      defaults: { visibility: 'public' | 'private' | 'groups' },
+      extras: PickedMedia[] = [],
+      overlays: VideoOverlay[] = [],
+      restore?: { id: string; draft: Draft },
+    ) => {
       abortRef.current?.();
       const comp: Composition = {
-        id: nextId(),
+        id: restore?.id ?? nextId(),
+        run: ++runCounter,
+        restored: !!restore,
         media,
         extras: extras.slice(0, 4), // cover + up to 4 extras = 5 items max
         overlays: overlays.slice(0, 20),
@@ -275,7 +301,7 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
         rejection: null,
         uploadError: null,
         uploadRetryable: false,
-        draft: {
+        draft: restore?.draft ?? {
           caption: '',
           altText: '',
           visibility: defaults.visibility,
@@ -323,7 +349,8 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
     // else: doSubmit runs automatically when the pipeline resolves.
   }, [set, doSubmit]);
 
-  const clear = useCallback(() => {
+  const clear = useCallback((run?: number) => {
+    if (run !== undefined && ref.current?.run !== run) return;
     abortRef.current?.();
     abortRef.current = null;
     ref.current = null;

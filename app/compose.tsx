@@ -1,11 +1,14 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { useNavigation, useRouter } from 'expo-router';
+import { usePreventRemove } from 'expo-router/react-navigation';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -44,6 +47,7 @@ import {
   type DraftPayload,
 } from '@/lib/drafts';
 import { looksPromotional } from '@/lib/partnerships';
+import { discardSavedPost, keepPostOnPhone } from '@/lib/saved-post';
 import { useUpload } from '@/lib/upload-manager';
 
 const CAPTION_MAX = 2200;
@@ -63,6 +67,11 @@ export default function ComposeScreen() {
   // Personal accounts: post, nothing else. Drafts, scheduling and paid-partnership
   // labels are business tools (team members acting for a business keep drafts).
   const isBusiness = isBusinessProfile(profile);
+  const navigation = useNavigation();
+  // Set before any deliberate exit (Post, Retake, …) so leaving doesn't ask to save.
+  const leaving = useRef(false);
+  // Set by Save for later / Discard: drop the composition once the sheet has gone.
+  const clearOnExit = useRef<number | null>(null);
   const [groups, setGroups] = useState<AudienceGroup[] | null>(null);
   const [defaultApplied, setDefaultApplied] = useState(false);
   const [promoNudge, setPromoNudge] = useState(false);
@@ -115,6 +124,85 @@ export default function ComposeScreen() {
     return () => clearTimeout(t);
   }, [buildPayload, isBusiness, actingBiz, composition?.posting, composition?.postedId]);
 
+  // Personal accounts (no Drafts): one unfinished post is kept on the phone, so closing
+  // the composer or the app doesn't lose it. Autosave only fills an empty slot or
+  // updates this same post; it never replaces a post the user chose to save.
+  const keepLocal = !isBusiness && !actingBiz && Platform.OS !== 'web';
+  const compId = composition?.id;
+  const compDraft = composition?.draft;
+  const settled =
+    !composition ||
+    composition.phase === 'rejected' ||
+    composition.submitRequested ||
+    composition.posting ||
+    !!composition.postedId;
+  useEffect(() => {
+    if (!keepLocal || !user?.id || !compId || settled) return;
+    const c = composition;
+    const t = setTimeout(() => {
+      if (c && !leaving.current) void keepPostOnPhone(user.id, c, { replace: false }).catch(() => {});
+    }, 1500);
+    return () => clearTimeout(t);
+    // composition itself changes on every upload-progress tick; the draft is what matters
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keepLocal, user?.id, compId, compDraft, settled]);
+
+  // Media that failed the safety scan is never kept.
+  const rejected = composition?.phase === 'rejected';
+  useEffect(() => {
+    if (rejected && user?.id && compId) void discardSavedPost(user.id, compId);
+  }, [rejected, user?.id, compId]);
+
+  // Cancel, swipe-down or Android back: ask before throwing the post away.
+  usePreventRemove(keepLocal && !settled, ({ data }) => {
+    const c = composition;
+    if (leaving.current || !c || !user?.id) {
+      navigation.dispatch(data.action);
+      return;
+    }
+    const uid = user.id;
+    const leave = () => {
+      leaving.current = true;
+      clearOnExit.current = c.run;
+      navigation.dispatch(data.action);
+    };
+    Keyboard.dismiss();
+    Alert.alert(
+      'Save this post for later?',
+      'It stays on your phone. Pick it up next time you open the camera.',
+      [
+        {
+          text: 'Save for later',
+          onPress: () => {
+            void keepPostOnPhone(uid, c, { replace: true })
+              .then(leave)
+              .catch(() =>
+                Alert.alert("Couldn't save", 'Try again, or keep editing and post it now.'),
+              );
+          },
+        },
+        {
+          text: 'Discard',
+          style: 'destructive',
+          onPress: () => {
+            void discardSavedPost(uid, c.id);
+            leave();
+          },
+        },
+        { text: 'Keep editing', style: 'cancel' },
+      ],
+    );
+  });
+
+  // Once the sheet has gone (after Save for later / Discard), stop the upload and drop
+  // the composition. By run, so a post continued meanwhile isn't cleared.
+  useEffect(
+    () => () => {
+      if (clearOnExit.current !== null) clear(clearOnExit.current);
+    },
+    [clear],
+  );
+
   const worstMediaStatus = (media: DraftMedia[]): string => {
     const order = ['approved', 'pending', 'flagged', 'removed'];
     let worst = 'approved';
@@ -128,6 +216,7 @@ export default function ComposeScreen() {
   const onSaveDraft = async () => {
     // No connection: keep it on the phone; it lands in Drafts once the signal is back.
     if (composition?.phase === 'failed' && composition.uploadRetryable && !actingBiz) {
+      leaving.current = true;
       queueOffline('draft');
       router.replace('/drafts');
       return;
@@ -208,7 +297,7 @@ export default function ComposeScreen() {
 
   // If there's no active composition (e.g. deep-linked), bounce back.
   useEffect(() => {
-    if (!composition) router.back();
+    if (!composition && !leaving.current) router.back();
   }, [composition, router]);
 
   // Audience default (brief 4A): the user's LAST choice, except under-18s
@@ -217,6 +306,13 @@ export default function ComposeScreen() {
   useEffect(() => {
     if (!composition || defaultApplied || !user?.id) return;
     setDefaultApplied(true);
+    // A continued saved post keeps the audience the user picked for it.
+    if (composition.restored) {
+      void listGroups()
+        .then(setGroups)
+        .catch(() => setGroups([]));
+      return;
+    }
     void (async () => {
       const gs = await listGroups().catch(() => [] as AudienceGroup[]);
       setGroups(gs);
@@ -254,7 +350,10 @@ export default function ComposeScreen() {
   );
   // Once posted, leave for Home; the app-wide banner reports completion.
   useEffect(() => {
-    if (composition?.postedId) router.replace('/');
+    if (composition?.postedId) {
+      leaving.current = true;
+      router.replace('/');
+    }
   }, [composition?.postedId, router]);
 
   // Signal came back while the composer is still open after a no-connection failure:
@@ -280,6 +379,7 @@ export default function ComposeScreen() {
 
   function onPost() {
     if (!canPost) return;
+    leaving.current = true;
     if (offlineMode) {
       queueOffline('post');
       router.replace('/');
@@ -293,6 +393,7 @@ export default function ComposeScreen() {
   function retake() {
     // Go straight back to the camera (not the deck). Navigate FIRST so the "composition
     // is null" guard effect doesn't also fire a router.back() and overshoot to Home.
+    leaving.current = true;
     router.replace('/camera');
     clear();
   }

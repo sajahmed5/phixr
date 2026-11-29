@@ -110,7 +110,7 @@ export function UploadBanner() {
         ) : null}
         {/* Cancel an in-progress upload/post (aborts the transfer + drops the draft). */}
         {content.tone === 'info' ? (
-          <Pressable onPress={clear} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel upload">
+          <Pressable onPress={() => clear()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel upload">
             <Ionicons name="close" size={16} color={theme.textSecondary} />
           </Pressable>
         ) : null}

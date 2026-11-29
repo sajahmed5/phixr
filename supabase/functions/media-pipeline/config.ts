@@ -91,8 +91,14 @@ export const config = {
   },
 
   tagging: {
-    labelMinConfidence: num('LABEL_MIN_CONFIDENCE', 0.6),
-    labelMaxSuggestions: num('LABEL_MAX_SUGGESTIONS', 10),
+    // 2026-11-29 (Saj): fewer, plainer suggestions — 5 max, only labels Vision is
+    // fairly sure of (was 10 at 0.6, which surfaced catalogue words).
+    labelMinConfidence: num('LABEL_MIN_CONFIDENCE', 0.75),
+    labelMaxSuggestions: num('LABEL_MAX_SUGGESTIONS', 5),
+    // Labels longer than this many words are catalogue phrases nobody types as a tag
+    // ("still life photography", "small to medium-sized cats"). Checked AFTER renames,
+    // so a rule can still turn a long label into a plain word. Landmarks are exempt.
+    labelMaxWords: num('LABEL_MAX_WORDS', 2),
     landmarksEnabled: str('VISION_LANDMARKS', 'on') !== 'off',
     landmarkMinConfidence: num('LANDMARK_MIN_CONFIDENCE', 0.5),
     landmarkMaxResults: num('LANDMARK_MAX_RESULTS', 2),

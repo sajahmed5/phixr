@@ -37,8 +37,9 @@ async function loadRules(svc: SupabaseClient): Promise<Rules> {
 
 /**
  * Landmarks first (a named place beats a generic label), then labels by
- * confidence. Drop/rename per the rules, dedupe on the final name keeping the
- * first (highest-priority) occurrence, cap at LABEL_MAX_SUGGESTIONS.
+ * confidence. Drop/rename per the rules, drop long catalogue phrases (labels only,
+ * not landmark names), dedupe on the final name keeping the first
+ * (highest-priority) occurrence, cap at LABEL_MAX_SUGGESTIONS.
  */
 export async function applyTagRules(
   svc: SupabaseClient,
@@ -48,13 +49,19 @@ export async function applyTagRules(
   const rules = await loadRules(svc);
   const seen = new Set<string>();
   const out: LabelSuggestion[] = [];
+  const landmarkSet = new Set(landmarks);
   for (const l of [...landmarks, ...labels]) {
     if (rules.drop.has(l.name)) continue;
     const name = rules.rename.get(l.name) ?? l.name;
     if (rules.drop.has(name) || seen.has(name)) continue;
+    if (!landmarkSet.has(l) && wordCount(name) > config.tagging.labelMaxWords) continue;
     seen.add(name);
     out.push({ name, confidence: l.confidence });
     if (out.length >= config.tagging.labelMaxSuggestions) break;
   }
   return out;
+}
+
+function wordCount(name: string): number {
+  return name.split(/[\s-]+/).filter(Boolean).length;
 }
