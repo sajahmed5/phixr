@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   Pressable,
   StyleSheet,
   TextInput,
@@ -302,6 +303,9 @@ export default function SearchScreen() {
         ) : null}
       </View>
 
+      {/* #112: any touch below the search box (map, grid, chips, recents) puts the
+          keyboard away. onTouchStart only observes, so the touch still lands. */}
+      <View style={{ flex: 1 }} onTouchStart={() => Keyboard.dismiss()}>
       {/* Mode toggles */}
       <View style={styles.toggles}>
         {MODES.map((m) => {
@@ -487,6 +491,8 @@ export default function SearchScreen() {
           bottomInset={insets.bottom}
         />
       )}
+
+      </View>
 
       {relocating ? (
         <PlaceSearchSheet

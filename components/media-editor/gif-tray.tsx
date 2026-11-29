@@ -7,6 +7,9 @@ import { GifSearchError, searchGifs, type Gif } from '@/lib/giphy';
 
 const SEARCH_DEBOUNCE_MS = 400;
 
+export type GifTrayColors = { text: string; muted: string; box: string };
+const DARK: GifTrayColors = { text: '#fff', muted: '#999', box: '#222' };
+
 /**
  * The GIF tab of the sticker tray (video posts only). Search box + GIPHY results;
  * trending when the box is empty. Kept mounted while the Sticker tool is open so the
@@ -18,11 +21,14 @@ export function GifTray({
   cellWidth,
   onPick,
   onSearchFocus,
+  colors = DARK,
 }: {
   maxHeight: number;
   cellWidth: number;
   onPick: (gif: Gif) => void;
   onSearchFocus?: () => void;
+  /** Defaults to the editor's dark tray; the comment sheet passes its theme. */
+  colors?: GifTrayColors;
 }) {
   const [query, setQuery] = useState('');
   const [gifs, setGifs] = useState<Gif[] | null>(null);
@@ -62,41 +68,41 @@ export function GifTray({
   return (
     <View>
       <View style={styles.searchRow}>
-        <View style={styles.searchBox}>
-          <Ionicons name="search" size={15} color="#999" />
+        <View style={[styles.searchBox, { backgroundColor: colors.box }]}>
+          <Ionicons name="search" size={15} color={colors.muted} />
           <TextInput
             value={query}
             onChangeText={setQuery}
             onFocus={onSearchFocus}
             placeholder="Search GIFs"
-            placeholderTextColor="#888"
+            placeholderTextColor={colors.muted}
             autoCorrect={false}
             autoCapitalize="none"
             returnKeyType="search"
-            style={styles.input}
+            style={[styles.input, { color: colors.text }]}
           />
           {query ? (
             <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityLabel="Clear search">
-              <Ionicons name="close-circle" size={16} color="#888" />
+              <Ionicons name="close-circle" size={16} color={colors.muted} />
             </Pressable>
           ) : null}
         </View>
-        <Text style={styles.attribution}>Powered by GIPHY</Text>
+        <Text style={[styles.attribution, { color: colors.muted }]}>Powered by GIPHY</Text>
       </View>
       <ScrollView style={{ maxHeight }} contentContainerStyle={styles.grid} keyboardShouldPersistTaps="handled">
         {gifs === null || (loading && gifs.length === 0) ? (
-          <ActivityIndicator color="#999" style={styles.status} />
+          <ActivityIndicator color={colors.muted} style={styles.status} />
         ) : error ? (
-          <Text style={styles.statusText}>{error}</Text>
+          <Text style={[styles.statusText, { color: colors.muted }]}>{error}</Text>
         ) : gifs.length === 0 ? (
-          <Text style={styles.statusText}>No GIFs for that — try another word.</Text>
+          <Text style={[styles.statusText, { color: colors.muted }]}>No GIFs for that — try another word.</Text>
         ) : (
           gifs.map((g) => (
             <Pressable
               key={g.id}
               onPress={() => onPick(g)}
               accessibilityLabel={g.title || 'GIF'}
-              style={[styles.cell, { width: cellWidth, height: cellWidth * 0.75 }]}>
+              style={[styles.cell, { width: cellWidth, height: cellWidth * 0.75, backgroundColor: colors.box }]}>
               <Image source={{ uri: g.url }} style={StyleSheet.absoluteFill} contentFit="cover" autoplay />
             </Pressable>
           ))

@@ -33,6 +33,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ActionMenu, type ActionOption } from '@/components/ui/action-menu';
 import { useAuth } from '@/lib/auth-context';
 import { FormMessage } from '@/components/ui/form-message';
+import { parseCommentMedia } from '@/lib/comment-media';
 import { confirm } from '@/lib/confirm';
 import { useAndroidBack } from '@/lib/use-android-back';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
@@ -150,7 +151,8 @@ export function CommentSheet({
     if (t.is_own) {
       return [
         ...pinOption,
-        { label: 'Edit', onPress: () => setEditTarget(t) },
+        // A sticker / GIF comment can only be deleted, not edited into text.
+        ...(parseCommentMedia(t.body) ? [] : [{ label: 'Edit', onPress: () => setEditTarget(t) }]),
         {
           label: 'Delete',
           destructive: true,
@@ -309,6 +311,7 @@ export function CommentSheet({
 
         <CommentComposer
           key={editTarget?.id ?? replyTarget?.id ?? 'new'}
+          stickers={!editTarget}
           onSubmit={submitComposer}
           contextLabel={composerContext}
           onCancelContext={

@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, TextInput, View, ScrollView } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 
@@ -12,7 +12,6 @@ import { useAuth } from '@/lib/auth-context';
 import { formatRelative } from '@/lib/relative-time';
 import {
   getConversations,
-  leaveConversation,
   markConversationUnread,
   setConversationArchived,
   setConversationPinned,
@@ -21,7 +20,6 @@ import {
   subscribeToInbox,
   type Conversation,
 } from '@/lib/messages';
-import { confirm } from '@/lib/confirm';
 import { markInboxSeen } from '@/lib/inbox-badge';
 import { loadInbox, saveInbox } from '@/lib/message-cache';
 import { useRefresh } from '@/lib/use-refresh';
@@ -39,6 +37,15 @@ export default function MessagesScreen() {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const openRow = useRef<Swipeable | null>(null);
+  // #109: an open swipe row closes on any other touch (another row, the header, a scroll).
+  const closeOpenRow = useCallback(() => {
+    openRow.current?.close();
+    openRow.current = null;
+  }, []);
+  // #108: archived chats sit in a row ABOVE the list, scrolled out of view; pulling the
+  // list down reveals it (like WhatsApp). listH pads short lists so it can stay hidden.
+  const listRef = useRef<FlatList<Conversation>>(null);
+  const [listH, setListH] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -102,11 +109,23 @@ export default function MessagesScreen() {
       });
   }, [items, tab, query, showArchived, folders]);
 
+  const archivedRowShown = !showArchived && tab !== 'requests' && archivedCount > 0 && !query.trim();
+  // Start with the archived row tucked above the top; pull down to reveal it. Only when
+  // the view changes (tab, archive mode, first load), not on every live inbox refresh.
+  const hideKey = `${tab}|${showArchived}|${archivedRowShown}|${loading}|${listH > 0}`;
+  useEffect(() => {
+    if (!archivedRowShown || loading || !listH) return;
+    const t = setTimeout(() => listRef.current?.scrollToOffset({ offset: ARCHIVED_ROW_H, animated: false }), 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hideKey]);
+
   return (
     <ThemedView style={{ flex: 1 }}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        onTouchStart={closeOpenRow}
         style={styles.tabsScroll}
         contentContainerStyle={styles.tabs}>
         {(['messages', 'general', 'requests'] as const).map((t) => (
@@ -122,20 +141,22 @@ export default function MessagesScreen() {
             </ThemedText>
           </Pressable>
         ))}
-        {showArchived || archivedCount > 0 ? (
+        {showArchived ? (
           <Pressable
-            onPress={() => setShowArchived((v) => !v)}
+            onPress={() => setShowArchived(false)}
             style={styles.tab}
             accessibilityRole="button"
-            accessibilityLabel={showArchived ? 'Back to inbox' : 'Archived conversations'}>
-            <ThemedText type="smallBold" style={{ color: showArchived ? theme.tint : theme.textSecondary }}>
-              {showArchived ? 'Back' : `Archived${archivedCount ? ` (${archivedCount})` : ''}`}
+            accessibilityLabel="Back to chats">
+            <ThemedText type="smallBold" style={{ color: theme.tint }}>
+              Back
             </ThemedText>
           </Pressable>
         ) : null}
       </ScrollView>
 
-      <View style={[styles.search, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
+      <View
+        onTouchStart={closeOpenRow}
+        style={[styles.search, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
         <Ionicons name="search" size={16} color={theme.textSecondary} />
         <TextInput
           value={query}
@@ -153,13 +174,43 @@ export default function MessagesScreen() {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={shown}
           keyExtractor={(c) => c.id}
           refreshControl={<RefreshControl {...refresh} tintColor={theme.textSecondary} />}
+          onLayout={(e) => setListH(e.nativeEvent.layout.height)}
+          onScrollBeginDrag={closeOpenRow}
           contentContainerStyle={[
-            { paddingBottom: TAB_BAR_CLEARANCE },
-            shown.length === 0 && styles.center,
+            { paddingBottom: TAB_BAR_CLEARANCE, flexGrow: 1 },
+            // Tall enough to scroll the archived row out of sight even with few chats.
+            archivedRowShown && listH ? { minHeight: listH + ARCHIVED_ROW_H } : null,
           ]}
+          ListHeaderComponent={
+            archivedRowShown ? (
+              <Pressable
+                onPress={() => {
+                  closeOpenRow();
+                  setShowArchived(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Archived chats, ${archivedCount}`}
+                style={[styles.archivedRow, { borderBottomColor: theme.border }]}>
+                <View style={[styles.archivedIcon, { backgroundColor: theme.backgroundElement }]}>
+                  <Ionicons name="archive-outline" size={18} color={theme.text} />
+                </View>
+                <ThemedText type="smallBold" style={{ flex: 1 }}>
+                  Archived
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {archivedCount}
+                </ThemedText>
+                <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
+              </Pressable>
+            ) : null
+          }
+          // Taps on the empty space below the chats close an open swipe row (#109).
+          ListFooterComponent={<Pressable style={{ flex: 1, minHeight: 40 }} onPress={closeOpenRow} />}
+          ListFooterComponentStyle={{ flexGrow: 1 }}
           renderItem={({ item }) => (
             <ConversationRow
               conversation={item}
@@ -167,12 +218,6 @@ export default function MessagesScreen() {
               onOpen={() => router.push({ pathname: '/conversation/[id]', params: { id: item.id } })}
               onMute={async () => {
                 await setMuted(item.id, !item.muted);
-                void load();
-              }}
-              onLeave={async () => {
-                const group = item.type === 'group';
-                if (!(await confirm(group ? 'Leave this group?' : 'Delete this conversation?', undefined, group ? 'Leave' : 'Delete'))) return;
-                await leaveConversation(item.id);
                 void load();
               }}
               onUnread={async () => {
@@ -198,9 +243,15 @@ export default function MessagesScreen() {
             />
           )}
           ListEmptyComponent={
-            <ThemedText type="default" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-              {tab === 'requests' ? 'No message requests.' : 'No conversations yet.'}
-            </ThemedText>
+            <View style={styles.empty}>
+              <ThemedText type="default" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+                {showArchived
+                  ? 'No archived chats.'
+                  : tab === 'requests'
+                    ? 'No message requests.'
+                    : 'No conversations yet.'}
+              </ThemedText>
+            </View>
           }
         />
       )}
@@ -220,7 +271,6 @@ function ConversationRow({
   meId,
   onOpen,
   onMute,
-  onLeave,
   onUnread,
   onArchive,
   onPin,
@@ -232,7 +282,6 @@ function ConversationRow({
   meId?: string;
   onOpen: () => void;
   onMute: () => void;
-  onLeave: () => void;
   onUnread: () => void;
   onArchive: () => void;
   onPin: () => void;
@@ -257,6 +306,9 @@ function ConversationRow({
         if (openRowRef.current && openRowRef.current !== rowRef.current) openRowRef.current.close();
         openRowRef.current = rowRef.current;
       }}
+      onSwipeableClose={() => {
+        if (openRowRef.current === rowRef.current) openRowRef.current = null;
+      }}
       renderLeftActions={() => (
         <View style={styles.actions}>
           <Pressable
@@ -267,17 +319,6 @@ function ConversationRow({
             style={[styles.action, { backgroundColor: theme.backgroundElement }]}>
             <Ionicons name="mail-unread-outline" size={18} color={theme.text} />
             <ThemedText type="small">Unread</ThemedText>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              rowRef.current?.close();
-              onArchive();
-            }}
-            style={[styles.action, { backgroundColor: BRAND.accent }]}>
-            <Ionicons name={c.archived ? 'arrow-undo-outline' : 'archive-outline'} size={18} color="#fff" />
-            <ThemedText type="small" style={{ color: '#fff' }}>
-              {c.archived ? 'Unarchive' : 'Archive'}
-            </ThemedText>
           </Pressable>
         </View>
       )}
@@ -313,17 +354,27 @@ function ConversationRow({
           <Pressable
             onPress={() => {
               rowRef.current?.close();
-              onLeave();
+              onArchive();
             }}
-            style={[styles.action, { backgroundColor: theme.danger }]}>
-            <Ionicons name="exit-outline" size={18} color="#fff" />
+            style={[styles.action, { backgroundColor: BRAND.accent }]}>
+            <Ionicons name={c.archived ? 'arrow-undo-outline' : 'archive-outline'} size={18} color="#fff" />
             <ThemedText type="small" style={{ color: '#fff' }}>
-              {c.type === 'group' ? 'Leave' : 'Delete'}
+              {c.archived ? 'Unarchive' : 'Archive'}
             </ThemedText>
           </Pressable>
         </View>
       )}>
-      <Pressable onPress={onOpen} style={[styles.row, { backgroundColor: theme.background }]}>
+      <Pressable
+        onPress={() => {
+          // #109: with any row's options showing, a tap just puts it back.
+          if (openRowRef.current) {
+            openRowRef.current.close();
+            openRowRef.current = null;
+            return;
+          }
+          onOpen();
+        }}
+        style={[styles.row, { backgroundColor: theme.background }]}>
         {avatar ? (
           <Image source={{ uri: avatar }} style={styles.avatar} contentFit="cover" />
         ) : (
@@ -359,8 +410,21 @@ function ConversationRow({
   );
 }
 
+/** Height of the pull-down "Archived" row (#108). */
+const ARCHIVED_ROW_H = 56;
+
 const styles = StyleSheet.create({
   tabsScroll: { flexGrow: 0 },
+  archivedRow: {
+    height: ARCHIVED_ROW_H,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  archivedIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, minHeight: 200 },
   center: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
   tabs: { flexDirection: 'row', paddingHorizontal: 12 },
   tab: { paddingVertical: 10, paddingHorizontal: 12, marginRight: 8 },
