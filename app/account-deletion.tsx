@@ -6,6 +6,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { SUPPORT_EMAIL } from '@/constants/config';
 import { useAuth } from '@/lib/auth-context';
+import { webAppClosed } from '@/lib/web-access';
 
 /**
  * Public "how to delete your Phixr account" page (joinphixr.com/account-deletion).
@@ -24,13 +25,16 @@ export default function AccountDeletionScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <ThemedText type="subtitle">Delete your Phixr account</ThemedText>
 
-        <ThemedText type="smallBold">In the app or on the web</ThemedText>
+        <ThemedText type="smallBold">{webAppClosed ? 'In the app' : 'In the app or on the web'}</ThemedText>
         <View style={styles.steps}>
-          <ThemedText>1. Sign in to Phixr (the app, or joinphixr.com).</ThemedText>
+          <ThemedText>
+            {webAppClosed ? '1. Open the Phixr app and sign in.' : '1. Sign in to Phixr (the app, or joinphixr.com).'}
+          </ThemedText>
           <ThemedText>2. Go to Settings → Delete account.</ThemedText>
           <ThemedText>3. Confirm twice. Your account is deleted straight away.</ThemedText>
         </View>
-        {signedIn ? (
+        {/* Before launch there is no web sign-in (lib/web-access.ts): the email route below covers it. */}
+        {webAppClosed ? null : signedIn ? (
           <Button title="Go to Settings" variant="secondary" onPress={() => router.push('/settings')} />
         ) : (
           <Button title="Sign in to delete" variant="secondary" onPress={() => router.push('/(auth)/login')} />
