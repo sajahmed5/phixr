@@ -35,6 +35,7 @@ import {
   getMessages,
   leaveConversation,
   markRead,
+  onAppForeground,
   reactToMessage,
   reportConversation,
   reportMessage,
@@ -145,10 +146,11 @@ export default function ConversationScreen() {
   // handler refetched the whole screen (conversation detail + 30 messages, re-signing all
   // their media + every reaction in the conversation) on EVERY message — ~6 requests per
   // incoming message, more in groups where each markRead rippled to every open client.
-  const mergeNewest = useCallback(async () => {
+  // `count`: 8 for a live event; a full page when catching up after the app was away.
+  const mergeNewest = useCallback(async (count = 8) => {
     if (!cid) return;
     try {
-      const newest = await getMessages(cid, 8);
+      const newest = await getMessages(cid, count);
       const known = new Set(messagesRef.current.map((m) => m.id));
       const fresh = newest.filter((m) => !known.has(m.id));
       const byId = new Map(newest.map((m) => [m.id, m]));
@@ -196,7 +198,17 @@ export default function ConversationScreen() {
     // Read-receipt updates arrive once per member per message — collapse the burst into
     // one get_conversation call instead of one per member.
     let memberTimer: ReturnType<typeof setTimeout> | null = null;
+    // Catch up after time away (app in the background, or the live connection dropped):
+    // messages, read receipts and reactions sent meanwhile were never delivered live.
+    // Merged in, so older messages you'd scrolled back to stay put.
+    const resync = () => {
+      void mergeNewest(PAGE);
+      void getConversation(cid).then((d) => alive && setDetail(d)).catch(() => {});
+      void refreshReactions();
+    };
+    const offForeground = onAppForeground(resync);
     const sub = subscribeToThread(cid, {
+      onResync: resync,
       onMessage: () => void mergeNewest(),
       onMemberChange: () => {
         if (memberTimer) clearTimeout(memberTimer);
@@ -213,6 +225,7 @@ export default function ConversationScreen() {
     const unsubReacts = subscribeToReactions(() => void refreshReactions());
     return () => {
       alive = false;
+      offForeground();
       sub.unsubscribe();
       unsubReacts();
       if (typingTimer.current) clearTimeout(typingTimer.current);

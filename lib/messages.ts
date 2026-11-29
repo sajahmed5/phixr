@@ -1,3 +1,5 @@
+import { AppState, type AppStateStatus } from 'react-native';
+
 import { isStoragePath, signMediaPaths } from '@/lib/media';
 import { awardMessageActivity } from '@/lib/points';
 import { supabase } from '@/lib/supabase';
@@ -195,6 +197,30 @@ export async function getSharedGroups(otherId: string): Promise<SharedGroup[]> {
 
 // ---- realtime ---------------------------------------------------------------
 /**
+ * Subscribe-status callback that calls `onRejoin` every time the channel joins again
+ * after its first join. The phone drops the realtime socket in the background (or on a
+ * weak signal); the client rejoins on its own, but events sent while it was away are
+ * never replayed — so a screen must re-fetch to catch up.
+ */
+function rejoinWatcher(onRejoin?: () => void) {
+  let joined = false;
+  return (status: string) => {
+    if (status !== 'SUBSCRIBED') return;
+    if (joined) onRejoin?.();
+    joined = true;
+  };
+}
+
+/** Calls `cb` whenever the app comes back to the foreground. Returns an unsubscribe. */
+export function onAppForeground(cb: () => void): () => void {
+  let last: AppStateStatus = AppState.currentState;
+  const sub = AppState.addEventListener('change', (next) => {
+    if (last !== 'active' && next === 'active') cb();
+    last = next;
+  });
+  return () => sub.remove();
+}
+/**
  * Subscribe to a thread: new/edited messages, read-position (member) changes, and
  * ephemeral typing broadcasts. Returns an unsubscribe + a typing sender bound to
  * the same channel. RLS applies to postgres_changes, so only members receive rows.
@@ -205,6 +231,8 @@ export function subscribeToThread(
     onMessage: (row: { id: string }) => void;
     onMemberChange: () => void;
     onTyping: (payload: { userId: string; handle: string }) => void;
+    /** The live connection came back after a drop — re-fetch to catch up. */
+    onResync?: () => void;
   },
 ): { unsubscribe: () => void; sendTyping: (userId: string, handle: string) => void } {
   // Row changes: a channel of our own (unique topic). The realtime client hands back the
@@ -216,7 +244,7 @@ export function subscribeToThread(
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${cid}` }, (p) => handlers.onMessage(p.new as { id: string }))
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${cid}` }, (p) => handlers.onMessage(p.new as { id: string }))
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `conversation_id=eq.${cid}` }, () => handlers.onMemberChange())
-    .subscribe();
+    .subscribe(rejoinWatcher(handlers.onResync));
 
   // Typing: must share the topic every member uses. If this chat is already open further
   // down the stack, reuse its channel for sending (that screen keeps the indicator).
@@ -308,7 +336,8 @@ export function subscribeToInbox(onChange: () => void): () => void {
         onChange();
       }, 2500);
     })
-    .subscribe();
+    // Back after a dropped connection: anything that landed meanwhile was missed.
+    .subscribe(rejoinWatcher(onChange));
   return () => {
     if (timer) clearTimeout(timer);
     void supabase.removeChannel(channel);
