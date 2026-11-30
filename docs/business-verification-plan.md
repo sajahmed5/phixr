@@ -108,19 +108,25 @@ Orange tick for approved companies and verified people (Saj, 30 November 2026). 
 on a white disc. Tapping it says which it is: a company Phixr checked, or a person Phixr checked. It isn't a rating.
 
 - Company: on when the company is approved; off if approval is withdrawn or the account goes back to personal.
-- Person: 18 and over only (proposed). `profiles.verified` already exists and staff set it by hand in the portal; today it
-  shows as a white tick on the profile cover, in likers and in like notifications, and nobody has it.
-- Both (proposed): changing the display name or username pauses the tick until re-checked.
+- Person: 18 and over. Anyone can apply; moderators review and decide, and at first it's for well-known people.
+  `profiles.verified` already exists and staff set it by hand in the portal; today it shows as a white tick on the profile
+  cover, in likers and in like notifications, and nobody has it.
+- Person's proof: a live selfie video in the app, saying 5 random numbers shown on screen. The video shows a live person;
+  a moderator compares it with public photos, an official website or a known account. Same storage and deletion as business
+  videos (proposed).
+- Name changes: allowed, and the tick stays. Each change goes to moderators to review. If they disagree, the person or
+  company is told and must respond before the tick is removed. Deadline and any exception for clear impersonation: open.
+- The portal records why someone was verified, as well as who and when.
 - Keep the company and person checks as separate records behind the one tick.
-- People at first (Saj, 30 November 2026): well-known people others might pretend to be, checked by hand by an admin.
-  Not open to anyone with ID for now. Proposed: free, and the portal records why, not only who and when.
 
 ## Decisions (Saj, 30 November 2026)
 
 1. Aunty Ji's has no qualifying Google profile and website, so live video comes before Google.
 2. 10 or more branches for company approval.
-3. Videos are reviewed in the admin portal by moderators. How fast a decision should be is still open.
+3. Videos are reviewed in the admin portal by moderators.
 4. At most 3 claims waiting for approval per business (platform setting `max_pending_claims`).
 5. Videos kept 30 days after the decision, 90 if disputed. 720p is enough.
+6. Businesses get a decision within 2 working days.
+7. "Message the Phixr team" goes to the portal's moderator section; anyone with moderator access replies when they can.
 
-Still open: reply time (2 working days suggested), who answers "Message the Phixr team", and the proposed tick rules.
+Still open: how long someone has to respond about a name change, and whether clear impersonation can be acted on at once.
