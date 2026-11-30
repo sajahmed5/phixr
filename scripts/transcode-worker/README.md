@@ -94,3 +94,21 @@ location atoms iPhones embed). Confirm with
 > A concrete worker (Node/Deno + fluent-ffmpeg or a shell wrapper) is intentionally
 > not committed here — the hosting choice (Mux / Cloudflare Stream / Coconut /
 > self-hosted) is a deployment decision. The commands above are the exact recipe.
+
+## Queued jobs (videos up to three minutes)
+
+Single videos from the app go straight to `media-staging`, and the `video-jobs` function
+queues them here, because preparing one takes minutes:
+
+- `POST /enqueue` (shared secret) adds a Cloud Tasks task and answers at once.
+- `POST /run` (the task, signed with the shared secret) prepares the video, then calls the
+  platform back with `done` and the safety frames, or `failed` on the last try.
+
+Deploy with room for it, one video per machine:
+
+```bash
+gcloud tasks queues create video-jobs --location europe-west2 --max-attempts 3 --max-concurrent-dispatches 10
+gcloud run deploy fame-transcoder --source . --region europe-west2 --concurrency 1 \
+  --cpu 4 --memory 4Gi --timeout 1200 --max-instances 20 \
+  --update-env-vars TASKS_QUEUE=projects/<project>/locations/europe-west2/queues/video-jobs,SELF_URL=<service url>
+```

@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -13,12 +13,20 @@ import { useTheme } from '@/hooks/use-theme';
 import { listGroups, type AudienceGroup } from '@/lib/groups';
 import { createStory } from '@/lib/stories';
 import { UploadFailed, UploadRejected, uploadToPipeline } from '@/lib/upload';
+import { useTrimmedLoop } from '@/lib/use-trimmed-loop';
+import { STORY_SECONDS, trimFromParams } from '@/lib/video-trim';
 import { AppTextInput } from '@/components/ui/app-text';
 
-const MAX_SECONDS = 30;
+const MAX_SECONDS = STORY_SECONDS;
 
 export default function StoryCreateScreen() {
-  const { uri, type } = useLocalSearchParams<{ uri: string; type: 'image' | 'video' }>();
+  const { uri, type, from, to } = useLocalSearchParams<{
+    uri: string;
+    type: 'image' | 'video';
+    from?: string;
+    to?: string;
+  }>();
+  const trim = useMemo(() => trimFromParams(from, to), [from, to]);
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -51,11 +59,13 @@ export default function StoryCreateScreen() {
     p.muted = true;
     p.play();
   });
+  useTrimmedLoop(player, trim);
 
   const share = async () => {
     if (busy || !uri) return;
     // Before uploading it, not after.
-    if (type === 'video' && player.duration > MAX_SECONDS + 0.5) {
+    const seconds = trim ? (trim.endMs - trim.startMs) / 1000 : player.duration;
+    if (type === 'video' && seconds > MAX_SECONDS + 0.5) {
       Alert.alert('Too long for a story', `Story videos are up to ${MAX_SECONDS} seconds.`);
       return;
     }
@@ -75,7 +85,7 @@ export default function StoryCreateScreen() {
     try {
       // Same upload pipeline as posts: EXIF strip, adult + CSAM scan, transcode.
       const result = await uploadToPipeline(
-        { uri, type: type ?? 'image', mime: type === 'video' ? 'video/mp4' : 'image/jpeg' },
+        { uri, type: type ?? 'image', mime: type === 'video' ? 'video/mp4' : 'image/jpeg', trim },
         () => {},
         aborter,
       );

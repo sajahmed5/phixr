@@ -87,6 +87,12 @@ export default function NotificationsScreen() {
       if (n.post_id) return router.push(`/post/${n.post_id}`);
       return router.push('/schedule');
     }
+    if (n.type === 'video_update') {
+      if (n.payload.outcome === 'no_groups' && n.post_id) return router.push(`/post/${n.post_id}/edit`);
+      if (n.post_id) return router.push(`/post/${n.post_id}`);
+      if (n.payload.outcome === 'draft') return router.push('/drafts');
+      return;
+    }
     if ((n.type === 'collab_invite' || n.type === 'collab_update') && n.post_id)
       return router.push(`/post/${n.post_id}`);
     if (n.type === 'partnership_update' && n.post_id) return router.push(`/post/${n.post_id}`);
@@ -254,6 +260,7 @@ function leading(n: InboxNotification, theme: ReturnType<typeof useTheme>) {
   if (n.type === 'new_login') return <Badge icon="lock-closed" bg="#B3261E" />;
   if (n.type === 'creator_digest') return <Badge icon="stats-chart" bg="#FF7A18" />;
   if (n.type === 'reach_milestone') return <Badge icon="rocket" bg="#2E7D46" />;
+  if (n.type === 'video_update') return <Badge icon="videocam" bg="#FF7A18" />;
   if (n.type === 'moderation') return <Badge icon="shield-checkmark" bg={theme.textSecondary} />;
   if (n.actor_avatar_url)
     return <Image source={{ uri: n.actor_avatar_url }} style={styles.avatar} contentFit="cover" />;
@@ -324,6 +331,18 @@ function message(n: InboxNotification): string {
         : n.payload.outcome === 'held'
           ? 'Your scheduled post is held for review'
           : `Your scheduled post failed: ${String(n.payload.reason ?? 'unknown reason')}`;
+    case 'video_update':
+      return n.payload.outcome === 'published'
+        ? 'Your video is live'
+        : n.payload.outcome === 'held'
+          ? 'Your video is being checked before others see it'
+          : n.payload.outcome === 'no_groups'
+            ? 'Your video is ready, but the groups you picked have gone — tap to choose who sees it'
+            : n.payload.outcome === 'rejected'
+              ? 'Your video can’t be posted because it doesn’t meet our content guidelines'
+              : n.payload.outcome === 'draft'
+                ? `Your video couldn’t be posted, so it’s in your drafts: ${String(n.payload.reason ?? '')}`
+                : 'Your video couldn’t be prepared. Try posting it again';
     case 'collab_invite':
       return 'invited you to be a co-author';
     case 'collab_update':

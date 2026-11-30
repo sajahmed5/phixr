@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { Platform } from 'react-native';
 
 import { MediaEditor } from '@/components/media-editor/media-editor';
@@ -8,6 +8,7 @@ import type { ExportedMedia } from '@/lib/media-editor';
 import type { PickedMedia } from '@/lib/upload';
 import type { VideoOverlay } from '@/lib/video-overlays';
 import { useUpload } from '@/lib/upload-manager';
+import { trimFromParams } from '@/lib/video-trim';
 
 /**
  * Shared media-editor step for images, used by BOTH the post and story flows (via the
@@ -18,7 +19,7 @@ export default function EditScreen() {
   const router = useRouter();
   const { profile } = useAuth();
   const { begin } = useUpload();
-  const { uri, target, type, w, h, lat, lon } = useLocalSearchParams<{
+  const { uri, target, type, w, h, lat, lon, from, to } = useLocalSearchParams<{
     uri: string;
     target?: string;
     type?: string;
@@ -26,11 +27,15 @@ export default function EditScreen() {
     h?: string;
     lat?: string;
     lon?: string;
+    /** The part of a video to keep (app/trim). */
+    from?: string;
+    to?: string;
   }>();
   const isVideo = type === 'video';
+  const trim = useMemo(() => trimFromParams(from, to), [from, to]);
   const aspect = w && h && Number(h) > 0 ? Number(w) / Number(h) : undefined;
 
-  // Video Done: the ORIGINAL file uploads untouched; the overlays ride along as data
+  // Video Done: the chosen part of the file uploads as it is; the overlays ride along as data
   // and are drawn over the player at playback.
   const onDoneVideo = useCallback(
     (overlays: VideoOverlay[]) => {
@@ -40,11 +45,12 @@ export default function EditScreen() {
         mime: 'video/mp4',
         fileName: 'capture.mp4',
         ...(aspect && w ? { width: Number(w), height: Number(h) } : {}),
+        ...(trim ? { trim } : {}),
       };
       begin(picked, { visibility: profile?.is_private ? 'private' : 'public' }, [], overlays);
       router.replace('/compose');
     },
-    [uri, aspect, w, h, begin, profile?.is_private, router],
+    [uri, aspect, w, h, trim, begin, profile?.is_private, router],
   );
 
   const onDone = useCallback(
@@ -97,6 +103,7 @@ export default function EditScreen() {
       uri={uri}
       mediaType={isVideo ? 'video' : 'image'}
       mediaAspect={aspect}
+      trim={trim}
       onDone={onDone}
       onDoneVideo={onDoneVideo}
       onCancel={() => router.back()}

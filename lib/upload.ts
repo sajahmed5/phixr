@@ -6,8 +6,11 @@ import { isOnline } from '@/lib/connectivity';
 import { fineCell } from '@/lib/location';
 import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '@/lib/supabase';
 import { findOrCreateTag } from '@/lib/tags';
+import { UploadFailed, UploadRejected } from '@/lib/upload-errors';
 import { compressVideo } from '@/lib/video-compress';
+import { sendVideo, waitForVideo } from '@/lib/video-jobs';
 import type { VideoOverlay } from '@/lib/video-overlays';
+import { trimVideo, type Trim } from '@/lib/video-trim';
 
 // The pipeline's in-edge decode budget (see media-pipeline config). Downscale images
 // past this before upload so full-res phone photos aren't rejected. Note: re-encoding
@@ -25,6 +28,8 @@ const VIDEO_MAX_EDGE = 1920;
 const VIDEO_BITRATE = 5_000_000;
 // Matches MEDIA_MAX_VIDEO_BYTES in the media pipeline.
 const CLIENT_MAX_VIDEO_BYTES = 45 * 1024 * 1024;
+// A video on its own goes straight to storage, which takes more (three minutes ≈ 115 MB).
+const CLIENT_MAX_JOB_BYTES = 195 * 1024 * 1024;
 // Share of the progress bar spent compressing (the rest is the upload).
 const COMPRESS_SHARE = 0.4;
 
@@ -63,6 +68,11 @@ export type PickedMedia = {
   /** Where the photo was taken (from the library), for suggesting its place. Only ever
    *  sent as an approximate square. */
   gps?: { latitude: number; longitude: number };
+  /** Set when it's sent straight to storage and prepared in the background (lib/video-jobs).
+   *  It's the post's id too. */
+  jobId?: string;
+  /** Only this part of the video is sent. */
+  trim?: Trim;
 };
 
 function fileSize(uri: string): number | null {
@@ -111,41 +121,47 @@ async function prepareVideo(
   // The browser build has no native compressor; the server's size check still applies.
   if (Platform.OS === 'web') return media;
   let out = media;
+  let cut: string | null = null;
+  if (media.trim) {
+    try {
+      cut = await trimVideo(media.uri, media.trim);
+    } catch {
+      // Sending the whole thing instead would post what they chose to leave out.
+      throw new UploadFailed('Couldn’t trim this video. Try another one.', false);
+    }
+    out = { ...media, uri: cut, trim: undefined };
+  }
   try {
     const uri = await compressVideo(
-      media.uri,
+      out.uri,
       { maxSize: VIDEO_MAX_EDGE, bitrate: VIDEO_BITRATE },
       (p) => onProgress?.(Math.min(1, Math.max(0, p))),
     );
-    out = { ...media, uri, mime: 'video/mp4', fileName: 'upload.mp4' };
+    out = { ...out, uri, mime: 'video/mp4', fileName: 'upload.mp4' };
+    if (cut && uri !== cut) remove(cut);
   } catch {
     // Compression failed: fall back to the original if it's small enough to send.
   }
+  const limit = media.jobId ? CLIENT_MAX_JOB_BYTES : CLIENT_MAX_VIDEO_BYTES;
   const size = fileSize(out.uri);
-  if (size != null && size > CLIENT_MAX_VIDEO_BYTES) {
+  if (size != null && size > limit) {
     throw new UploadFailed(
-      `This video is too large to upload (max ${Math.round(CLIENT_MAX_VIDEO_BYTES / 1048576)} MB). Try a shorter clip.`,
+      `This video is too large to upload (max ${Math.round(limit / 1048576)} MB). Try a shorter clip.`,
       false,
     );
   }
   return out;
 }
 
-// A rejection by the adult-content scan is a normal outcome, not a thrown error.
-export class UploadRejected extends Error {}
-// Everything else. `retryable` is true for no-connection / timeout / server hiccups (worth
-// trying again later, e.g. from the outbox) and false when the server refused the file
-// itself (too large, unsupported) — retrying that would fail the same way forever.
-export class UploadFailed extends Error {
-  retryable: boolean;
-  /** Over the hourly limit: worth trying again, but not straight away. */
-  limited: boolean;
-  constructor(message: string, retryable = true, limited = false) {
-    super(message);
-    this.retryable = retryable;
-    this.limited = limited;
+function remove(uri: string): void {
+  try {
+    new File(uri).delete();
+  } catch {
+    // only a temporary file
   }
 }
+
+export { UploadFailed, UploadRejected };
 
 // Uploads stop when nothing moves, not after a fixed time: a long video on a slow
 // connection is fine while it's still going up.
@@ -162,6 +178,7 @@ export function uploadToPipeline(
   onProgress: (fraction: number) => void,
   signal?: { aborted: boolean; onAbort: (cb: () => void) => void },
 ): Promise<PipelineResult> {
+  if (media.jobId && media.type === 'video' && Platform.OS !== 'web') return sendAndWait(media, signal);
   return new Promise(async (resolve, reject) => {
     // Fail fast with no signal rather than waiting for the upload to stall.
     if (!isOnline()) return reject(new UploadFailed('No connection.'));
@@ -263,6 +280,19 @@ export function uploadToPipeline(
     watch(STALLED_MS);
     xhr.send(form);
   });
+}
+
+/** Straight to storage, then wait for it to be prepared. lib/video-jobs reports progress. */
+async function sendAndWait(
+  media: PickedMedia,
+  signal?: { aborted: boolean; onAbort: (cb: () => void) => void },
+): Promise<PipelineResult> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) throw new UploadFailed('Not signed in.');
+  const s = sendVideo(media, data.session.user.id, prepareForUpload);
+  signal?.onAbort(() => s.cancel());
+  await s.sent;
+  return waitForVideo(s.id, () => !!signal?.aborted);
 }
 
 export type CreatePostInput = {

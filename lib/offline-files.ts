@@ -53,6 +53,34 @@ export function currentUri(uri: string): string {
   }
 }
 
+const PREPARED = 'prepared.mp4';
+
+/** Keep a video that's ready to upload. `ours` (a file we made): moved, so it's quick. */
+export function keepPrepared(itemId: string, uri: string, ours: boolean): string {
+  try {
+    const dir = folderFor(itemId);
+    if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+    const dest = new File(dir, PREPARED);
+    if (dest.exists) dest.delete();
+    const src = new File(/^[a-z][a-z0-9+.-]*:\/\//i.test(uri) ? uri : `file://${uri}`);
+    if (ours) src.moveSync(dest);
+    else src.copySync(dest);
+    return dest.uri;
+  } catch {
+    return uri;
+  }
+}
+
+/** The video kept by keepPrepared, if it's still here. */
+export function preparedFile(itemId: string): string | null {
+  try {
+    const f = new File(folderFor(itemId), PREPARED);
+    return f.exists && f.size > 0 ? f.uri : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Delete everything kept for this outbox item. Safe to call more than once. */
 export function discardOutboxFiles(itemId: string): void {
   try {

@@ -30,7 +30,8 @@ export type NotificationType =
   | 'collab_update'
   | 'team_invite'
   | 'new_login'
-  | 'creator_digest';
+  | 'creator_digest'
+  | 'video_update';
 
 export type InboxNotification = {
   id: string;

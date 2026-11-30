@@ -203,7 +203,7 @@ async function handleVideo(args: {
       }
     }
     const moderationStatus = vision.decision === 'flag' || whole.decision === 'flag' ? 'flagged' : 'approved';
-    await recordVerdict(svc, t.mediaPath, owner, moderationStatus);
+    await recordVerdict(svc, t.mediaPath, owner, moderationStatus, t.durationSeconds);
     await removeObjects(svc, STAGING_BUCKET, [args.stagingPath]);
     inBackground(Promise.all([
       r2CopyFromStorage(svc, t.mediaPath, 'video/mp4'),
@@ -239,7 +239,7 @@ async function handleVideo(args: {
 // SUGGESTION only — the client confirms before any tag is applied. Raw GPS is
 // returned for suggestion; the coarse cell is what the client may store.
 // ---------------------------------------------------------------------------
-async function buildSuggestions(
+export async function buildSuggestions(
   svc: SupabaseClient,
   exif: Awaited<ReturnType<typeof readExif>>,
   landmarks: LabelSuggestion[],
@@ -266,6 +266,6 @@ async function buildSuggestions(
   };
 }
 
-function fromBase64(b64: string): Uint8Array {
+export function fromBase64(b64: string): Uint8Array {
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }

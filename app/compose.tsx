@@ -50,7 +50,10 @@ import {
 } from '@/lib/drafts';
 import { isBusinessHandle, looksPromotional } from '@/lib/partnerships';
 import { discardSavedPost, keepPostOnPhone } from '@/lib/saved-post';
+import { useTrimmedLoop } from '@/lib/use-trimmed-loop';
+import { useVideoJob, videoJobText } from '@/lib/use-video-jobs';
 import { useUpload } from '@/lib/upload-manager';
+import type { Trim } from '@/lib/video-trim';
 
 const CAPTION_MAX = 2200;
 /** Tries by itself after a failed upload while the phone says it's connected. */
@@ -458,7 +461,7 @@ export default function ComposeScreen() {
           {/* Preview */}
           <View style={styles.previewWrap}>
             {media.type === 'video' ? (
-              <VideoPreview uri={media.uri} />
+              <VideoPreview uri={media.uri} trim={media.trim} />
             ) : (
               <Image source={{ uri: media.uri }} style={styles.preview} contentFit="cover" />
             )}
@@ -503,6 +506,7 @@ export default function ComposeScreen() {
           <UploadStatus
             phase={phase}
             progress={progress}
+            jobId={media.jobId}
             uploadError={uploadError}
             offline={offlineMode && !composition.uploadLimited}
             onRetry={retryUpload}
@@ -654,6 +658,7 @@ export default function ComposeScreen() {
           {/* Tags */}
           <TagPicker
             analysing={analysing}
+            video={!!media.jobId}
             visionSuggestions={(result?.suggestions.labels ?? []).map((l) => l.name)}
             geoSuggestions={(result?.suggestions.places ?? []).map((p) => p.name)}
             selected={draft.tags}
@@ -792,6 +797,7 @@ export default function ComposeScreen() {
 function UploadStatus({
   phase,
   progress,
+  jobId,
   uploadError,
   offline,
   onRetry,
@@ -799,12 +805,14 @@ function UploadStatus({
 }: {
   phase: string;
   progress: number;
+  jobId?: string;
   uploadError: string | null;
   offline: boolean;
   onRetry: () => void;
   flagged: boolean;
 }) {
   const theme = useTheme();
+  const job = useVideoJob(jobId);
   if (phase === 'failed' && offline) {
     return (
       <View style={styles.statusRow}>
@@ -821,6 +829,23 @@ function UploadStatus({
       <View style={styles.statusRow}>
         <FormMessage tone="error">{uploadError ?? 'Upload failed.'}</FormMessage>
         <Button title="Retry upload" variant="secondary" onPress={onRetry} />
+      </View>
+    );
+  }
+  if (phase === 'uploading' && job) {
+    const now = videoJobText(job);
+    return (
+      <View style={styles.uploadWrap}>
+        {now.fraction === null ? null : (
+          <View style={[styles.progressTrack, { backgroundColor: theme.backgroundSelected }]}>
+            <View
+              style={[styles.progressFill, { width: `${Math.round(now.fraction * 100)}%`, backgroundColor: BRAND.accent }]}
+            />
+          </View>
+        )}
+        <ThemedText type="small" themeColor="textSecondary">
+          {now.title}… You can post now, and it goes live when it&apos;s ready.
+        </ThemedText>
       </View>
     );
   }
@@ -897,13 +922,14 @@ function VisOption({
   );
 }
 
-function VideoPreview({ uri }: { uri: string }) {
+function VideoPreview({ uri, trim }: { uri: string; trim?: Trim }) {
   // Native controls + no autoplay so it's playable/scrubbable (autoplay-with-no-controls
   // left it black with no way to start it). 'contain' avoids cropping the frame to black.
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = false;
   });
+  useTrimmedLoop(player, trim);
   return <VideoView player={player} style={styles.preview} contentFit="contain" nativeControls />;
 }
 

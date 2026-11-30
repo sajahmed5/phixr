@@ -54,6 +54,8 @@ import { ThemedText } from '@/components/themed-text';
 import type { Gif } from '@/lib/giphy';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { exportEditedImage, type ExportedMedia } from '@/lib/media-editor';
+import { useTrimmedLoop } from '@/lib/use-trimmed-loop';
+import type { Trim } from '@/lib/video-trim';
 import { toVideoOverlays, type VideoOverlay } from '@/lib/video-overlays';
 
 type Tool = 'filter' | 'text' | 'sticker' | 'draw';
@@ -125,6 +127,7 @@ export function MediaEditor({
   uri,
   mediaType = 'image',
   mediaAspect,
+  trim,
   onDone,
   onDoneVideo,
   onCancel,
@@ -134,6 +137,8 @@ export function MediaEditor({
   mediaType?: 'image' | 'video';
   /** width/height of the video, for canvas sizing (falls back to 9:16). */
   mediaAspect?: number;
+  /** The part of the video that's kept. */
+  trim?: Trim;
   onDone: (media: ExportedMedia) => void;
   /** Video path: overlays as normalised data — nothing is burned in. */
   onDoneVideo?: (overlays: VideoOverlay[]) => void;
@@ -149,6 +154,7 @@ export function MediaEditor({
     p.muted = true;
     p.play();
   });
+  useTrimmedLoop(player, isVideo ? trim : undefined);
   const captureRef = useRef<View>(null);
 
   const { doc, update, undo, redo, canUndo, canRedo } = useEditorHistory(EMPTY_DOC);

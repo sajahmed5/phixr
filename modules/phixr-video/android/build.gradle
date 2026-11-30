@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.phixr'
+version = '1.0.0'
+
+android {
+  namespace "com.phixr.video"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}
+
+dependencies {
+  // The same release expo-video uses.
+  def media3 = "1.9.0"
+  implementation "androidx.media3:media3-common:${media3}"
+  implementation "androidx.media3:media3-effect:${media3}"
+  implementation "androidx.media3:media3-transformer:${media3}"
+}

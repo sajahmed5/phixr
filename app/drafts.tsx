@@ -14,6 +14,7 @@ import { useOnline } from '@/lib/connectivity';
 import { cancelSchedule, deleteDraft, listDrafts, postNow, scheduleDraft, type Draft } from '@/lib/drafts';
 import { signMediaPaths } from '@/lib/media';
 import { useOutbox } from '@/lib/outbox-provider';
+import { useVideoJob, videoJobText } from '@/lib/use-video-jobs';
 import type { QueuedPost } from '@/lib/post-outbox';
 
 /**
@@ -222,9 +223,12 @@ function QueuedPostCard({
   let line: string;
   let icon: keyof typeof Ionicons.glyphMap = 'time-outline';
   let tone: 'textSecondary' | 'danger' = 'textSecondary';
+  const job = useVideoJob(item.media[0]?.jobId);
   if (item.status === 'sending') {
     icon = 'cloud-upload-outline';
-    line = `Uploading… ${Math.round(item.progress * 100)}%`;
+    line = job
+      ? `${videoJobText(job).title}${job.stage === 'processing' ? '' : ` ${Math.round(job.progress * 100)}%`}`
+      : `Uploading… ${Math.round(item.progress * 100)}%`;
   } else if (item.status === 'rejected' || item.status === 'failed') {
     icon = 'alert-circle-outline';
     tone = 'danger';
@@ -261,8 +265,8 @@ function QueuedPostCard({
       </View>
       <View style={styles.actions}>
         {item.status === 'failed' ? <Button title="Try again" onPress={onRetry} /> : null}
-        {item.status !== 'sending' ? (
-          <Button title="Discard" variant="secondary" onPress={onDelete} />
+        {item.status !== 'sending' || job ? (
+          <Button title={item.status === 'sending' ? 'Cancel' : 'Discard'} variant="secondary" onPress={onDelete} />
         ) : null}
       </View>
     </View>

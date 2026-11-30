@@ -119,7 +119,8 @@ export function useDeck(fetchBatch: FetchBatch, options: UseDeckOptions = {}): U
     // the top card is already mounted and streaming, so downloading it in parallel
     // just fetched the same clip twice.
     for (const card of list.slice(1, 1 + VIDEO_PREFETCH_AHEAD)) {
-      if (card.media_type === 'video') prefetchVideo(card.media_url);
+      // Not the long ones: only their first minute is played here.
+      if (card.media_type === 'video' && !card.duration_seconds) prefetchVideo(card.media_url);
     }
   }, []);
 

@@ -3,10 +3,12 @@ import * as Crypto from 'expo-crypto';
 
 import { trackFirst } from '@/lib/analytics';
 import { isOnline, isPermanentServerError } from '@/lib/connectivity';
-import { currentUri, discardOutboxFiles, keepForOutbox, outboxFileExists } from '@/lib/offline-files';
+import { currentUri, discardOutboxFiles, keepForOutbox, outboxFileExists, preparedFile } from '@/lib/offline-files';
 import { supabase } from '@/lib/supabase';
+import { cancelVideo, publishWhenReady, sendVideo } from '@/lib/video-jobs';
 import {
   createPost,
+  prepareForUpload,
   UploadFailed,
   UploadRejected,
   uploadToPipeline,
@@ -45,6 +47,11 @@ export type QueuedPost = {
   error: string | null;
   doneAt: number | null;
 };
+
+/** Goes straight to storage, and is posted by the server when it's ready. */
+function isBackgroundVideo(p: QueuedPost): boolean {
+  return p.intent === 'post' && p.media.length === 1 && !!p.media[0].jobId && !p.results[0];
+}
 
 type Listener = (items: QueuedPost[]) => void;
 
@@ -114,7 +121,11 @@ export class PostOutbox {
     const id = input.id ?? Crypto.randomUUID();
     const known = this.items.find((p) => p.id === id);
     if (known) return known;
-    const media = input.media.map((m, i) => ({ ...m, uri: keepForOutbox(id, i, m.uri, m.type) }));
+    const media = input.media.map((m, i) => ({
+      ...m,
+      // Already made ready for uploading: no need for a second copy.
+      uri: m.jobId && preparedFile(m.jobId) ? m.uri : keepForOutbox(id, i, m.uri, m.type),
+    }));
     const item: QueuedPost = {
       id,
       userId: this.userId,
@@ -142,6 +153,8 @@ export class PostOutbox {
   }
 
   remove(id: string): void {
+    const item = this.items.find((p) => p.id === id);
+    if (item && isBackgroundVideo(item) && item.status !== 'done') void cancelVideo(id).catch(() => {});
     this.items = this.items.filter((p) => p.id !== id);
     discardOutboxFiles(id);
     void this.persist();
@@ -169,6 +182,12 @@ export class PostOutbox {
         if (data.session?.user.id !== this.userId) break;
 
         this.update(next.id, { status: 'sending', error: null });
+        // Not waited for: it can take minutes, and other posts (or a switch of account)
+        // shouldn't have to.
+        if (isBackgroundVideo(next)) {
+          void this.sendVideoPost(next);
+          continue;
+        }
         const outcome = await this.sendOne(next);
         if (outcome === 'retry-later') {
           this.scheduleRetry();
@@ -179,6 +198,77 @@ export class PostOutbox {
     } finally {
       this.running = false;
     }
+  }
+
+  /** A video on its own: tell the server what to post, and see the upload through. */
+  private async sendVideoPost(p: QueuedPost): Promise<void> {
+    const media = p.media[0];
+    try {
+      if (!preparedFile(p.id) && !outboxFileExists(media.uri)) {
+        // Gone from the phone, but perhaps it had already been sent.
+        const { data, error } = await supabase.from('video_jobs').select('status').eq('id', p.id).maybeSingle();
+        if (error) throw error;
+        if (!data || data.status === 'uploading' || data.status === 'failed') {
+          this.update(p.id, { status: 'failed', error: 'The video is no longer on this phone.' });
+          return;
+        }
+      }
+      const s = sendVideo(media, this.userId, prepareForUpload);
+      await s.started;
+      const d = p.draft;
+      let place = d.placeRef ?? null;
+      if (place && d.attachLocation) {
+        const { knownPlace } = await import('@/lib/drafts');
+        place = await knownPlace(place).catch(() => null); // it keeps its name either way
+      }
+      await publishWhenReady(p.id, {
+        caption: d.caption,
+        alt_text: d.altText,
+        visibility: d.visibility,
+        group_ids: d.groupIds,
+        tags: d.tags,
+        attach_location: d.attachLocation,
+        location_cell: d.locationCell,
+        location_label: d.locationLabel,
+        place,
+        partner_brand: d.partnerBrand,
+        overlays: p.overlays,
+      });
+      await s.sent;
+      if (this.disposed) return; // this account's next outbox finds it already sent
+      // The server has everything now, and says when it's live.
+      void trackFirst(this.userId, 'first_post');
+      this.update(p.id, { status: 'done', progress: 1, doneAt: Date.now() });
+      this.retryDelay = 15_000;
+      discardOutboxFiles(p.id);
+      this.pruneLater();
+    } catch (e) {
+      if (this.disposed || !this.items.some((x) => x.id === p.id)) return; // switched, or cancelled
+      if (e instanceof UploadRejected) {
+        this.update(p.id, {
+          status: 'rejected',
+          error: "This media can't be posted because it doesn't meet our content guidelines.",
+        });
+        discardOutboxFiles(p.id);
+      } else if (e instanceof UploadFailed && !e.retryable) {
+        this.update(p.id, { status: 'failed', error: e.message });
+      } else if (!(e instanceof UploadFailed) && isPermanentServerError(e)) {
+        void cancelVideo(p.id).catch(() => {});
+        this.update(p.id, {
+          status: 'failed',
+          error: (e as { message?: string }).message || "This post couldn't be published.",
+        });
+      } else {
+        this.update(p.id, { status: 'waiting' });
+        this.scheduleRetry();
+      }
+    }
+  }
+
+  private pruneLater(): void {
+    setTimeout(() => {
+      if (!this.disposed) this.pruneDone();
+    }, DONE_LINGER_MS + 1_000);
   }
 
   private async sendOne(p: QueuedPost): Promise<'done' | 'retry-later'> {

@@ -15,6 +15,7 @@ import { onConnectivityChange } from '@/lib/connectivity';
 import { MessageOutbox, type QueuedMessage } from '@/lib/message-outbox';
 import { PostOutbox, type QueuedPost } from '@/lib/post-outbox';
 import { sealOldPrivate } from '@/lib/private-store';
+import { resumeVideoJobs } from '@/lib/video-jobs';
 
 /**
  * Owns the signed-in account's message and post outboxes: rebuilt on every account change,
@@ -64,6 +65,7 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
     const unsubP = po.subscribe(setPosts);
     void mo.init();
     void po.init();
+    void resumeVideoJobs(uid).catch(() => {});
     const unsubNet = onConnectivityChange((online) => {
       if (!online) return;
       mo.flush();
