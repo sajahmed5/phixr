@@ -23,6 +23,7 @@ import {
 import { recordDevicePresence } from '@/lib/device-id';
 import { registerPushToken, unregisterPushToken } from '@/lib/notifications';
 import { resetSettingsCache } from '@/lib/settings';
+import { revokeSession, type SignOutScope } from '@/lib/sign-out';
 import { releaseSessionLocally, supabase } from '@/lib/supabase';
 import { ageBandFromDob } from '@/lib/validation';
 import type { Profile, SignupIdentityMetadata } from '@/types';
@@ -58,7 +59,8 @@ interface AuthContextValue {
   emailVerified: boolean;
   profile: Profile | null;
   signIn: (email: string, password: string) => Promise<AuthResult>;
-  signOut: () => Promise<void>;
+  /** Throws when scope is 'global' and the server couldn't be reached (nothing changes). */
+  signOut: (scope?: SignOutScope) => Promise<void>;
   /** Part 11: switch to another signed-in account (throws if its slot is stale). */
   switchAccount: (userId: string) => Promise<void>;
   /** Steps off the current account to sign up another, keeping it signed in on this device. */
@@ -276,10 +278,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     resetSettingsCache();
   }, []);
 
-  const signOut = useCallback(async () => {
-    // Drop this device's push token first (needs the session to satisfy RLS).
-    await unregisterPushToken().catch(() => {});
+  const signOut = useCallback(async (scope: SignOutScope = 'local') => {
     const current = (await supabase.auth.getSession()).data.session;
+    if (current && scope === 'global') {
+      // Server first: never look signed out everywhere when the other devices aren't.
+      if (!(await revokeSession(current.access_token, 'global'))) {
+        throw new Error('Couldn’t sign out your other devices. Check your connection and try again.');
+      }
+      // Stop notifications reaching any of them too.
+      await supabase.from('push_tokens').delete().eq('user_id', current.user.id);
+    }
+    // Drop this device's push token (needs the session to satisfy RLS).
+    await unregisterPushToken().catch(() => {});
     if (current) await removeAccount(current.user.id).catch(() => {});
     // Part 11: with other accounts still vaulted, signing out of one switches
     // to the most recent other account instead of landing on the login screen.
@@ -289,18 +299,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await drainBeforeSwitch();
       const { data, error } = await supabase.auth.setSession(next);
       if (!error && data.session) {
+        // Now on the next account: end the one just left, here only.
+        if (current && scope === 'local') void revokeSession(current.access_token, 'local');
         resetSettingsCache();
         void registerPushToken().catch(() => {});
         setReloadNonce((n) => n + 1);
         return;
       }
-      await removeAccount(rest[0].user_id).catch(() => {});
+      // No connection says nothing about the tokens — the login screen still offers it.
+      if (!(error && isAuthRetryableFetchError(error))) {
+        await removeAccount(rest[0].user_id).catch(() => {});
+      }
     }
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     setProfile(null);
   }, []);
 
-  /** Part 11: sign out of every vaulted account (each drops its push rows). */
+  /** Part 11: sign out of every vaulted account, on this device (each drops its push rows). */
   const signOutAll = useCallback(async () => {
     await unregisterPushToken().catch(() => {});
     const current = (await supabase.auth.getSession()).data.session;
@@ -309,10 +324,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const tokens = await getAccountTokens(a.user_id);
       if (!tokens) continue;
       const { data, error } = await supabase.auth.setSession(tokens);
-      if (!error && data.session) await unregisterPushToken().catch(() => {});
+      if (!error && data.session) {
+        await unregisterPushToken().catch(() => {});
+        await revokeSession(data.session.access_token, 'local');
+      }
     }
+    if (current) await revokeSession(current.access_token, 'local');
     await clearVault().catch(() => {});
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     setProfile(null);
   }, []);
 

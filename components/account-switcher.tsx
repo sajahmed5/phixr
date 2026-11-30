@@ -10,7 +10,8 @@ import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { listAccounts, type LinkedAccount } from '@/lib/accounts';
 import { useAuth } from '@/lib/auth-context';
-import { confirm } from '@/lib/confirm';
+import { confirm, notify } from '@/lib/confirm';
+import { askSignOutScope } from '@/lib/sign-out';
 import { getClientSettings, settingNumber } from '@/lib/settings';
 
 /**
@@ -54,10 +55,11 @@ export function AccountSwitcher({ visible, onClose }: { visible: boolean; onClos
   );
 
   const onSignOut = useCallback(async () => {
-    if (!(await confirm('Sign out?', 'Other accounts on this device stay signed in.', 'Sign out'))) return;
+    const scope = await askSignOutScope(accounts.find((a) => a.user_id === user?.id)?.handle);
+    if (!scope) return;
     onClose();
-    await signOut();
-  }, [signOut, onClose]);
+    await signOut(scope).catch((e: Error) => notify('Not signed out', e.message));
+  }, [accounts, user?.id, signOut, onClose]);
 
   const onSignOutAll = useCallback(async () => {
     if (!(await confirm('Sign out of all accounts?', 'Every account on this device is signed out.', 'Sign out of all'))) return;
