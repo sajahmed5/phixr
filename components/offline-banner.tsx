@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useOnline } from '@/lib/connectivity';
 import { useOutbox } from '@/lib/outbox-provider';
+import { isBackgroundVideo } from '@/lib/post-outbox';
 import { AppText } from '@/components/ui/app-text';
 
 /**
@@ -26,7 +27,11 @@ export function OfflineBanner() {
   const announced = useRef<Set<string>>(new Set());
   useEffect(() => {
     const fresh = posts.find(
-      (p) => p.status === 'done' && !announced.current.has(p.id) && Date.now() - (p.doneAt ?? 0) < 10_000,
+      (p) =>
+        p.status === 'done' &&
+        !isBackgroundVideo(p) && // not live yet: the server says when it is
+        !announced.current.has(p.id) &&
+        Date.now() - (p.doneAt ?? 0) < 10_000,
     );
     if (!fresh) return;
     const t = setTimeout(() => {

@@ -174,7 +174,7 @@ export default function StoryCreateScreen() {
         </Pressable>
         {/* Images arrive already edited (text burned in via the shared editor). Video
             bypasses the editor, so it keeps the lightweight view-time text overlay. */}
-        {type === 'video' ? (
+        {type === 'video' && !editing ? (
           <Pressable onPress={() => setEditing(true)} hitSlop={10} style={styles.aa}>
             <ThemedText type="smallBold" style={{ color: '#fff' }}>
               Aa

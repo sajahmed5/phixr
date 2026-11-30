@@ -846,6 +846,8 @@ const styles = StyleSheet.create({
   tab: { alignItems: 'center', gap: 3 },
   tabLabel: { color: '#fff', fontSize: 11 },
   textModal: {
+    // Above topBar: its Done would leave the editor and drop the words.
+    zIndex: 3,
     position: 'absolute',
     top: 0,
     left: 0,
