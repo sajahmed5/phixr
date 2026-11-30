@@ -31,6 +31,7 @@ in `index.ts`) — nothing is left orphaned in storage.
 | `csam.ts` | Step 5 — `CsamScanner` interface + **stub** (drop in PhotoDNA/Thorn here) |
 | `geo.ts` | Coarse geohash cell (opt-in only) + reverse-geocode integration point |
 | `video.ts` | Duration probe + `VideoTranscoder` integration point (see `scripts/transcode-worker/`) |
+| `profile-photo.ts` | Profile photos and covers: same checks, stored in the public `avatars` bucket only once all pass |
 | `storage.ts` | Supabase clients + bucket put/download/remove/sign helpers |
 
 Storage + rate-limit objects live in migration `20260728110000_media_pipeline.sql`.
@@ -55,7 +56,11 @@ review — never auto-approved.
 
 `POST` multipart/form-data with a `file` field and `Authorization: Bearer <jwt>`.
 
-Returns `{ media_url, thumbnail_url, moderation_status, media_type, width, height,
+Optional `purpose` field: `avatar` or `cover`. The photo gets the same strip and scan, and the
+answer is `{ path }` in the public `avatars` bucket. Anything not clearly approved is refused
+(422, or 503 when the scan couldn't run) and nothing is kept.
+
+Otherwise returns `{ media_url, thumbnail_url, moderation_status, media_type, width, height,
 preview:{media,thumbnail}, suggestions:{ gps, taken_at, location_cell, labels[], places[] } }`.
 
 - `media_url` / `thumbnail_url` are **object keys** in the private `media` bucket

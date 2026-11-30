@@ -84,7 +84,10 @@ function normaliseLandmarks(raw: { description?: string; score?: number }[]): La
 }
 
 /** Scan the (already stripped) display image and gather label suggestions. */
-export async function scanAndLabel(displayJpeg: Uint8Array): Promise<VisionResult> {
+export async function scanAndLabel(
+  displayJpeg: Uint8Array,
+  opts: { landmarks?: boolean } = {},
+): Promise<VisionResult> {
   if (config.visionProvider === 'none' || !config.googleVisionApiKey) {
     // No provider → cannot certify safety → caller must flag for review.
     return { provider: 'none', decision: 'flag', reason: null, scores: null, labels: [], landmarks: [] };
@@ -98,7 +101,7 @@ export async function scanAndLabel(displayJpeg: Uint8Array): Promise<VisionResul
       features: [
         { type: 'SAFE_SEARCH_DETECTION' },
         { type: 'LABEL_DETECTION', maxResults: 25 },
-        ...(config.tagging.landmarksEnabled
+        ...(config.tagging.landmarksEnabled && opts.landmarks !== false
           ? [{ type: 'LANDMARK_DETECTION', maxResults: config.tagging.landmarkMaxResults }]
           : []),
       ],
@@ -112,7 +115,12 @@ export async function scanAndLabel(displayJpeg: Uint8Array): Promise<VisionResul
   }
   const json = await res.json();
   const r = json?.responses?.[0] ?? {};
-  const ss = r.safeSearchAnnotation ?? {};
+  const ss = r.safeSearchAnnotation;
+  if (!ss) {
+    // Vision can answer 200 with an error for this one picture. Not checked, so not approved.
+    console.error('[media-pipeline] vision gave no verdict:', r.error?.message ?? 'no reason');
+    return { provider: 'google', decision: 'flag', reason: null, scores: null, labels: [], landmarks: [] };
+  }
   const scores = {
     adult: LIKELIHOOD[ss.adult] ?? 0,
     racy: LIKELIHOOD[ss.racy] ?? 0,

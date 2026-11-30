@@ -65,12 +65,17 @@ async function encodeSized(
 }
 
 /** Decode → strip (via re-encode) → produce display + thumbnail (WebP by default). */
-export async function processImage(bytes: Uint8Array, mime: string): Promise<ProcessedImage> {
+export async function processImage(
+  bytes: Uint8Array,
+  mime: string,
+  opts: { format?: 'webp' | 'jpeg'; displayMaxEdge?: number; thumbnailMaxEdge?: number } = {},
+): Promise<ProcessedImage> {
   const decoded = await decodeAny(bytes, mime);
   const c = config.image;
-  const webp = c.format === 'webp';
-  const display = await encodeSized(decoded, c.displayMaxEdge, c.format, webp ? c.webpDisplayQuality : c.displayQuality);
-  const thumb = await encodeSized(decoded, c.thumbnailMaxEdge, c.format, webp ? c.webpThumbnailQuality : c.thumbnailQuality);
+  const format = opts.format ?? c.format;
+  const webp = format === 'webp';
+  const display = await encodeSized(decoded, opts.displayMaxEdge ?? c.displayMaxEdge, format, webp ? c.webpDisplayQuality : c.displayQuality);
+  const thumb = await encodeSized(decoded, opts.thumbnailMaxEdge ?? c.thumbnailMaxEdge, format, webp ? c.webpThumbnailQuality : c.thumbnailQuality);
   return {
     display: display.bytes,
     thumbnail: thumb.bytes,

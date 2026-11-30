@@ -1,6 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Stack, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -21,8 +20,8 @@ import { TextField } from '@/components/ui/text-field';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { changeHandle, isHandleAvailable, updateOwnProfile } from '@/lib/profile';
+import { uploadProfilePhoto } from '@/lib/profile-photo';
 import { validateHandleFormat } from '@/lib/validation';
-import { supabase } from '@/lib/supabase';
 
 const BIO_MAX = 160;
 const NAME_MAX = 40;
@@ -30,7 +29,7 @@ const NAME_MAX = 40;
 export default function EditProfileScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { profile, user, reload } = useAuth();
+  const { profile, reload } = useAuth();
 
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
   const [bio, setBio] = useState(profile?.bio ?? '');
@@ -82,25 +81,6 @@ export default function EditProfileScreen() {
     setAvatarChanged(true);
   }
 
-  async function uploadAvatar(uri: string): Promise<string> {
-    // Downscale then upload to the public avatars bucket. 320px covers the largest use
-    // (the 84pt profile header at @3x ≈ 252px); 512 was ~3x the bytes for every avatar
-    // shown in lists at 24–48pt, and each one is Supabase egress on a cache miss.
-    const ctx = ImageManipulator.ImageManipulator.manipulate(uri);
-    ctx.resize({ width: 320 });
-    const ref = await ctx.renderAsync();
-    const out = await ref.saveAsync({ compress: 0.8, format: ImageManipulator.SaveFormat.JPEG });
-    const bytes = await (await fetch(out.uri)).arrayBuffer();
-    const path = `${user!.id}/avatar_${Date.now()}.jpg`;
-    // The filename is unique per upload (never overwritten), so it can be cached for a
-    // year — the default is 1 hour, which made CDNs and clients re-fetch constantly.
-    const { error: upErr } = await supabase.storage
-      .from('avatars')
-      .upload(path, bytes, { contentType: 'image/jpeg', upsert: true, cacheControl: '31536000' });
-    if (upErr) throw upErr;
-    return supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
-  }
-
   async function save() {
     if (saving) return;
     const name = displayName.trim();
@@ -119,14 +99,16 @@ export default function EditProfileScreen() {
     setSaving(true);
     setError(null);
     try {
-      // Handle first: it's the one that can be rejected server-side (cooldown, or a
+      // The photo may not pass the safety check, so it goes before anything is saved.
+      const avatarUrl = avatarChanged && avatarUri ? await uploadProfilePhoto('avatar', avatarUri) : null;
+      // Handle next: it's the one that can be rejected server-side (cooldown, or a
       // reservation), and failing it shouldn't leave the name/bio half-saved.
       if (handleChanged) await changeHandle(handle);
       const patch: { display_name: string; bio: string; avatar_url?: string } = {
         display_name: name,
         bio: bio.trim(),
       };
-      if (avatarChanged && avatarUri) patch.avatar_url = await uploadAvatar(avatarUri);
+      if (avatarUrl) patch.avatar_url = avatarUrl;
       await updateOwnProfile(patch);
       reload();
       router.back();
