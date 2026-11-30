@@ -536,9 +536,10 @@ export default function SearchScreen() {
           empty={noQuery}
           showInterests={!searching}
           // Local's Trending reloads when you move the search or change the radius.
-          trendingKey={mode === 'local' ? `local-${settings?.center_label ?? ''}-${settings?.radius_miles ?? ''}-${frameNonce}` : 'world'}
+          trendingKey={mode === 'local' ? `local-${settings?.center_label ?? ''}-${settings?.has_actual_location ?? ''}-${settings?.radius_miles ?? ''}-${frameNonce}` : 'world'}
           mode={mode}
           localReady={mode !== 'local' || !!(settings && (settings.center_label || settings.has_actual_location))}
+          settingsLoaded={!!settings}
           onOpen={openDeck}
           onOpenAccount={(a) => router.push({ pathname: '/u/[handle]', params: { handle: a.handle } })}
           onEndReached={loadMore}
@@ -870,6 +871,7 @@ function PostsGrid({
   trendingKey,
   mode,
   localReady,
+  settingsLoaded,
   onOpen,
   onOpenAccount,
   onEndReached,
@@ -885,6 +887,8 @@ function PostsGrid({
   trendingKey: string;
   mode: SearchMode;
   localReady: boolean;
+  /** False while we don't yet know whether a location is set. */
+  settingsLoaded: boolean;
   onOpen: (start: number) => void;
   onOpenAccount: (a: AccountHit) => void;
   onEndReached: () => void;
@@ -932,7 +936,9 @@ function PostsGrid({
   }, [data, mode]);
   const loose = mode === 'local' && venueGroups.length > 0 ? data.filter((p) => !p.venue_id) : data;
 
-  if (mode === 'local' && !localReady) {
+  // A typed search (or a chip) needs somewhere to search. With nothing typed, the page
+  // below shows popular posts instead of being empty.
+  if (mode === 'local' && !localReady && !empty) {
     return <EmptyState icon="location-outline" text="Set a place to search nearby — tap Change location above." />;
   }
   if (empty) {
@@ -943,7 +949,8 @@ function PostsGrid({
         key={trendingKey}
         bottomInset={bottomInset}
         showInterests={showInterests}
-        local={mode === 'local'}
+        local={mode === 'local' && localReady}
+        noLocation={mode === 'local' && settingsLoaded && !localReady}
       />
     );
   }
@@ -1190,11 +1197,14 @@ function DiscoverGrid({
   bottomInset,
   showInterests,
   local,
+  noLocation,
 }: {
   bottomInset: number;
   showInterests: boolean;
   /** Local: posts near your search location first ("Trending near you"). */
   local: boolean;
+  /** Local with no location set: popular posts, and a line asking for a place. */
+  noLocation: boolean;
 }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -1327,6 +1337,11 @@ function DiscoverGrid({
           ) : (
             heading('trending-up', 'Trending on Phixr')
           )}
+          {noLocation ? (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.trendNote}>
+              Set your location to see what&apos;s near you. Here&apos;s what&apos;s popular for now.
+            </ThemedText>
+          ) : null}
           {local && near.length === 0 && !nearFailed ? (
             <ThemedText type="small" themeColor="textSecondary" style={styles.trendNote}>
               Nothing posted near here yet, so here&apos;s what&apos;s popular everywhere.
