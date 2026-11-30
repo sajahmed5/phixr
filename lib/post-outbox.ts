@@ -49,7 +49,7 @@ export type QueuedPost = {
 };
 
 /** Goes straight to storage, and is posted by the server when it's ready. */
-function isBackgroundVideo(p: QueuedPost): boolean {
+export function isBackgroundVideo(p: QueuedPost): boolean {
   return p.intent === 'post' && p.media.length === 1 && !!p.media[0].jobId && !p.results[0];
 }
 

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
+import { useOutbox } from '@/lib/outbox-provider';
 import { useUpload } from '@/lib/upload-manager';
 import { useVideoJobs, videoJobText } from '@/lib/use-video-jobs';
 import type { VideoJob } from '@/lib/video-jobs';
@@ -32,10 +33,15 @@ export function UploadBanner() {
     }
   }, [composition?.postedId, clear]);
 
-  // Videos already handed over to be posted.
+  // Videos on their way to being posted, from the moment Post is pressed.
   const jobs = useVideoJobs();
+  const { posts: queued } = useOutbox();
   const [hidden, setHidden] = useState<Record<string, string>>({});
-  const job = jobs.find((j) => j.handed && hidden[j.id] !== (j.outcome ?? j.stage));
+  const job = jobs.find(
+    (j) =>
+      (j.handed || queued.some((p) => p.id === j.id && p.status === 'sending')) &&
+      hidden[j.id] !== (j.outcome ?? j.stage),
+  );
   // Over a full-screen player or editor it would cover what's being watched or made.
   const busy = /^\/(compose|edit|trim|watch|story)/.test(pathname);
 
