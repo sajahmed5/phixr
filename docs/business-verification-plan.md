@@ -104,9 +104,15 @@ Build order: screens 1, 2, 3, 7, 9 with the portal review page; then 4 to 6; the
 
 ## Verified tick
 
-Orange tick for companies that are approved. Not yet built. `profiles.verified` already exists: staff set it by hand in
-the portal, for any account, and today it shows as a white tick on the profile cover, in likers and in like notifications.
-Where the company tick comes from and shows is a decision below.
+Orange tick for approved companies and verified people (Saj, 30 November 2026). Not yet built. On the profile cover it sits
+on a white disc. Tapping it says which it is: a company Phixr checked, or a person Phixr checked. It isn't a rating.
+
+- Company: on when the company is approved; off if approval is withdrawn or the account goes back to personal.
+- Person: 18 and over only (proposed). `profiles.verified` already exists and staff set it by hand in the portal; today it
+  shows as a white tick on the profile cover, in likers and in like notifications, and nobody has it.
+- Both (proposed): changing the display name or username pauses the tick until re-checked.
+- Keep the company and person checks as separate records behind the one tick.
+- How people qualify is still open.
 
 ## Decisions (Saj, 30 November 2026)
 
@@ -116,4 +122,4 @@ Where the company tick comes from and shows is a decision below.
 4. At most 3 claims waiting for approval per business (platform setting `max_pending_claims`).
 5. Videos kept 30 days after the decision, 90 if disputed. 720p is enough.
 
-Still open: reply time (2 working days suggested), who answers "Message the Phixr team", and the verified tick rules.
+Still open: reply time (2 working days suggested), who answers "Message the Phixr team", and how people qualify for the tick.
