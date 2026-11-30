@@ -14,6 +14,7 @@ import {
 
 import { setAccountUnread } from '@/lib/accounts';
 import { useAuth } from '@/lib/auth-context';
+import { notify } from '@/lib/confirm';
 import {
   getUnreadCount,
   markRead,
@@ -66,6 +67,11 @@ function route(
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { status, user, switchAccount } = useAuth();
+  // Push taps outlive any one render, so they read the latest account from here.
+  const account = useRef({ status, id: user?.id, switchAccount });
+  useEffect(() => {
+    account.current = { status, id: user?.id, switchAccount };
+  }, [status, user?.id, switchAccount]);
   const [unread, setUnread] = useState(0);
   const registered = useRef<string | null>(null);
 
@@ -115,24 +121,43 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   // Taps on a notification → deep link. Also handle a cold start from a tap.
   useEffect(() => {
     if (!NATIVE) return;
-    const open = (data: Record<string, unknown>) => {
-      // Part 11: a push for another signed-in account switches to it first.
+    let alive = true;
+    const open = async (data: Record<string, unknown>) => {
       const forAccount = data?.account_user_id as string | undefined;
-      if (forAccount && user?.id && forAccount !== user.id) {
-        switchAccount(forAccount)
-          .then(() => route(data as never))
-          .catch(() => route(data as never));
-        return;
+      if (forAccount) {
+        // A cold start from a tap gets here before anyone is signed in: wait for that.
+        for (let i = 0; i < 60 && alive && account.current.status === 'loading'; i += 1) {
+          await new Promise((r) => setTimeout(r, 500));
+        }
+        if (!alive || account.current.status !== 'ready') return;
+        // Part 11: a push for another signed-in account switches to it first. If that
+        // fails, nothing opens: it would be the wrong account's screen.
+        if (account.current.id !== forAccount) {
+          try {
+            await account.current.switchAccount(forAccount);
+          } catch (e) {
+            notify('Couldn’t switch account', e instanceof Error ? e.message : 'Switch to that account to see this.');
+            return;
+          }
+          const there = () => account.current.status === 'ready' && account.current.id === forAccount;
+          for (let i = 0; i < 40 && alive && !there(); i += 1) {
+            await new Promise((r) => setTimeout(r, 250));
+          }
+          if (!there()) return;
+        }
       }
-      route(data as never);
+      if (alive) route(data as never);
     };
     const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
-      open(resp.notification.request.content.data as Record<string, unknown>);
+      void open(resp.notification.request.content.data as Record<string, unknown>);
     });
     Notifications.getLastNotificationResponseAsync().then((resp) => {
-      if (resp) open(resp.notification.request.content.data as Record<string, unknown>);
+      if (resp) void open(resp.notification.request.content.data as Record<string, unknown>);
     });
-    return () => sub.remove();
+    return () => {
+      alive = false;
+      sub.remove();
+    };
   }, []);
 
   const value = useMemo<Ctx>(

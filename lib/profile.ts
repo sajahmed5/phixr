@@ -583,7 +583,13 @@ export async function requestDataExport(): Promise<{ url: string; mediaCount: nu
 export async function deleteAccount(): Promise<void> {
   const uid = (await supabase.auth.getSession()).data.session?.user.id;
   const { error } = await supabase.functions.invoke('delete-account', { body: {} });
-  if (error) throw error;
+  if (error) {
+    const reply = await (error as { context?: Response }).context?.json?.().catch(() => null);
+    if ((reply as { error?: string } | null)?.error === 'staff_account') {
+      throw new Error('This account works in the Phixr team’s portal, so it can’t be deleted here.');
+    }
+    throw error;
+  }
   // Forget it on this device too, so it isn't offered on the login screen or switcher.
   if (uid) await removeAccount(uid).catch(() => {});
   await supabase.auth.signOut().catch(() => {});
@@ -618,6 +624,9 @@ export async function submitAppeal(
 export async function signOutOtherSessions(): Promise<void> {
   const { error } = await supabase.auth.signOut({ scope: 'others' });
   if (error) throw error;
+  // Signed-out devices must not keep getting this account's notifications.
+  const { dropOtherDevices } = await import('@/lib/notifications');
+  await dropOtherDevices();
 }
 
 /** Devices currently registered for push — a proxy "active devices" list for settings. */

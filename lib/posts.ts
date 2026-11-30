@@ -18,7 +18,7 @@ export type EditablePost = {
   media_type: 'image' | 'video';
   caption: string;
   alt_text: string;
-  visibility: 'public' | 'private';
+  visibility: 'public' | 'private' | 'groups';
   tags: { name: string; source: 'user' | 'vision' | 'geo' }[];
 };
 
@@ -56,7 +56,7 @@ export async function getPostForEdit(id: string): Promise<EditablePost> {
     media_type: 'image' | 'video';
     caption: string | null;
     alt_text: string | null;
-    visibility: 'public' | 'private';
+    visibility: 'public' | 'private' | 'groups';
     post_tags: { source: 'user' | 'vision' | 'geo'; tags: TagRel }[];
   };
   const signed = await signMediaPaths([row.media_url]);
@@ -240,7 +240,7 @@ export async function reportPost(postId: string, reason: string, detail?: string
 export type UpdatePostInput = {
   caption: string;
   altText: string;
-  visibility: 'public' | 'private';
+  visibility: 'public' | 'private' | 'groups';
   tags: { name: string; source: 'user' | 'vision' | 'geo' }[];
 };
 
@@ -256,7 +256,8 @@ export async function updatePost(id: string, input: UpdatePostInput): Promise<vo
     .update({
       caption: input.caption.trim() || null,
       alt_text: input.altText.trim() || null,
-      visibility: input.visibility,
+      // A close-friends post keeps its groups; there's no changing that here.
+      ...(input.visibility === 'groups' ? {} : { visibility: input.visibility }),
     })
     .eq('id', id);
   if (error) throw error;

@@ -2,7 +2,8 @@
 // secure-account — "This wasn't me" on a new-login alert (Part 14C).
 // Requires the user's own JWT (verify_jwt). It:
 //   1. signs the user out of EVERY session/device (global),
-//   2. emails a password-reset link, so whoever controls the inbox — the
+//   2. drops every device's notifications and revokes connected apps,
+//   3. emails a password-reset link, so whoever controls the inbox — the
 //      real owner — is the only one who can get back in.
 // The attacker's session dies in step 1; nothing here needs their input.
 // ============================================================================
@@ -32,7 +33,17 @@ Deno.serve(withSentry('secure-account', async (req) => {
     return json({ error: 'signout_failed' }, 500);
   }
 
-  // 2. Password reset to the account email — the recovery path owns the account.
+  // 2. No more notifications to any device, and no connected app keeps access.
+  const { error: pushErr } = await svc.from('push_tokens').delete().eq('user_id', user.id);
+  if (pushErr) reportError(pushErr, { fn: 'secure-account' });
+  const { error: grantErr } = await svc
+    .from('api_grants')
+    .update({ revoked_at: new Date().toISOString() })
+    .eq('business_id', user.id)
+    .is('revoked_at', null);
+  if (grantErr) reportError(grantErr, { fn: 'secure-account' });
+
+  // 3. Password reset to the account email — the recovery path owns the account.
   if (user.email) {
     const { error: resetErr } = await svc.auth.resetPasswordForEmail(user.email);
     if (resetErr) reportError(resetErr, { fn: 'secure-account' }); // signed out regardless

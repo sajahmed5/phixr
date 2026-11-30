@@ -109,8 +109,8 @@ export default function BusinessTeamScreen() {
 
         <ThemedText type="smallBold" style={styles.subhead}>Invite someone</ThemedText>
         <TextField
-          label="Handle or email"
-          placeholder="@handle or name@example.com"
+          label="Their handle"
+          placeholder="@handle"
           value={who}
           onChangeText={setWho}
           autoCapitalize="none"

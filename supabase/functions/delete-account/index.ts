@@ -17,7 +17,7 @@ import { r2DeleteFolder } from '../_shared/r2.ts';
 import { reportError, withSentry } from '../_shared/sentry.ts';
 
 // Every bucket a user owns objects in, EXCEPT `evidence` (legal retention).
-const USER_BUCKETS = ['media', 'media-staging', 'avatars', 'exports', 'proof'];
+const USER_BUCKETS = ['media', 'media-staging', 'avatars', 'exports', 'proof', 'feedback'];
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -38,10 +38,10 @@ function service() {
 /** Remove every object under the `{uid}/` prefix in one bucket. Returns the count removed. */
 async function purgeBucket(svc: ReturnType<typeof service>, bucket: string, uid: string): Promise<number> {
   let removed = 0;
-  let offset = 0;
-  // Keys are flat under the uid prefix ({uid}/{id}.ext); page through them all.
-  for (;;) {
-    const { data, error } = await svc.storage.from(bucket).list(uid, { limit: 1000, offset });
+  // Keys are flat under the uid prefix ({uid}/{id}.ext). Each page is removed before the
+  // next is read, so the next one always starts at the beginning again.
+  for (let page = 0; page < 200; page += 1) {
+    const { data, error } = await svc.storage.from(bucket).list(uid, { limit: 1000 });
     if (error) throw new Error(`list ${bucket}: ${error.message}`);
     if (!data || data.length === 0) break;
     const paths = data.map((f) => `${uid}/${f.name}`);
@@ -49,7 +49,6 @@ async function purgeBucket(svc: ReturnType<typeof service>, bucket: string, uid:
     if (rmErr) throw new Error(`remove ${bucket}: ${rmErr.message}`);
     removed += paths.length;
     if (data.length < 1000) break;
-    offset += 1000;
   }
   return removed;
 }
@@ -80,6 +79,15 @@ Deno.serve(
     if (!uid) return json({ error: 'no_target' }, 400);
 
     try {
+      // Staff decisions are kept with who made them, so a staff account can't be deleted.
+      // Say so before anything is removed.
+      const [{ count: staff, error: staffErr }, { count: decisions, error: decErr }] = await Promise.all([
+        svc.from('admin_users').select('user_id', { count: 'exact', head: true }).eq('user_id', uid),
+        svc.from('admin_audit_log').select('id', { count: 'exact', head: true }).eq('admin_id', uid),
+      ]);
+      if (staffErr || decErr) throw new Error(`staff check: ${(staffErr ?? decErr)!.message}`);
+      if ((staff ?? 0) > 0 || (decisions ?? 0) > 0) return json({ error: 'staff_account' }, 409);
+
       // 1. Purge every owned storage object BEFORE deleting the DB rows, so the keys are
       //    still enumerable (nothing is left orphaned once the profile row is gone).
       const deleted: Record<string, number> = {};
