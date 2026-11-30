@@ -90,7 +90,8 @@ export default function PlacePage() {
           const { count } = await supabase
             .from('business_venues')
             .select('venue_id', { count: 'exact', head: true })
-            .eq('venue_id', venue);
+            .eq('venue_id', venue)
+            .eq('verified', true);
           const v = data as { lat: number | null; lon: number | null; category: string | null } | null;
           if (live && v?.lat != null && v?.lon != null) {
             // A part of a venue (Stage 3: venue + fine cell) — directions go to

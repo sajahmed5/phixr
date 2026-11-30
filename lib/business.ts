@@ -3,8 +3,8 @@ import { supabase } from '@/lib/supabase';
 /**
  * Business accounts (Part 7C). Switching is 18+ (server-enforced); a business
  * claims one or more venues (chains claim every branch). Verification is the
- * manual fame-admin path until Google Business Profile API access is approved
- * — unverified businesses work fully, minus the badge, and can't claim a
+ * manual fame-admin path (docs/business-verification-plan.md). Until a claim is
+ * approved it shows nothing public: no badge, no tagging. A business can't claim a
  * venue a verified business owns.
  */
 
@@ -34,27 +34,32 @@ export async function myVenueClaims(): Promise<VenueClaim[]> {
   return (data ?? []) as unknown as VenueClaim[];
 }
 
-/** Claim a place from the picker: upserts the venue row, then claims it. */
-export async function claimPlace(place: {
-  provider?: string;
-  provider_place_id: string;
-  name: string;
-  category?: string | null;
-  lat?: number | null;
-  lon?: number | null;
-  address?: string | null;
-}): Promise<string> {
-  const { data, error } = await supabase.rpc('claim_place', {
-    _provider: place.provider ?? 'google',
-    _provider_place_id: place.provider_place_id,
-    _name: place.name,
-    _category: place.category ?? null,
-    _lat: place.lat ?? null,
-    _lon: place.lon ?? null,
-    _address: place.address ?? null,
+/** Why a claim was refused, in words for the person claiming. */
+const CLAIM_ERRORS: Record<string, string> = {
+  already_owned: 'A verified business already owns this venue.',
+  too_many_pending: 'You have as many places waiting for approval as you can have at once. Wait for one to be approved, or remove one.',
+  not_a_venue: 'That’s an area or address, not a place. Pick the business itself.',
+  place_not_found: 'We couldn’t find that place. Try searching again.',
+  rate_limited: 'Too many tries. Wait a little and try again.',
+};
+
+/**
+ * Claim a place from the picker. The server looks the place up itself (never our copy of
+ * its name or position), saves it, then claims it; nothing shows publicly until approved.
+ */
+export async function claimPlace(place: { provider?: string; provider_place_id: string }): Promise<void> {
+  const { error } = await supabase.functions.invoke('places', {
+    body: { action: 'claim', provider: place.provider, provider_place_id: place.provider_place_id },
   });
-  if (error) throw error;
-  return data as string;
+  if (!error) return;
+  let code = '';
+  try {
+    const ctx = (error as { context?: Response }).context;
+    code = ctx ? String(((await ctx.json()) as { error?: string }).error ?? '') : '';
+  } catch {
+    // not JSON
+  }
+  throw new Error(CLAIM_ERRORS[code] ?? 'Please try again.');
 }
 
 export async function unclaimVenue(venueId: string): Promise<void> {
