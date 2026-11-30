@@ -28,6 +28,7 @@ import { ActionMenu } from '@/components/ui/action-menu';
 import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
+import { NameWithTick } from '@/components/ui/tick';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmReported, POST_REPORT_REASONS } from '@/lib/reports';
@@ -361,15 +362,17 @@ export default function PostViewScreen() {
           // A plain `title` string isn't tappable, so "@handle" looked like a dead link
           // to anyone trying to reach the author's profile from a post (#7).
           headerTitle: () => (
-            <Pressable
-              onPress={() =>
-                router.push({ pathname: '/u/[handle]', params: { handle: post.handle } })
-              }
-              hitSlop={8}
-              accessibilityRole="link"
-              accessibilityLabel={`Open @${post.handle}’s profile`}>
-              <ThemedText type="smallBold" style={{ fontSize: 17 }} numberOfLines={1}>@{post.handle}</ThemedText>
-            </Pressable>
+            <NameWithTick handle={post.handle} size={16} explain>
+              <Pressable
+                onPress={() =>
+                  router.push({ pathname: '/u/[handle]', params: { handle: post.handle } })
+                }
+                hitSlop={8}
+                accessibilityRole="link"
+                accessibilityLabel={`Open @${post.handle}’s profile`}>
+                <ThemedText type="smallBold" style={{ fontSize: 17 }} numberOfLines={1}>@{post.handle}</ThemedText>
+              </Pressable>
+            </NameWithTick>
           ),
           headerRight: () => (
             <View style={styles.headerRight}>
@@ -673,7 +676,9 @@ export default function PostViewScreen() {
                   key={c.id}
                   onPress={() => setCommentsOpen(true)}
                   style={styles.previewRow}>
-                  <ThemedText type="smallBold">@{c.author_handle}</ThemedText>
+                  <NameWithTick handle={c.author_handle}>
+                    <ThemedText type="smallBold">@{c.author_handle}</ThemedText>
+                  </NameWithTick>
                   <MentionText type="small" style={styles.previewBody} numberOfLines={2}>
                     {c.is_deleted ? 'This comment was deleted.' : (c.body ?? '')}
                   </MentionText>

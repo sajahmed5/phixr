@@ -13,6 +13,7 @@ import {
 
 import { ThemedText } from '@/components/themed-text';
 import { Avatar } from '@/components/ui/avatar';
+import { Tick } from '@/components/ui/tick';
 import { TAB_BAR_CLEARANCE } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import type { DeckCard } from '@/lib/deck';
@@ -179,6 +180,7 @@ function BoardTile({
         <ThemedText type="small" numberOfLines={1} style={styles.whoText}>
           {name}
         </ThemedText>
+        <Tick handle={card.poster_handle} size={12} disc />
       </View>
     </Pressable>
   );

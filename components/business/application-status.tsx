@@ -26,7 +26,7 @@ const EXPLAIN: Record<ApplicationStatus, string> = {
   draft: 'Finish your details and send them to us.',
   submitted: 'We reply within 2 working days. You can post while you wait.',
   more_info: 'Change what’s needed below and send it again. You can keep posting.',
-  approved: 'Your company is approved. Your places are approved separately.',
+  approved: 'Your orange tick shows next to your name. Your places are approved separately.',
   rejected: 'You can change your details and apply again.',
   withdrawn: 'You can apply again.',
 };

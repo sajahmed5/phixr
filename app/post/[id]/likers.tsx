@@ -1,13 +1,11 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, FlatList, StyleSheet } from 'react-native';
 
 import { UserRow } from '@/components/profile/user-row';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
-import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { getPostLikers, type PostLiker } from '@/lib/deck';
 
@@ -93,16 +91,6 @@ export default function PostLikersScreen() {
             displayName={item.display_name}
             avatarUrl={item.avatar_url}
             onPress={() => router.push(`/u/${item.handle}`)}
-            right={
-              item.verified ? (
-                <View style={styles.verifiedRow}>
-                  <Ionicons name="checkmark-circle" size={18} color={BRAND.accent} />
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Verified
-                  </ThemedText>
-                </View>
-              ) : undefined
-            }
           />
         )}
       />
@@ -115,5 +103,4 @@ const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   content: { padding: 20, gap: 4 },
   empty: { textAlign: 'center', marginTop: 24 },
-  verifiedRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
 });

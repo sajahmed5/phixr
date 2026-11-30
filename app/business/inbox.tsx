@@ -4,6 +4,7 @@ import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { NameWithTick } from '@/components/ui/tick';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { getBusinessConversations, type BusinessConversation } from '@/lib/business';
@@ -67,9 +68,11 @@ export default function BusinessInboxScreen() {
               }
               style={[styles.row, { borderColor: theme.border }]}>
               <View style={styles.info}>
-                <ThemedText type="smallBold" numberOfLines={1}>
-                  {item.other_display_name || `@${item.other_handle}`}
-                </ThemedText>
+                <NameWithTick handle={item.other_handle}>
+                  <ThemedText type="smallBold" numberOfLines={1}>
+                    {item.other_display_name || `@${item.other_handle}`}
+                  </ThemedText>
+                </NameWithTick>
                 <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
                   {item.last_body ?? 'No messages yet'}
                 </ThemedText>

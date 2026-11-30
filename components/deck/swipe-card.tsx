@@ -11,6 +11,7 @@ import { ThemedText } from '@/components/themed-text';
 import { CardMedia } from '@/components/deck/card-media';
 import { SensitiveCover } from '@/components/sensitive-cover';
 import { AdOverlay } from '@/components/deck/ad-overlay';
+import { NameWithTick } from '@/components/ui/tick';
 import { TAB_BAR_CLEARANCE } from '@/constants/config';
 import type { DeckCard } from '@/lib/deck';
 import { formatCount } from '@/lib/format';
@@ -218,9 +219,11 @@ export const SwipeCard = memo(function SwipeCard({
             </View>
           )}
           <View style={styles.posterText}>
-            <ThemedText type="smallBold" style={styles.onMedia} numberOfLines={1}>
-              {card.poster_display_name}
-            </ThemedText>
+            <NameWithTick handle={card.poster_handle} disc>
+              <ThemedText type="smallBold" style={styles.onMedia} numberOfLines={1}>
+                {card.poster_display_name}
+              </ThemedText>
+            </NameWithTick>
             <ThemedText type="small" style={styles.onMediaDim} numberOfLines={1}>
               @{card.poster_handle}
             </ThemedText>

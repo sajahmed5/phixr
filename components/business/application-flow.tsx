@@ -236,7 +236,7 @@ export function ApplicationFlow({
   const heading: Record<Step, { title: string; subtitle: string }> = {
     company: {
       title: 'About your business',
-      subtitle: 'We use this to check your business is real.',
+      subtitle: 'We use this to check your business is real. Once approved, you get the orange tick.',
     },
     works: { title: 'How you work', subtitle: 'Choose everything that fits.' },
     areas: {

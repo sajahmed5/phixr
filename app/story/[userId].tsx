@@ -41,6 +41,7 @@ import {
 } from '@/lib/stories';
 import { supabase } from '@/lib/supabase';
 import { AppTextInput } from '@/components/ui/app-text';
+import { NameWithTick } from '@/components/ui/tick';
 
 const { width: W, height: H } = Dimensions.get('window');
 const IMAGE_MS = 5000;
@@ -59,6 +60,7 @@ export default function StoryViewerScreen() {
   const [loading, setLoading] = useState(true);
   const [paused, setPaused] = useState(false);
   const [ownerName, setOwnerName] = useState('');
+  const [ownerHandle, setOwnerHandle] = useState<string | null>(null);
   const [ownerAvatar, setOwnerAvatar] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
   const [replying, setReplying] = useState(false);
@@ -83,6 +85,7 @@ export default function StoryViewerScreen() {
       .then(({ data }) => {
         if (!alive || !data) return;
         setOwnerName(data.display_name ?? data.handle);
+        setOwnerHandle(data.handle);
         setOwnerAvatar(data.avatar_url);
       });
     void getUserStories(currentUserId)
@@ -309,9 +312,11 @@ export default function StoryViewerScreen() {
         ) : (
           <View style={[styles.headerAvatar, { backgroundColor: '#444' }]} />
         )}
-        <ThemedText type="smallBold" style={{ color: '#fff', flex: 1 }} numberOfLines={1}>
-          {ownerName}
-        </ThemedText>
+        <NameWithTick handle={ownerHandle} disc style={{ flex: 1 }}>
+          <ThemedText type="smallBold" style={{ color: '#fff' }} numberOfLines={1}>
+            {ownerName}
+          </ThemedText>
+        </NameWithTick>
         {story ? (
           <ThemedText type="small" style={{ color: 'rgba(255,255,255,0.8)' }}>
             {formatRelative(story.created_at)}
@@ -478,7 +483,9 @@ export default function StoryViewerScreen() {
                   />
                 )}
                 <View style={{ flex: 1 }}>
-                  <ThemedText type="smallBold">{v.display_name}</ThemedText>
+                  <NameWithTick handle={v.handle}>
+                    <ThemedText type="smallBold" numberOfLines={1}>{v.display_name}</ThemedText>
+                  </NameWithTick>
                   <ThemedText type="small" themeColor="textSecondary">
                     @{v.handle}
                   </ThemedText>

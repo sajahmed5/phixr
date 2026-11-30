@@ -61,6 +61,7 @@ import {
 } from '@/lib/search';
 import { LocalMap } from '@/components/search/local-map';
 import { AppTextInput } from '@/components/ui/app-text';
+import { NameWithTick } from '@/components/ui/tick';
 
 const MODES: { key: SearchMode; label: string }[] = [
   { key: 'worldwide', label: 'Worldwide' },
@@ -787,9 +788,11 @@ function AccountRow({ account, onOpen }: { account: AccountHit; onOpen: (a: Acco
         </View>
       )}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <ThemedText type="smallBold" numberOfLines={1}>
-          {account.display_name}
-        </ThemedText>
+        <NameWithTick handle={account.handle}>
+          <ThemedText type="smallBold" numberOfLines={1}>
+            {account.display_name}
+          </ThemedText>
+        </NameWithTick>
         <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
           @{account.handle} · {account.follower_count} {account.follower_count === 1 ? 'follower' : 'followers'}
         </ThemedText>

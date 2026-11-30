@@ -7,6 +7,7 @@ import { ActivityIndicator, Alert, FlatList, Pressable, RefreshControl, StyleShe
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
+import { InlineTick } from '@/components/ui/tick';
 import { useTheme } from '@/hooks/use-theme';
 import { respondTeamInvite } from '@/lib/business';
 import { getNotifications, type InboxNotification } from '@/lib/notifications';
@@ -228,7 +229,12 @@ function Row({ n, onPress }: { n: InboxNotification; onPress: () => void }) {
       {leading(n, theme)}
       <View style={styles.body}>
         <ThemedText type="small" numberOfLines={2}>
-          {n.actor_handle ? <ThemedText type="smallBold">@{n.actor_handle} </ThemedText> : null}
+          {n.actor_handle ? (
+            <ThemedText type="smallBold">
+              @{n.actor_handle}
+              <InlineTick handle={n.actor_handle} />{' '}
+            </ThemedText>
+          ) : null}
           {message(n)}
         </ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
@@ -291,10 +297,10 @@ function message(n: InboxNotification): string {
       // sensibly; quiet likers are counted but never named.
       return n.count > 1
         ? n.actor_display_name
-          ? `and ${n.count - 1} other${n.count - 1 === 1 ? '' : 's'} liked your post${n.payload.verified ? ' ✓' : ''}`
+          ? `and ${n.count - 1} other${n.count - 1 === 1 ? '' : 's'} liked your post`
           : `${n.count} people liked your post`
         : n.actor_display_name
-          ? `liked your post${n.payload.verified ? ' ✓' : ''}`
+          ? 'liked your post'
           : 'Someone liked your post';
     case 'reach_milestone':
       return `Your post reached ${Number(n.payload.milestone ?? 0).toLocaleString()}+ people 🎉`;

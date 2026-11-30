@@ -19,6 +19,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { NameWithTick } from '@/components/ui/tick';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { getVenueBusiness, recordBusinessInsight, type VenueBusiness } from '@/lib/business';
@@ -238,12 +239,14 @@ export default function PlacePage() {
         <ThemedText type="subtitle" numberOfLines={2} style={styles.center}>
           {title}
         </ThemedText>
-        <Pressable onPress={openProfile} hitSlop={6}>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-            @{biz.handle}
-            {prettyCategory(spot?.category ?? null) ? ` · ${prettyCategory(spot?.category ?? null)}` : ''}
-          </ThemedText>
-        </Pressable>
+        <NameWithTick handle={biz.handle} explain>
+          <Pressable onPress={openProfile} hitSlop={6}>
+            <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
+              @{biz.handle}
+              {prettyCategory(spot?.category ?? null) ? ` · ${prettyCategory(spot?.category ?? null)}` : ''}
+            </ThemedText>
+          </Pressable>
+        </NameWithTick>
 
         {posts ? (
           <View style={styles.stats}>

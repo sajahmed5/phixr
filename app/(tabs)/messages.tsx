@@ -25,6 +25,7 @@ import { loadInbox, saveInbox } from '@/lib/message-cache';
 import { useRefresh } from '@/lib/use-refresh';
 import { TAB_BAR_CLEARANCE, BRAND } from '@/constants/config';
 import { AppTextInput } from '@/components/ui/app-text';
+import { NameWithTick } from '@/components/ui/tick';
 
 export default function MessagesScreen() {
   const theme = useTheme();
@@ -385,9 +386,11 @@ function ConversationRow({
         )}
         <View style={{ flex: 1, minWidth: 0 }}>
           <View style={styles.rowTop}>
-            <ThemedText type="smallBold" numberOfLines={1} style={{ flex: 1 }}>
-              {title}
-            </ThemedText>
+            <NameWithTick handle={c.type === 'group' ? null : c.other_handle} style={{ flex: 1 }}>
+              <ThemedText type="smallBold" numberOfLines={1}>
+                {title}
+              </ThemedText>
+            </NameWithTick>
             {c.pinned ? <Ionicons name="arrow-up-circle" size={14} color={theme.tint} /> : null}
             <ThemedText type="small" themeColor="textSecondary">
               {formatRelative(c.last_at)}

@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { NameWithTick } from '@/components/ui/tick';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { mediaSource } from '@/lib/media';
@@ -44,9 +45,11 @@ export function SuggestedAccountCard({ account, thumbnails, busy, onToggleFollow
         )}
 
         <View style={styles.identity}>
-          <ThemedText type="smallBold" numberOfLines={1}>
-            {account.display_name}
-          </ThemedText>
+          <NameWithTick handle={account.handle}>
+            <ThemedText type="smallBold" numberOfLines={1}>
+              {account.display_name}
+            </ThemedText>
+          </NameWithTick>
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             @{account.handle} · {account.follower_count}{' '}
             {account.follower_count === 1 ? 'follower' : 'followers'}

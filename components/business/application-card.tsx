@@ -38,7 +38,7 @@ export function ApplicationCard() {
     app === undefined
       ? 'See where your application is'
       : app === null || app.status === 'draft'
-        ? 'Tell us about your business so we can check it'
+        ? 'Tell us about your business to get your orange tick'
         : app.status === 'approved'
           ? 'See your details'
           : STATUS_TITLE[app.status];
