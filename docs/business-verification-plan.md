@@ -103,12 +103,14 @@ Also needed:
 Build order: screens 1, 2, 3, 7, 9 with the portal review page; then 4 to 6; then 8 (documents and email, then live video).
 The portal page is live. Screens 1, 2, 3, 7 and 9 are built, with messages to the Phixr team kept on the application.
 Screens 4 to 6 are built too: find, "Add my place", your places, plain pins, the photo picker, and the portal's similar-place list.
-Still to build: screen 8 (proof, then live video), joining an added place to a Google or Apple listing, name-change reviews,
-the CQC check, and applications and places in the data export.
+Screen 8 is built: photos of documents and in-app live video, kept privately and deleted 30 days after the decision (90 if
+disputed). So are people's tick requests, name-change reviews, joining an added place to its listing, the CQC number and
+the data export. Left: Verify with Google (needs a qualifying profile first), codes sent to a company email, company
+records for chains of 10 or more, and reporting a business.
 
 ## Verified tick
 
-Orange tick for approved companies and verified people (Saj, 30 November 2026). Built. On the profile cover it sits
+Orange tick for approved companies and verified people (Saj, 30 November 2026). Built, with requests from the app. On the profile cover it sits
 on a white disc. Tapping it says which it is: a company Phixr checked, or a person Phixr checked. It isn't a rating.
 
 - Company: on when the company is approved; off if approval is withdrawn or the account goes back to personal.
