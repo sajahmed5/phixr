@@ -24,7 +24,8 @@ import { recordDevicePresence } from '@/lib/device-id';
 import { registerPushToken, unregisterPushToken } from '@/lib/notifications';
 import { resetSettingsCache } from '@/lib/settings';
 import { revokeSession, type SignOutScope } from '@/lib/sign-out';
-import { releaseSessionLocally, supabase } from '@/lib/supabase';
+import { getPrivate, removePrivate, setPrivate } from '@/lib/private-store';
+import { releaseSessionLocally, savedSession, supabase } from '@/lib/supabase';
 import { ageBandFromDob } from '@/lib/validation';
 import type { Profile, SignupIdentityMetadata } from '@/types';
 
@@ -75,6 +76,9 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+
+/** The last profile seen, kept encrypted on the phone for opening with no signal. */
+const profileKey = (userId: string) => `profile-cache:${userId}`;
 
 /** Fetch the caller's profile, auto-creating it from signup metadata when possible. */
 async function resolveProfile(user: User): Promise<ProfileResolution> {
@@ -147,13 +151,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Session bootstrap + live updates.
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
+    // No signal: the session can't be renewed, which is not the same as signed out. Opens
+    // as whoever was signed in; it's renewed (or ended) when the connection is back.
+    let known = false;
+    const open = (s: Session | null) => {
       if (!active) return;
-      setSession(data.session);
+      known = true;
+      setSession(s);
       setSessionLoading(false);
-    });
+    };
+    const slow = setTimeout(() => {
+      if (!known) void savedSession().then((s) => s && !known && open(s));
+    }, 3000);
+    supabase.auth
+      .getSession()
+      .then(async ({ data, error }) => {
+        if (data.session || !error || !isAuthRetryableFetchError(error)) open(data.session);
+        else open(await savedSession());
+      })
+      .catch(async () => open(await savedSession()));
     const { data: sub } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      // Sent at start-up, and empty when there's no signal: the line above handles it.
+      if (event === 'INITIAL_SESSION') return;
+      known = true;
       setSession(nextSession);
+      setSessionLoading(false);
       // Part 11: the vault slot must always hold the LATEST token pair, or a
       // later switch-back would present a consumed refresh token.
       if ((event === 'TOKEN_REFRESHED' || event === 'MFA_CHALLENGE_VERIFIED') && nextSession) {
@@ -163,6 +185,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     return () => {
       active = false;
+      clearTimeout(slow);
       sub.subscription.unsubscribe();
     };
   }, []);
@@ -200,8 +223,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const result = await resolveProfile(session.user);
       if (!active) return;
       if (result.kind === 'error') {
-        // Stay in loading and retry shortly rather than mis-routing to signup.
-        retryTimer.current = setTimeout(() => setReloadNonce((n) => n + 1), 2500);
+        // No signal: open with the profile as it last was, and keep trying quietly.
+        const kept = await getPrivate<Profile>(profileKey(session.user.id)).catch(() => null);
+        if (!active) return;
+        if (kept) {
+          setProfile((now) => (now?.id === kept.id ? now : kept));
+          setResolvedUserId(session.user.id);
+        }
+        // Otherwise stay in loading and retry shortly rather than mis-routing to signup.
+        retryTimer.current = setTimeout(() => setReloadNonce((n) => n + 1), kept ? 10_000 : 2500);
         return;
       }
       if (result.kind === 'code') {
@@ -213,10 +243,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Mark this user's profile as definitively resolved (found or absent).
       setResolvedUserId(session.user.id);
       if (result.kind === 'have') {
+        void setPrivate(profileKey(session.user.id), result.profile).catch(() => {});
         // Part 11: vault this account (device-local only) + the moderator-only
         // device-presence signal. Both best-effort.
         const pr = result.profile as { handle: string; display_name: string; avatar_url: string | null; age_band: string };
-        void saveAccountSlot(session, {
+        // The newest tokens: fetching the profile may itself have renewed them.
+        const latest = (await supabase.auth.getSession()).data.session;
+        void saveAccountSlot(latest?.user.id === session.user.id ? latest : session, {
           handle: pr.handle,
           display_name: pr.display_name,
           avatar_url: pr.avatar_url,
@@ -302,7 +335,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     // Drop this device's push token (needs the session to satisfy RLS).
     await unregisterPushToken().catch(() => {});
-    if (current) await removeAccount(current.user.id).catch(() => {});
+    if (current) {
+      await removeAccount(current.user.id).catch(() => {});
+      await removePrivate(profileKey(current.user.id)).catch(() => {});
+    }
     // Part 11: with other accounts still vaulted, signing out of one switches
     // to the most recent other account instead of landing on the login screen.
     const rest = await listAccounts();
@@ -332,6 +368,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await unregisterPushToken().catch(() => {});
     const current = (await supabase.auth.getSession()).data.session;
     for (const a of await listAccounts()) {
+      await removePrivate(profileKey(a.user_id)).catch(() => {});
       if (a.user_id === current?.user.id) continue;
       const tokens = await getAccountTokens(a.user_id);
       if (!tokens) continue;

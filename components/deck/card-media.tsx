@@ -1,7 +1,6 @@
 /* eslint-disable react-hooks/immutability -- expo-video's player is a mutable controller
    object by design (player.muted / play() / currentTime); the rule's "don't mutate hook
    returns" heuristic doesn't model it. */
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useIsFocused } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
@@ -9,11 +8,11 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { VideoOverlays } from '@/components/video-overlays';
 import { parseVideoOverlays } from '@/lib/video-overlays';
 import { useEffect, useRef, useState, useMemo } from 'react';
-import { AppState, Pressable, StyleSheet, View } from 'react-native';
+import { AppState, StyleSheet, View } from 'react-native';
 
 import type { DeckCard } from '@/lib/deck';
 import { mediaSource } from '@/lib/media';
-import { getMuted, setMutedPreference, subscribeMute } from '@/lib/mute-preference';
+import { getMuted, subscribeMute } from '@/lib/mute-preference';
 import { cachedVideoUri } from '@/lib/video-cache';
 import { reportVideoCompleted, reportVideoPosition } from '@/lib/video-progress';
 
