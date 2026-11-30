@@ -47,6 +47,7 @@ import {
   type MessageReaction,
 } from '@/lib/messages';
 import { AppTextInput } from '@/components/ui/app-text';
+import { NameWithTick } from '@/components/ui/tick';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '💯'];
 
@@ -393,7 +394,7 @@ export default function ConversationScreen() {
 
   return (
     <ThemedView style={[styles.container, { paddingTop: insets.top }]}>
-      <Header title={title} subtitle={detail?.type === 'group' ? `${detail.members.length} members` : `@${other?.handle ?? ''}`} avatarUrl={detail?.type === 'group' ? detail.avatar_url : other?.avatar_url} onBack={() => router.back()} onMenu={() => setMenu(true)} onPressTitle={() => router.push({ pathname: '/conversation/details', params: { cid } })} theme={theme} />
+      <Header title={title} tickHandle={detail?.type === 'group' ? null : other?.handle} subtitle={detail?.type === 'group' ? `${detail.members.length} members` : `@${other?.handle ?? ''}`} avatarUrl={detail?.type === 'group' ? detail.avatar_url : other?.avatar_url} onBack={() => router.back()} onMenu={() => setMenu(true)} onPressTitle={() => router.push({ pathname: '/conversation/details', params: { cid } })} theme={theme} />
 
       {/* #35/#37: explicit keyboard-height padding instead of KeyboardAvoidingView.
           KAV left its padding behind after dismissal ("it won't go lower"), and its
@@ -517,7 +518,7 @@ function isSeen(item: Message | Pending, detail: ConversationDetail | null, meId
   return !!other?.last_read_at && other.last_read_at >= item.created_at;
 }
 
-function Header({ title, subtitle, avatarUrl, onBack, onMenu, onPressTitle, theme }: { title: string; subtitle?: string; avatarUrl?: string | null; onBack: () => void; onMenu: () => void; onPressTitle?: () => void; theme: ReturnType<typeof useTheme> }) {
+function Header({ title, tickHandle, subtitle, avatarUrl, onBack, onMenu, onPressTitle, theme }: { title: string; tickHandle?: string | null; subtitle?: string; avatarUrl?: string | null; onBack: () => void; onMenu: () => void; onPressTitle?: () => void; theme: ReturnType<typeof useTheme> }) {
   return (
     <View style={[styles.header, { borderBottomColor: theme.border }]}>
       <Pressable onPress={onBack} hitSlop={10}><Ionicons name="chevron-back" size={26} color={theme.text} /></Pressable>
@@ -532,7 +533,9 @@ function Header({ title, subtitle, avatarUrl, onBack, onMenu, onPressTitle, them
           )
         ) : null}
         <View style={{ flex: 1 }}>
-          <ThemedText type="smallBold" numberOfLines={1}>{title}</ThemedText>
+          <NameWithTick handle={tickHandle}>
+            <ThemedText type="smallBold" numberOfLines={1}>{title}</ThemedText>
+          </NameWithTick>
           {subtitle ? <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{subtitle}</ThemedText> : null}
         </View>
       </Pressable>
@@ -613,7 +616,9 @@ function MessageBubble({
       style={[styles.bubbleRow, { justifyContent: mine ? 'flex-end' : 'flex-start' }]}>
       <View style={{ maxWidth: '78%' }}>
         {isGroup && !mine && !isPending ? (
-          <ThemedText type="small" themeColor="textSecondary" style={{ marginLeft: 8, marginBottom: 2 }}>{item.sender_display_name}</ThemedText>
+          <NameWithTick handle={item.sender_handle} size={12} style={{ marginLeft: 8, marginBottom: 2 }}>
+            <ThemedText type="small" themeColor="textSecondary">{item.sender_display_name}</ThemedText>
+          </NameWithTick>
         ) : null}
         <View style={[styles.bubble, { backgroundColor: deleted ? 'transparent' : bubbleColor, borderColor: theme.border, borderWidth: deleted ? StyleSheet.hairlineWidth : 0 }]}>
           {deleted ? (

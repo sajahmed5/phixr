@@ -8,6 +8,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ActionMenu } from '@/components/ui/action-menu';
 import { Avatar } from '@/components/ui/avatar';
+import { NameWithTick } from '@/components/ui/tick';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { confirm } from '@/lib/confirm';
@@ -155,7 +156,9 @@ export default function ConversationDetailsScreen() {
             disabled={isGroup || !other}
             onPress={() => other && router.push({ pathname: '/u/[handle]', params: { handle: other.handle } })}>
             <Avatar uri={isGroup ? detail?.avatar_url : other?.avatar_url} name={title} handle={other?.handle} size={84} />
-            <ThemedText type="title" style={{ marginTop: 12 }}>{title}</ThemedText>
+            <NameWithTick handle={isGroup ? null : other?.handle} size={22} explain style={{ marginTop: 12 }}>
+              <ThemedText type="title">{title}</ThemedText>
+            </NameWithTick>
             <ThemedText type="small" themeColor="textSecondary">
               {isGroup ? `${detail?.members.length} members` : `@${other?.handle ?? ''}`}
             </ThemedText>

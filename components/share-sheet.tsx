@@ -40,6 +40,7 @@ import { reportPost } from '@/lib/posts';
 import { confirmReported, POST_REPORT_REASONS } from '@/lib/reports';
 import { getShareTargets, postLink, sharePost, type SharePerson } from '@/lib/share';
 import { AppTextInput } from '@/components/ui/app-text';
+import { NameWithTick } from '@/components/ui/tick';
 
 type Target =
   | { key: string; kind: 'conversation'; convo: Conversation; name: string; avatar: string | null; sub: string }
@@ -234,7 +235,9 @@ export function ShareSheet({
                           </View>
                         )}
                         <View style={{ flex: 1, minWidth: 0 }}>
-                          <ThemedText type="smallBold" numberOfLines={1}>{item.name}</ThemedText>
+                          <NameWithTick handle={item.kind === 'person' ? item.person.handle : item.convo.type === 'group' ? null : item.convo.other_handle}>
+                            <ThemedText type="smallBold" numberOfLines={1}>{item.name}</ThemedText>
+                          </NameWithTick>
                           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>{item.sub}</ThemedText>
                         </View>
                         <Ionicons name={isSel ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={isSel ? theme.tint : theme.textSecondary} />

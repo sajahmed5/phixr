@@ -32,6 +32,7 @@ import { ShareSheet } from '@/components/share-sheet';
 import { SensitiveCover } from '@/components/sensitive-cover';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar } from '@/components/ui/avatar';
+import { NameWithTick } from '@/components/ui/tick';
 import { BRAND, TAB_BAR_CLEARANCE } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { getBookmarkState } from '@/lib/bookmarks';
@@ -416,9 +417,11 @@ const FeedCard = memo(function FeedCard({
         accessibilityLabel={`Open @${card.poster_handle}`}>
         <Avatar uri={card.poster_avatar_url} name={card.poster_display_name} handle={card.poster_handle} size={38} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <ThemedText type="smallBold" numberOfLines={1}>
-            {card.poster_display_name}
-          </ThemedText>
+          <NameWithTick handle={card.poster_handle}>
+            <ThemedText type="smallBold" numberOfLines={1}>
+              {card.poster_display_name}
+            </ThemedText>
+          </NameWithTick>
           <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
             @{card.poster_handle} · {formatRelative(card.created_at)}
           </ThemedText>

@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Avatar } from '@/components/ui/avatar';
+import { NameWithTick } from '@/components/ui/tick';
 
 export function UserRow({
   handle,
@@ -20,9 +21,11 @@ export function UserRow({
     <View style={styles.row}>
       <Avatar uri={avatarUrl} name={displayName} handle={handle} size={44} />
       <View style={styles.text}>
-        <ThemedText type="smallBold" numberOfLines={1}>
-          {displayName}
-        </ThemedText>
+        <NameWithTick handle={handle}>
+          <ThemedText type="smallBold" numberOfLines={1}>
+            {displayName}
+          </ThemedText>
+        </NameWithTick>
         <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
           @{handle}
         </ThemedText>

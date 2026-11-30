@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { MentionText } from '@/components/mention-text';
 import { StickerGlyph } from '@/components/stickers/phixr-stickers';
 import { ThemedText } from '@/components/themed-text';
+import { NameWithTick } from '@/components/ui/tick';
 import { BRAND } from '@/constants/config';
 import { parseCommentMedia } from '@/lib/comment-media';
 import { REACTION_EMOJIS, type CommentView } from '@/lib/comments';
@@ -69,9 +70,11 @@ export function CommentItem(props: Props) {
             onPress={() => onOpenProfile(comment.author_handle)}
             disabled={comment.is_deleted}
             style={styles.nameWrap}>
-            <ThemedText type="smallBold" numberOfLines={1}>
-              {comment.is_deleted ? 'Deleted' : comment.author_name}
-            </ThemedText>
+            <NameWithTick handle={comment.is_deleted ? null : comment.author_handle}>
+              <ThemedText type="smallBold" numberOfLines={1}>
+                {comment.is_deleted ? 'Deleted' : comment.author_name}
+              </ThemedText>
+            </NameWithTick>
             {!comment.is_deleted ? (
               <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
                 @{comment.author_handle}

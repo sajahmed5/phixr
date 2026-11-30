@@ -105,13 +105,12 @@ The portal page is live. Screens 1, 2, 3, 7 and 9 are built, with messages to th
 
 ## Verified tick
 
-Orange tick for approved companies and verified people (Saj, 30 November 2026). Not yet built. On the profile cover it sits
+Orange tick for approved companies and verified people (Saj, 30 November 2026). Built. On the profile cover it sits
 on a white disc. Tapping it says which it is: a company Phixr checked, or a person Phixr checked. It isn't a rating.
 
 - Company: on when the company is approved; off if approval is withdrawn or the account goes back to personal.
 - Person: 18 and over. Anyone can apply; moderators review and decide, and at first it's for well-known people.
-  `profiles.verified` already exists and staff set it by hand in the portal; today it shows as a white tick on the profile
-  cover, in likers and in like notifications, and nobody has it.
+  `profiles.verified` already exists and staff set it by hand in the portal. It shows as the orange tick; nobody has it yet.
 - Person's proof: a live selfie video in the app, saying 5 random numbers shown on screen. The video shows a live person;
   a moderator compares it with public photos, an official website or a known account. Same storage and deletion as business
   videos (proposed).

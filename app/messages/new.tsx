@@ -13,6 +13,7 @@ import { createGroup, startDirect } from '@/lib/messages';
 import { getShareTargets, type SharePerson } from '@/lib/share';
 import { searchAccounts } from '@/lib/search';
 import { AppTextInput } from '@/components/ui/app-text';
+import { NameWithTick } from '@/components/ui/tick';
 
 export default function NewMessageScreen() {
   const theme = useTheme();
@@ -155,7 +156,9 @@ export default function NewMessageScreen() {
                   </View>
                 )}
                 <View style={{ flex: 1 }}>
-                  <ThemedText type="smallBold" numberOfLines={1}>{item.display_name}</ThemedText>
+                  <NameWithTick handle={item.handle}>
+                    <ThemedText type="smallBold" numberOfLines={1}>{item.display_name}</ThemedText>
+                  </NameWithTick>
                   <ThemedText type="small" themeColor="textSecondary">@{item.handle}</ThemedText>
                 </View>
                 {mode === 'group' ? <Ionicons name={isSel ? 'checkmark-circle' : 'ellipse-outline'} size={22} color={isSel ? theme.tint : theme.textSecondary} /> : null}

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { StoryAvatar } from '@/components/ui/story-avatar';
+import { Tick } from '@/components/ui/tick';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { formatCount } from '@/lib/format';
@@ -127,9 +128,7 @@ export function ProfileHeader({
             <ThemedText type="subtitle" style={[styles.name, SHADOW]} numberOfLines={1}>
               {profile.display_name}
             </ThemedText>
-            {profile.verified ? (
-              <Ionicons name="checkmark-circle" size={20} color={WHITE} accessibilityLabel="Verified" />
-            ) : null}
+            <Tick handle={profile.handle} size={20} disc explain />
             {onPressIdentity ? <Ionicons name="chevron-down" size={16} color={WHITE} /> : null}
           </Pressable>
           <ThemedText type="small" style={[styles.onCover, styles.handle, SHADOW]} numberOfLines={1}>
