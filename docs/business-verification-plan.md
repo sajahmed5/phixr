@@ -112,7 +112,8 @@ on a white disc. Tapping it says which it is: a company Phixr checked, or a pers
   shows as a white tick on the profile cover, in likers and in like notifications, and nobody has it.
 - Both (proposed): changing the display name or username pauses the tick until re-checked.
 - Keep the company and person checks as separate records behind the one tick.
-- How people qualify is still open.
+- People at first (Saj, 30 November 2026): well-known people others might pretend to be, checked by hand by an admin.
+  Not open to anyone with ID for now. Proposed: free, and the portal records why, not only who and when.
 
 ## Decisions (Saj, 30 November 2026)
 
@@ -122,4 +123,4 @@ on a white disc. Tapping it says which it is: a company Phixr checked, or a pers
 4. At most 3 claims waiting for approval per business (platform setting `max_pending_claims`).
 5. Videos kept 30 days after the decision, 90 if disputed. 720p is enough.
 
-Still open: reply time (2 working days suggested), who answers "Message the Phixr team", and how people qualify for the tick.
+Still open: reply time (2 working days suggested), who answers "Message the Phixr team", and the proposed tick rules.
