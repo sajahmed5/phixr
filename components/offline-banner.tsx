@@ -1,10 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useOnline } from '@/lib/connectivity';
 import { useOutbox } from '@/lib/outbox-provider';
+import { AppText } from '@/components/ui/app-text';
 
 /**
  * App-wide connection banner. Offline, it says so and how much is waiting to go
@@ -51,7 +52,7 @@ export function OfflineBanner() {
       <View style={[styles.wrap, position]} pointerEvents="none">
         <View style={[styles.pill, styles.success]} accessibilityRole="alert" accessibilityLabel={text}>
           <Ionicons name="checkmark-circle" size={15} color="#fff" />
-          <Text style={styles.text}>{text}</Text>
+          <AppText style={styles.text}>{text}</AppText>
         </View>
       </View>
     );
@@ -70,9 +71,9 @@ export function OfflineBanner() {
     <View style={[styles.wrap, position]} pointerEvents="none">
       <View style={styles.pill} accessibilityRole="alert" accessibilityLabel={text}>
         <Ionicons name="cloud-offline-outline" size={14} color="#fff" />
-        <Text style={styles.text} numberOfLines={1}>
+        <AppText style={styles.text} numberOfLines={1}>
           {text}
-        </Text>
+        </AppText>
       </View>
     </View>
   );

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, TextInput, View, ScrollView } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, View, ScrollView } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 
 import { ThemedText } from '@/components/themed-text';
@@ -24,6 +24,7 @@ import { markInboxSeen } from '@/lib/inbox-badge';
 import { loadInbox, saveInbox } from '@/lib/message-cache';
 import { useRefresh } from '@/lib/use-refresh';
 import { TAB_BAR_CLEARANCE, BRAND } from '@/constants/config';
+import { AppTextInput } from '@/components/ui/app-text';
 
 export default function MessagesScreen() {
   const theme = useTheme();
@@ -158,7 +159,7 @@ export default function MessagesScreen() {
         onTouchStart={closeOpenRow}
         style={[styles.search, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
         <Ionicons name="search" size={16} color={theme.textSecondary} />
-        <TextInput
+        <AppTextInput
           value={query}
           onChangeText={setQuery}
           placeholder="Search conversations"

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BRAND } from '@/constants/config';
@@ -12,6 +12,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { createGroup, startDirect } from '@/lib/messages';
 import { getShareTargets, type SharePerson } from '@/lib/share';
 import { searchAccounts } from '@/lib/search';
+import { AppTextInput } from '@/components/ui/app-text';
 
 export default function NewMessageScreen() {
   const theme = useTheme();
@@ -103,7 +104,7 @@ export default function NewMessageScreen() {
       />
 
       {mode === 'group' ? (
-        <TextInput
+        <AppTextInput
           value={groupName}
           onChangeText={setGroupName}
           placeholder="Group name (optional)"
@@ -125,7 +126,7 @@ export default function NewMessageScreen() {
 
       <View style={[styles.search, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
         <Ionicons name="search" size={16} color={theme.textSecondary} />
-        <TextInput value={query} onChangeText={setQuery} placeholder="Search people" placeholderTextColor={theme.textSecondary} autoFocus autoCapitalize="none" style={[styles.searchInput, { color: theme.text }]} />
+        <AppTextInput value={query} onChangeText={setQuery} placeholder="Search people" placeholderTextColor={theme.textSecondary} autoFocus autoCapitalize="none" style={[styles.searchInput, { color: theme.text }]} />
       </View>
 
       {loading ? (

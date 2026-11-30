@@ -6,7 +6,6 @@ import {
   Modal,
   Pressable,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +15,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useTheme } from '@/hooks/use-theme';
 import { nearbyPlaces, type NearbyPlace } from '@/lib/location';
+import { AppTextInput } from '@/components/ui/app-text';
 
 function distanceLabel(m: number | null): string | null {
   if (m == null) return null;
@@ -76,7 +76,7 @@ export function LocationPicker({
 
         <View style={[styles.searchWrap, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
           <Ionicons name="search" size={16} color={theme.textSecondary} />
-          <TextInput
+          <AppTextInput
             value={query}
             onChangeText={setQuery}
             placeholder="Search places, cities, countries…"

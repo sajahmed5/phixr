@@ -1,8 +1,9 @@
 import { Component, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Sentry } from '@/lib/sentry';
 import { BRAND } from '@/constants/config';
+import { AppText } from '@/components/ui/app-text';
 
 type Props = { children: ReactNode; label?: string };
 type State = { error: Error | null };
@@ -30,12 +31,12 @@ export class ErrorBoundary extends Component<Props, State> {
     if (!this.state.error) return this.props.children;
     return (
       <View style={styles.wrap}>
-        <Text style={styles.title}>Something went wrong</Text>
-        <Text style={styles.body}>
+        <AppText style={styles.title}>Something went wrong</AppText>
+        <AppText style={styles.body}>
           {this.props.label ? `${this.props.label} couldn't load.` : "This part of the app couldn't load."}
-        </Text>
+        </AppText>
         <Pressable onPress={this.reset} style={styles.btn} accessibilityRole="button">
-          <Text style={styles.btnText}>Try again</Text>
+          <AppText style={styles.btnText}>Try again</AppText>
         </Pressable>
       </View>
     );

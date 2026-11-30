@@ -3,6 +3,7 @@ import { StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
+import { AppTextInput } from '@/components/ui/app-text';
 
 export type TextFieldProps = TextInputProps & {
   label: string;
@@ -33,7 +34,7 @@ export const TextField = forwardRef<TextInput, TextFieldProps>(function TextFiel
         </ThemedText>
       ) : null}
       <View style={[styles.inputRow, { borderColor, backgroundColor: theme.background }]}>
-        <TextInput
+        <AppTextInput
           ref={ref}
           placeholderTextColor={theme.textSecondary}
           style={[styles.input, { color: theme.text }, style]}

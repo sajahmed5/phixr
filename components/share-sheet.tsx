@@ -9,7 +9,6 @@ import {
   Pressable,
   Share,
   StyleSheet,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -40,6 +39,7 @@ import type { Conversation } from '@/lib/messages';
 import { reportPost } from '@/lib/posts';
 import { confirmReported, POST_REPORT_REASONS } from '@/lib/reports';
 import { getShareTargets, postLink, sharePost, type SharePerson } from '@/lib/share';
+import { AppTextInput } from '@/components/ui/app-text';
 
 type Target =
   | { key: string; kind: 'conversation'; convo: Conversation; name: string; avatar: string | null; sub: string }
@@ -211,7 +211,7 @@ export function ShareSheet({
             <View style={[styles.body, { paddingBottom: insets.bottom + 8 }]}>
               <View style={[styles.search, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
                 <Ionicons name="search" size={16} color={theme.textSecondary} />
-                <TextInput value={query} onChangeText={setQuery} placeholder="Search people & chats" placeholderTextColor={theme.textSecondary} style={[styles.searchInput, { color: theme.text }]} autoCapitalize="none" />
+                <AppTextInput value={query} onChangeText={setQuery} placeholder="Search people & chats" placeholderTextColor={theme.textSecondary} style={[styles.searchInput, { color: theme.text }]} autoCapitalize="none" />
               </View>
 
               {loading ? (
@@ -247,7 +247,7 @@ export function ShareSheet({
 
               {selected.size > 0 ? (
                 <View style={styles.sendRow}>
-                  <TextInput value={message} onChangeText={setMessage} placeholder="Add a message…" placeholderTextColor={theme.textSecondary} style={[styles.msgInput, { backgroundColor: theme.backgroundElement, color: theme.text }]} />
+                  <AppTextInput value={message} onChangeText={setMessage} placeholder="Add a message…" placeholderTextColor={theme.textSecondary} style={[styles.msgInput, { backgroundColor: theme.backgroundElement, color: theme.text }]} />
                   <Pressable onPress={send} disabled={sending} style={[styles.sendBtn, { backgroundColor: BRAND.accent }]}>
                     {sending ? <ActivityIndicator color="#fff" /> : <ThemedText type="smallBold" style={{ color: '#fff' }}>{sent ? 'Sent ✓' : `Send (${selected.size})`}</ThemedText>}
                   </Pressable>

@@ -1,10 +1,11 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { AppText } from '@/components/ui/app-text';
 
 /** The LIKE / SKIP / SHARE stamp that fades in with drag distance. */
 export function SwipeStamp({ label, color }: { label: string; color: string }) {
   return (
     <View style={[styles.stamp, { borderColor: color }]}>
-      <Text style={[styles.text, { color }]}>{label}</Text>
+      <AppText style={[styles.text, { color }]}>{label}</AppText>
     </View>
   );
 }

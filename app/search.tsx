@@ -8,7 +8,6 @@ import {
   Keyboard,
   Pressable,
   StyleSheet,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -56,6 +55,7 @@ import {
   type TagHit,
 } from '@/lib/search';
 import { LocalMap } from '@/components/search/local-map';
+import { AppTextInput } from '@/components/ui/app-text';
 
 const MODES: { key: SearchMode; label: string }[] = [
   { key: 'worldwide', label: 'Worldwide' },
@@ -282,7 +282,7 @@ export default function SearchScreen() {
       {/* Search field */}
       <View style={[styles.searchBar, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
         <Ionicons name="search" size={18} color={theme.textSecondary} />
-        <TextInput
+        <AppTextInput
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={remember}
@@ -1059,7 +1059,7 @@ function PlaceSearchSheet({
         </ThemedText>
         <View style={[styles.searchBar, { backgroundColor: theme.backgroundElement, borderColor: theme.border, marginHorizontal: 0 }]}>
           <Ionicons name="location-outline" size={18} color={theme.textSecondary} />
-          <TextInput
+          <AppTextInput
             value={q}
             onChangeText={setQ}
             placeholder="e.g. Barcelona"

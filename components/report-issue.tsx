@@ -25,7 +25,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
   useWindowDimensions,
   View,
   type StyleProp,
@@ -42,6 +41,7 @@ import { useAuth } from '@/lib/auth-context';
 import { notify } from '@/lib/confirm';
 import { MAX_ATTACHMENTS, submitFeedback, type FeedbackKind } from '@/lib/feedback';
 import { Sentry, sentryEnabled } from '@/lib/sentry';
+import { AppTextInput } from '@/components/ui/app-text';
 
 const KINDS: { key: FeedbackKind; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { key: 'bug', label: 'Something’s broken', icon: 'bug-outline' },
@@ -379,7 +379,7 @@ export function ReportIssueProvider({ children }: { children: ReactNode }) {
                   })}
                 </View>
 
-                <TextInput
+                <AppTextInput
                   value={message}
                   onChangeText={setMessage}
                   placeholder="What happened, and what did you expect instead?"

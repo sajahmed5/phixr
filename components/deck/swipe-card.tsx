@@ -308,10 +308,11 @@ export const RAIL_TINT = '#FFFFFF';
 
 /**
  * #77: tags stay on ONE line — as many as fit, then "+N". An estimate (no measuring pass,
- * so no flicker): ~7pt per character at the small size, plus the 10pt gap.
+ * so no flicker): ~8pt per character at the small size in Sora (#107; the system font
+ * was ~7), plus the 10pt gap.
  */
 function fitTags(tags: string[], width: number): { shown: string[]; hidden: number } {
-  const CHAR = 7;
+  const CHAR = 8;
   const GAP = 10;
   const MORE = 3 * CHAR + GAP;
   const shown: string[] = [];

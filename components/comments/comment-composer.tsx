@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { CommentStickerTray } from '@/components/comments/comment-sticker-tray';
 import { ThemedText } from '@/components/themed-text';
@@ -8,6 +8,7 @@ import { BRAND } from '@/constants/config';
 import { gifComment, stickerComment } from '@/lib/comment-media';
 import { COMMENT_MAX_LENGTH } from '@/lib/comments';
 import { useTheme } from '@/hooks/use-theme';
+import { AppTextInput } from '@/components/ui/app-text';
 
 type ComposerProps = {
   onSubmit: (text: string) => void | Promise<void>;
@@ -109,7 +110,7 @@ export function CommentComposer({
 
 
       <View style={styles.row}>
-        <TextInput
+        <AppTextInput
           value={text}
           onChangeText={setText}
           placeholder="Add a comment…"

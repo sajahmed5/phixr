@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ReportFab } from '@/components/report-issue';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +16,7 @@ import {
   saveBookmark,
   type Collection,
 } from '@/lib/bookmarks';
+import { AppTextInput } from '@/components/ui/app-text';
 
 /**
  * Bottom sheet for saving a post into a collection (or unsorted "All saved"),
@@ -160,7 +161,7 @@ export function CollectionPicker({
             {creating ? (
               <View style={styles.createRow}>
                 <Ionicons name="add-circle-outline" size={22} color={theme.tint} />
-                <TextInput
+                <AppTextInput
                   value={newName}
                   onChangeText={setNewName}
                   placeholder="Collection name (e.g. Travel)"
