@@ -25,7 +25,7 @@ const RESET_COOLDOWN_SECONDS = 60;
  */
 export default function AddAccountScreen() {
   const router = useRouter();
-  const { reload, sendPasswordReset } = useAuth();
+  const { reload, releaseForNewAccount, sendPasswordReset } = useAuth();
   const cooldown = useCooldown();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -104,8 +104,10 @@ export default function AddAccountScreen() {
       if (!(await guardLimit())) return;
       // Release ONLY the live session — the vault still holds every account,
       // so they all reappear in the switcher after signup completes.
-      await supabase.auth.signOut();
+      await releaseForNewAccount();
       router.replace('/(auth)/signup/account');
+    } catch {
+      setError('Couldn’t start a new account. Check your connection and try again.');
     } finally {
       setBusy(false);
     }

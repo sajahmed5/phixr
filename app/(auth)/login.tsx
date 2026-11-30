@@ -1,5 +1,5 @@
 import { Link, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AuthScreen } from '@/components/ui/auth-screen';
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { FormMessage } from '@/components/ui/form-message';
 import { TextField } from '@/components/ui/text-field';
 import { ThemedText } from '@/components/themed-text';
+import { listAccounts, type LinkedAccount } from '@/lib/accounts';
 import { useAuth } from '@/lib/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 import { useCooldown } from '@/lib/use-cooldown';
@@ -15,7 +16,7 @@ import { validateEmail } from '@/lib/validation';
 const RESEND_COOLDOWN_SECONDS = 60;
 
 export default function LoginScreen() {
-  const { signIn, resendVerification } = useAuth();
+  const { signIn, switchAccount, resendVerification } = useAuth();
   const router = useRouter();
   const theme = useTheme();
   const cooldown = useCooldown();
@@ -27,6 +28,30 @@ export default function LoginScreen() {
   const [formError, setFormError] = useState<string | null>(null);
   const [unverified, setUnverified] = useState(false);
   const [resendNote, setResendNote] = useState<string | null>(null);
+
+  // Accounts still signed in on this device (e.g. someone started a new account from Add
+  // account and changed their mind): a way back without the password.
+  const [kept, setKept] = useState<LinkedAccount[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void listAccounts().then((rows) => alive && setKept(rows));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function onContinue(account: LinkedAccount) {
+    setFormError(null);
+    setSubmitting(true);
+    try {
+      await switchAccount(account.user_id); // guard in the root layout routes us onward
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : 'That account needs signing in again.');
+      setKept(await listAccounts());
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   const emailError = touched.email ? validateEmail(email) : null;
   const passwordError = touched.password && !password ? 'Enter your password.' : null;
@@ -93,6 +118,15 @@ export default function LoginScreen() {
           />
         </>
       }>
+      {kept.map((a) => (
+        <Button
+          key={a.user_id}
+          title={`Continue as @${a.handle}`}
+          variant="secondary"
+          disabled={submitting}
+          onPress={() => void onContinue(a)}
+        />
+      ))}
       {formError ? <FormMessage tone="error">{formError}</FormMessage> : null}
 
       {unverified ? (
