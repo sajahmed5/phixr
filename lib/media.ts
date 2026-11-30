@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import { getClientSettings, settingNumber } from '@/lib/settings';
 import { supabase } from '@/lib/supabase';
 import type { DeckCard } from '@/lib/deck';
+import { LONG_VIDEO_SECONDS } from '@/lib/video-trim';
 
 const MEDIA_BUCKET = 'media';
 const SIGNED_URL_TTL = 60 * 60 * 2; // 2 hours — comfortably longer than a deck session
@@ -79,9 +80,10 @@ export async function resolveDeckMedia(cards: DeckCard[]): Promise<DeckCard[]> {
   }
   // Signing the covers and loading the carousel extras are independent — run them
   // together so carousels cost no extra latency on the deck's critical path.
-  const [signed, extrasMap] = await Promise.all([
+  const [signed, extrasMap, lengths] = await Promise.all([
     paths.length ? signMediaPaths(paths) : Promise.resolve(new Map<string, string>()),
     carouselExtras(cards.map((c) => c.id)),
+    videoLengths(cards.filter((c) => c.media_type === 'video').map((c) => c.id)),
   ]);
   return cards.map((c) => {
     const media_url = signed.get(c.media_url) ?? c.media_url;
@@ -91,6 +93,7 @@ export async function resolveDeckMedia(cards: DeckCard[]): Promise<DeckCard[]> {
       media_url,
       thumbnail_url: signed.get(c.thumbnail_url) ?? c.thumbnail_url,
       media_count: 1 + (extras?.length ?? 0),
+      duration_seconds: lengths.get(c.id) ?? c.duration_seconds ?? null,
       // Cover first, then the extras in position order — what the deck pages through.
       carousel: extras?.length
         ? [{ media_url, media_type: c.media_type }, ...extras]
@@ -176,6 +179,19 @@ export async function resignDeckMedia(cards: DeckCard[]): Promise<DeckCard[]> {
       media_count: undefined,
     })),
   );
+}
+
+/** Videos longer than Home plays. Never throws: without it a card just has no badge. */
+async function videoLengths(ids: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (ids.length === 0) return out;
+  const { data } = await supabase
+    .from('posts')
+    .select('id, duration_seconds')
+    .in('id', ids)
+    .gt('duration_seconds', LONG_VIDEO_SECONDS);
+  for (const r of (data ?? []) as { id: string; duration_seconds: number }[]) out.set(r.id, Number(r.duration_seconds));
+  return out;
 }
 
 type CarouselItem = { media_url: string; media_type: 'image' | 'video' };

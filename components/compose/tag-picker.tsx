@@ -14,6 +14,8 @@ type Props = {
   visionSuggestions: string[];
   geoSuggestions: string[];
   analysing: boolean; // pipeline still running → suggestions not in yet
+  /** A video prepared in the background: suggestions take a while. */
+  video?: boolean;
   selected: SelectedTag[];
   onChange: (next: SelectedTag[]) => void;
   /** Called when the tag box is focused (the screen scrolls it above the keyboard). */
@@ -32,6 +34,7 @@ export function TagPicker({
   visionSuggestions,
   geoSuggestions,
   analysing,
+  video,
   selected,
   onChange,
   onInputFocus,
@@ -154,7 +157,7 @@ export function TagPicker({
       {/* Auto-suggestions, visually distinguished from typed tags. */}
       {analysing ? (
         <ThemedText type="small" themeColor="textSecondary">
-          Analysing your media for suggestions…
+          {video ? 'Suggestions come once your video is ready. Add a tag to post now.' : 'Analysing your media for suggestions…'}
         </ThemedText>
       ) : (
         <>

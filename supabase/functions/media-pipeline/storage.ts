@@ -60,12 +60,13 @@ export async function removeObjects(svc: SupabaseClient, bucket: string, paths: 
  * moderation_status itself). Keyed by the media object key + owner.
  */
 export async function recordVerdict(
-  svc: SupabaseClient, mediaKey: string, ownerId: string, moderationStatus: string,
+  svc: SupabaseClient, mediaKey: string, ownerId: string, moderationStatus: string, durationSeconds?: number,
 ): Promise<void> {
   const { error } = await svc.from('pipeline_verdicts').upsert({
     media_key: mediaKey,
     owner_id: ownerId,
     moderation_status: moderationStatus,
+    ...(durationSeconds ? { duration_seconds: durationSeconds } : {}),
   });
   if (error) throw new Error(`record verdict: ${error.message}`);
 }

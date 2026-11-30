@@ -50,6 +50,7 @@ import {
 } from '@/lib/following-layout';
 import { LeaveSheetContext, useOpen, type LeaveSheet } from '@/lib/leave-sheet';
 import { mediaSource, resolveDeckMedia } from '@/lib/media';
+import { clock, LONG_VIDEO_SECONDS } from '@/lib/video-trim';
 import { isOpenablePlace, placeHref } from '@/lib/places';
 import { formatRelative } from '@/lib/relative-time';
 import { getMuted, setMutedPreference, subscribeMute } from '@/lib/mute-preference';
@@ -491,7 +492,14 @@ const FeedCard = memo(function FeedCard({
       {card.sensitive && !revealed ? <SensitiveCover onReveal={() => setRevealed(true)} /> : null}
       {extras.length === 0 ? (
         card.media_type === 'video' ? (
-          <FeedVideo uri={card.media_url} poster={card.thumbnail_url} overlays={card.overlays} active={plays} />
+          <FeedVideo
+            uri={card.media_url}
+            poster={card.thumbnail_url}
+            overlays={card.overlays}
+            active={plays}
+            seconds={card.duration_seconds}
+            onWatch={() => open({ pathname: '/watch/[id]', params: { id: card.id } })}
+          />
         ) : (
           <Image
             source={mediaSource(card.media_url)}
@@ -604,11 +612,16 @@ function FeedVideo({
   poster,
   overlays,
   active,
+  seconds,
+  onWatch,
 }: {
   uri: string;
   poster?: string;
   overlays?: unknown;
   active: boolean;
+  /** Set on long videos: the first minute plays here. */
+  seconds?: number | null;
+  onWatch?: () => void;
 }) {
   const overlaysParsed = useMemo(() => parseVideoOverlays(overlays), [overlays]);
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -629,6 +642,15 @@ function FeedVideo({
     player.muted = m;
     setMuted(m);
   }), [player]);
+  useEffect(() => {
+    if (!seconds) return;
+    // eslint-disable-next-line react-hooks/immutability -- expo-video's player is a mutable controller by design
+    player.timeUpdateEventInterval = 1;
+    const sub = player.addListener('timeUpdate', ({ currentTime }) => {
+      if (currentTime >= LONG_VIDEO_SECONDS) player.currentTime = 0;
+    });
+    return () => sub.remove();
+  }, [player, seconds]);
   // eslint-disable-next-line react-hooks/immutability -- expo-video's player is a mutable controller by design
   useEffect(() => {
     wanted.current = active;
@@ -667,6 +689,26 @@ function FeedVideo({
           layer (same fix as the Home deck), which would block the mute button. */}
       <VideoView player={player} style={[styles.media, styles.clear]} contentFit="cover" nativeControls={false} pointerEvents="none" />
       <VideoOverlays overlays={overlaysParsed} width={box.w} height={box.h} />
+      {seconds ? (
+        <>
+          <View style={styles.lengthPill} pointerEvents="none">
+            <ThemedText type="small" style={{ color: '#fff' }}>
+              {clock(seconds)}
+            </ThemedText>
+          </View>
+          <Pressable
+            onPress={onWatch}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Watch the full video, ${clock(seconds)}`}
+            style={({ pressed }) => [styles.watchFull, pressed && { opacity: 0.7 }]}>
+            <Ionicons name="play" size={14} color="#fff" />
+            <ThemedText type="smallBold" style={{ color: '#fff' }}>
+              Watch full video
+            </ThemedText>
+          </Pressable>
+        </>
+      ) : null}
       <Pressable
         onPress={toggleMute}
         hitSlop={10}
@@ -687,6 +729,8 @@ const styles = StyleSheet.create({
   // So the poster behind shows until the first frame.
   clear: { backgroundColor: 'transparent' },
   muteBadge: { position: 'absolute', bottom: 12, right: 12, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: 8 },
+  lengthPill: { position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  watchFull: { position: 'absolute', bottom: 12, left: 12, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   pagePill: { position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 8 },
   dot: { width: 6, height: 6, borderRadius: 3 },

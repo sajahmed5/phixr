@@ -293,6 +293,8 @@ function RootNavigator() {
         name="edit"
         options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }}
       />
+      <Stack.Screen name="trim" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
+      <Stack.Screen name="watch/[id]" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
       <Stack.Screen name="points" options={{ headerShown: true, title: 'How points work' }} />
       <Stack.Screen name="legal/[doc]" options={{ headerShown: true }} />
       <Stack.Screen

@@ -39,6 +39,7 @@ const CATEGORY: Record<string, string | null> = {
   team_invite: 'business',
   creator_digest: 'digest',
   moderation: null,
+  video_update: null, // something you're waiting to hear
   new_login: null, // security: always delivered, even in quiet hours
 };
 
@@ -51,7 +52,7 @@ function prefMode(v: PrefValue): 'on' | 'off' | 'follows' {
 }
 
 // Types that NEVER count against (or get held by) the daily push cap.
-const CAP_EXEMPT = new Set(['message', 'new_login', 'moderation']);
+const CAP_EXEMPT = new Set(['message', 'new_login', 'moderation', 'video_update']);
 
 type Notification = {
   id: string; user_id: string; type: string; actor_id: string | null;
@@ -218,6 +219,15 @@ function compose(n: Notification, actor: string): { title: string; body: string 
       title: 'New login to your account',
       body: `Your account was just used on a new ${String(n.payload.platform ?? '')} device. Not you? Open Phixr to secure your account.`,
     };
+    case 'video_update':
+      switch (n.payload.outcome) {
+        case 'published': return { title: 'Your video is live', body: 'It’s ready to watch.' };
+        case 'held': return { title: 'Your video is being checked', body: 'Others can see it once it’s been reviewed.' };
+        case 'no_groups': return { title: 'Your video is ready', body: 'The groups you picked have gone. Choose who sees it.' };
+        case 'rejected': return { title: 'Your video can’t be posted', body: 'It doesn’t meet our content guidelines.' };
+        case 'draft': return { title: 'Your video couldn’t be posted', body: 'It’s saved in your drafts.' };
+        default: return { title: 'Your video couldn’t be prepared', body: 'Try posting it again.' };
+      }
     case 'team_invite': return {
       title: 'Team invite',
       body: `${at} invited you to help run their business (${String(n.payload.role ?? 'team')})`,

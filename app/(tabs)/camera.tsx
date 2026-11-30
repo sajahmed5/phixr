@@ -26,9 +26,9 @@ import { useAuth } from '@/lib/auth-context';
 import { discardSavedPost, getSavedPost, savedAgo, type SavedPost } from '@/lib/saved-post';
 import type { PickedMedia } from '@/lib/upload';
 import { useUpload } from '@/lib/upload-manager';
+import { BASE_VIDEO_SECONDS, canTrim, limitText, STORY_SECONDS, videoLimitSeconds } from '@/lib/video-trim';
 
-const MAX_VIDEO_MS = 60_000;
-const MAX_STORY_MS = 30_000;
+const MAX_STORY_MS = STORY_SECONDS * 1000;
 const FOCUS_SIZE = 72;
 const CAMERA_VIDEO_BITRATE = 5_000_000;
 
@@ -56,6 +56,17 @@ export default function CameraScreen() {
       };
     }, [userId]),
   );
+  // A minute for everyone; longer for established adult accounts (the server decides).
+  const [postLimit, setPostLimit] = useState(BASE_VIDEO_SECONDS);
+  useEffect(() => {
+    let alive = true;
+    void videoLimitSeconds(userId)
+      .then((n) => alive && setPostLimit(n))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [userId]);
   const continueSaved = useCallback(() => {
     if (!saved) return;
     begin(
@@ -173,7 +184,22 @@ export default function CameraScreen() {
   const cameraLive = isFocused && appActive;
 
   const startNewComposition = useCallback(
-    (media: PickedMedia) => {
+    (media: PickedMedia, picked?: { durationMs?: number }) => {
+      // A video from the library: choose the part to keep first.
+      if (media.type === 'video' && picked && canTrim) {
+        router.push({
+          pathname: '/trim',
+          params: {
+            uri: media.uri,
+            target,
+            limit: String(target === 'story' ? STORY_SECONDS : postLimit),
+            ...(picked.durationMs ? { ms: String(Math.round(picked.durationMs)) } : {}),
+            ...(media.width != null ? { w: String(media.width) } : {}),
+            ...(media.height != null ? { h: String(media.height) } : {}),
+          },
+        });
+        return;
+      }
       // Everything goes through the shared editor first on native. Images burn their
       // edits into the export; POST videos keep text/stickers as data drawn at playback
       // (filters/draw stay photo-only — those need a re-encode). Story videos keep their
@@ -212,7 +238,7 @@ export default function CameraScreen() {
       begin(media, { visibility: profile?.is_private ? 'private' : 'public' });
       router.push('/compose');
     },
-    [target, begin, profile?.is_private, router],
+    [target, postLimit, begin, profile?.is_private, router],
   );
 
   // Multiple gallery picks → carousel post. Skips the single-image editor and goes
@@ -255,8 +281,7 @@ export default function CameraScreen() {
   const startRecording = useCallback(async () => {
     if (!cameraRef.current || recording) return;
     if (!micPerm?.granted) await requestMic();
-    // Stories cap video at 30s; posts at 60s.
-    const videoMaxMs = target === 'story' ? MAX_STORY_MS : MAX_VIDEO_MS;
+    const videoMaxMs = target === 'story' ? MAX_STORY_MS : postLimit * 1000;
     setRecording(true);
     recStart.current = Date.now();
     recTimer.current = setInterval(() => {
@@ -293,7 +318,7 @@ export default function CameraScreen() {
       setRecording(false);
       clearTimer();
     }
-  }, [recording, micPerm?.granted, requestMic, startNewComposition, clearTimer, target]);
+  }, [recording, micPerm?.granted, requestMic, startNewComposition, clearTimer, target, postLimit]);
 
   const stopRecording = useCallback(() => {
     if (recording) cameraRef.current?.stopRecording();
@@ -444,8 +469,8 @@ export default function CameraScreen() {
         <View style={[styles.recPill, { top: insets.top + 60 }]}>
           <View style={styles.recDot} />
           <ThemedText type="small" style={styles.recText}>
-            {Math.ceil((recProgress * (target === 'story' ? MAX_STORY_MS : MAX_VIDEO_MS)) / 1000)}s /{' '}
-            {target === 'story' ? 15 : 60}s
+            {Math.ceil((recProgress * (target === 'story' ? MAX_STORY_MS : postLimit * 1000)) / 1000)}s /{' '}
+            {target === 'story' ? STORY_SECONDS : postLimit}s
           </ThemedText>
         </View>
       ) : null}
@@ -531,7 +556,7 @@ export default function CameraScreen() {
           {mode === 'video'
             ? recording
               ? 'Tap to stop'
-              : `Tap to record · ${target === 'story' ? 30 : 60}s max`
+              : `Tap to record · up to ${limitText(target === 'story' ? STORY_SECONDS : postLimit)}`
             : 'Tap to capture'}
         </ThemedText>
       </View>
@@ -552,7 +577,7 @@ function photoGps(exif: Record<string, unknown> | null | undefined): { latitude:
 }
 
 async function pickFromLibrary(
-  onPicked: (m: PickedMedia) => void,
+  onPicked: (m: PickedMedia, picked: { durationMs?: number }) => void,
   onPickedMulti: (items: PickedMedia[]) => void,
   allowMultiple: boolean,
   setBusy: (b: boolean) => void,
@@ -567,7 +592,6 @@ async function pickFromLibrary(
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images', 'videos'],
       quality: 0.9,
-      videoMaxDuration: 60,
       // Where the photo was taken, for suggesting its place. The editor's copy loses it.
       exif: true,
       // Carousel: pick up to 5 for a post; other targets stay single-select.
@@ -577,12 +601,18 @@ async function pickFromLibrary(
     });
     if (res.canceled || !res.assets?.length) return;
     // Checked before anything is uploaded.
-    const limit = (allowMultiple ? MAX_VIDEO_MS : MAX_STORY_MS) / 1000;
-    const assets = res.assets.filter((a) => a.type !== 'video' || !a.duration || a.duration / 1000 <= limit + 0.5);
+    const limit = allowMultiple ? BASE_VIDEO_SECONDS : STORY_SECONDS;
+    const alone = res.assets.length === 1;
+    const assets = res.assets.filter(
+      // One on its own can be trimmed to fit next.
+      (a) => a.type !== 'video' || (alone && canTrim) || !a.duration || a.duration / 1000 <= limit + 0.5,
+    );
     if (assets.length < res.assets.length) {
       Alert.alert(
         'Video too long',
-        `${allowMultiple ? 'Videos' : 'Story videos'} are up to ${limit} seconds. Trim it in your photo app first.`,
+        alone
+          ? `${allowMultiple ? 'Videos' : 'Story videos'} are up to ${limit} seconds. Trim it in your photo app first.`
+          : `Videos in a post with other things are up to ${limit} seconds. Pick it on its own to trim it.`,
       );
       if (assets.length === 0) return;
     }
@@ -602,7 +632,7 @@ async function pickFromLibrary(
       onPickedMulti(assets.slice(0, 5).map(toPicked));
       return;
     }
-    onPicked(toPicked(assets[0]));
+    onPicked(toPicked(assets[0]), { durationMs: assets[0].duration ?? undefined });
   } finally {
     setBusy(false);
   }

@@ -31,6 +31,8 @@ export type DeckCard = {
   media_count?: number;
   /** Full ordered media (cover first) — only set when this is a carousel. */
   carousel?: { media_url: string; media_type: 'image' | 'video' }[];
+  /** How long the video is (only when it's long enough to matter); set by resolveDeckMedia. */
+  duration_seconds?: number | null;
   /** Video text/sticker overlays (raw jsonb from the RPC); parse with parseVideoOverlays. */
   overlays?: unknown;
   /** Deck card served through a paid boost slot (Part 5B). Always labelled. */

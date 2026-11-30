@@ -18,6 +18,7 @@ import { formatCount } from '@/lib/format';
 import { getMuted, setMutedPreference, subscribeMute } from '@/lib/mute-preference';
 import { isOpenablePlace, placeHref } from '@/lib/places';
 import { formatRelative } from '@/lib/relative-time';
+import { clock } from '@/lib/video-trim';
 
 /**
  * Presentational card: full-bleed media + overlays. Used for both the interactive top
@@ -82,6 +83,8 @@ export const SwipeCard = memo(function SwipeCard({
   // post (skip/like) — a single tap advances (wired in the deck's gesture composition).
   const shots = card.carousel;
   const current = shots?.[Math.min(page, shots.length - 1)];
+  // Home plays its first minute; the rest is a tap away.
+  const long = !shots && card.media_type === 'video' && !!card.duration_seconds && (!card.sensitive || revealed);
   const shown = current ? { ...card, media_url: current.media_url, media_type: current.media_type } : card;
   return (
     <View style={[styles.card, fullView && styles.cardFull]}>
@@ -99,6 +102,14 @@ export const SwipeCard = memo(function SwipeCard({
           <Ionicons name="copy" size={13} color="#fff" />
           <ThemedText type="small" style={styles.carouselText}>
             {Math.min(page, shots.length - 1) + 1}/{shots.length}
+          </ThemedText>
+        </View>
+      ) : null}
+
+      {long ? (
+        <View style={[styles.carousel, { top: 16 + topInset }]} pointerEvents="none">
+          <ThemedText type="small" style={styles.carouselText}>
+            {clock(card.duration_seconds!)}
           </ThemedText>
         </View>
       ) : null}
@@ -266,6 +277,21 @@ export const SwipeCard = memo(function SwipeCard({
           <ThemedText type="default" style={styles.onMedia} numberOfLines={2}>
             {card.caption}
           </ThemedText>
+        ) : null}
+
+        {long ? (
+          <Pressable
+            onPress={isActive ? () => router.push({ pathname: '/watch/[id]', params: { id: card.id } }) : undefined}
+            disabled={!isActive}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Watch the full video, ${clock(card.duration_seconds!)}`}
+            style={({ pressed }) => [styles.watchFull, pressed && { opacity: 0.7 }]}>
+            <Ionicons name="play" size={14} color="#fff" />
+            <ThemedText type="smallBold" style={{ color: '#fff' }}>
+              Watch full video
+            </ThemedText>
+          </Pressable>
         ) : null}
 
         {card.tags.length > 0 ? (
@@ -465,6 +491,18 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 9,
     paddingVertical: 3,
+  },
+  watchFull: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.6)',
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
   },
   tag: { color: '#FF9D2E', ...textShadow },
 });

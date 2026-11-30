@@ -174,7 +174,8 @@ function CardVideo({ card, isActive, fit }: { card: DeckCard; isActive: boolean;
   useEffect(() => {
     const sub = player.addListener('timeUpdate', ({ currentTime }) => {
       reportVideoPosition(card.id, currentTime, player.duration);
-      if (currentTime >= VIDEO_CAP_SECONDS) player.currentTime = 0;
+      // A hair over, so a 60-second video still reaches its own end.
+      if (currentTime >= VIDEO_CAP_SECONDS + 0.5) player.currentTime = 0;
     });
     return () => sub.remove();
   }, [card.id, player]);

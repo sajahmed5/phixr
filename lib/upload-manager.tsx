@@ -9,6 +9,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { Platform } from 'react-native';
 
 import { isBusinessProfile } from '@/lib/account-type';
 import { registerSwitchFlusher } from '@/lib/accounts';
@@ -128,7 +129,8 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
   const isBusiness = isBusinessProfile(profile);
   const [composition, setComposition] = useState<Composition | null>(null);
   const ref = useRef<Composition | null>(null);
-  const abortRef = useRef<(() => void) | null>(null);
+  /** Stop the upload; or leave it running for the outbox, which joins it. */
+  const abortRef = useRef<((handOver?: boolean) => void) | null>(null);
   /** The run being posted right now, so a second tap does nothing. */
   const postingRun = useRef<number | null>(null);
 
@@ -163,7 +165,7 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
       const c = ref.current;
       if (!c) return;
       toOutbox(c, intent);
-      abortRef.current?.();
+      abortRef.current?.(true);
       abortRef.current = null;
       ref.current = null;
       setComposition(null);
@@ -260,9 +262,9 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
           cancel = cb;
         },
       };
-      abortRef.current = () => {
+      abortRef.current = (handOver) => {
         aborter.aborted = true;
-        cancel?.();
+        if (!(handOver && c.media.jobId)) cancel?.();
       };
       // Upload every item through the pipeline sequentially (cover first), reporting
       // combined progress. One rejected item rejects the whole composition.
@@ -331,17 +333,20 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
   /** Before another post (or account) takes over: what's in the composer isn't lost. */
   const settle = useCallback(() => {
     const c = ref.current;
+    let handed = false;
     if (c && !c.postedId && c.phase !== 'rejected') {
       if (c.submitRequested) {
         // Post was pressed. If it's being posted this second, that carries on by itself.
         if (postingRun.current !== c.run) toOutbox(c, 'post');
+        handed = true;
       } else if (isBusiness && c.ownerId === user?.id) {
         toOutbox(c, 'draft');
+        handed = true;
       } else if (c.ownerId) {
         void keepPostOnPhone(c.ownerId, c, { replace: false }).catch(() => {});
       }
     }
-    abortRef.current?.();
+    abortRef.current?.(handed);
     abortRef.current = null;
     ref.current = null;
     setComposition(null);
@@ -370,13 +375,16 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
       restore?: { id: string; draft: Draft },
     ) => {
       settle();
+      const postId = Crypto.randomUUID();
+      // A video on its own is sent straight to storage and prepared in the background.
+      const background = media.type === 'video' && extras.length === 0 && Platform.OS !== 'web';
       const comp: Composition = {
         id: restore?.id ?? nextId(),
         run: ++runCounter,
-        postId: Crypto.randomUUID(),
+        postId,
         ownerId: user?.id ?? null,
         restored: !!restore,
-        media,
+        media: { ...media, jobId: background ? postId : undefined },
         extras: extras.slice(0, 4), // cover + up to 4 extras = 5 items max
         overlays: overlays.slice(0, 20),
         progress: 0,
@@ -431,10 +439,16 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
   const submit = useCallback(() => {
     const c = ref.current;
     if (!c || c.phase === 'rejected' || c.posting || c.postedId) return;
+    // Still going up or being prepared: the outbox sees it through, even if the app closes.
+    if (c.phase === 'uploading' && c.media.jobId) {
+      queueOffline('post');
+      void dismissCameraCoach();
+      return;
+    }
     set((x) => ({ ...x, submitRequested: true }));
     if (c.phase === 'ready') void doSubmit();
     // else: doSubmit runs automatically when the pipeline resolves.
-  }, [set, doSubmit]);
+  }, [set, doSubmit, queueOffline]);
 
   const clear = useCallback((run?: number) => {
     if (run !== undefined && ref.current?.run !== run) return;
