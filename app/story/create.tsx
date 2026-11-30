@@ -15,7 +15,7 @@ import { createStory } from '@/lib/stories';
 import { UploadFailed, UploadRejected, uploadToPipeline } from '@/lib/upload';
 import { AppTextInput } from '@/components/ui/app-text';
 
-const MAX_SECONDS = 15;
+const MAX_SECONDS = 30;
 
 export default function StoryCreateScreen() {
   const { uri, type } = useLocalSearchParams<{ uri: string; type: 'image' | 'video' }>();

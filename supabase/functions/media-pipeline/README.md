@@ -8,6 +8,7 @@ anything is persisted or served. Backend only — no capture UI.
 2. EXIF READ      GPS + timestamp, in-memory, for tag suggestion (never persisted)
 3. EXIF STRIP     re-encode → then VERIFY the output is clean (fail-closed)
 4. ADULT SCAN     Google Vision SafeSearch → reject / flag / approve
+                  (video: the poster, then pictures from all the way through)
 5. CSAM SCAN      integration point — STUB, NOT PRODUCTION READY
 6. TRANSCODE+STORE images inline; video via external worker → serving bucket
 7. RETURN         urls, moderation_status, GPS + label + place tag suggestions

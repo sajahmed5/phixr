@@ -28,6 +28,8 @@ export type TranscodeResult = {
   durationSeconds: number;
   width: number;
   height: number;
+  /** Small JPEGs (base64) from all through the finished video, for the safety check. */
+  frames?: string[];
 };
 
 export interface VideoTranscoder {

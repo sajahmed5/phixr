@@ -10,7 +10,7 @@ import { detectMedia } from './content-type.ts';
 import { readExif, readPixelDimensions } from './exif.ts';
 import { readDimensions } from './dimensions.ts';
 import { processImage, verifyStripped } from './image.ts';
-import { scanAndLabel, type LabelSuggestion } from './vision.ts';
+import { scanAndLabel, scanFrames, type LabelSuggestion } from './vision.ts';
 import { applyTagRules } from './tag-rules.ts';
 import { stubScanner } from './csam.ts';
 import { coarseLocationCell, reverseGeocode } from './geo.ts';
@@ -186,19 +186,23 @@ async function handleVideo(args: {
     args.track(SERVING_BUCKET, t.mediaPath);
     args.track(SERVING_BUCKET, t.posterPath);
 
-    // STEP 4/5 for video run on the poster frame the worker produced.
+    // STEP 4/5 for video: the poster (which also suggests tags), then pictures from all the
+    // way through. A worker that sends none can't be certified, so the post is held.
     const poster = await downloadObject(svc, SERVING_BUCKET, t.posterPath);
-    const vision = await scanAndLabel(poster);
-    if (vision.decision === 'reject') {
+    const frames = t.frames ?? [];
+    const [vision, whole] = await Promise.all([scanAndLabel(poster), scanFrames(frames)]);
+    if (vision.decision === 'reject' || whole.decision === 'reject') {
       await cleanupAll();
-      return json({ error: 'rejected', reason: vision.reason, moderation_status: 'removed' }, 422);
+      return json({ error: 'rejected', reason: vision.reason ?? whole.reason, moderation_status: 'removed' }, 422);
     }
-    const csam = await stubScanner.scan(poster, { userId: owner, mime: 'image/jpeg' });
-    if (csam.status === 'reject') {
-      await cleanupAll();
-      return json({ error: 'rejected', reason: 'content_policy' }, 422);
+    for (const picture of [poster, ...frames.map(fromBase64)]) {
+      const csam = await stubScanner.scan(picture, { userId: owner, mime: 'image/jpeg' });
+      if (csam.status === 'reject') {
+        await cleanupAll();
+        return json({ error: 'rejected', reason: 'content_policy' }, 422);
+      }
     }
-    const moderationStatus = vision.decision === 'flag' ? 'flagged' : 'approved';
+    const moderationStatus = vision.decision === 'flag' || whole.decision === 'flag' ? 'flagged' : 'approved';
     await recordVerdict(svc, t.mediaPath, owner, moderationStatus);
     await removeObjects(svc, STAGING_BUCKET, [args.stagingPath]);
     inBackground(Promise.all([
@@ -260,4 +264,8 @@ async function buildSuggestions(
     labels: labels.map((l) => ({ name: l.name, confidence: l.confidence, source: 'vision', tag_id: matched.get(l.name) ?? null })),
     places: places.map((p) => ({ name: p, source: 'geo', tag_id: matched.get(p) ?? null })),
   };
+}
+
+function fromBase64(b64: string): Uint8Array {
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }

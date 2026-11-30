@@ -531,7 +531,6 @@ Deno.serve(withSentry('places', async (req) => {
       const { data: prof } = await svc.from('profiles').select('age_band, account_status').eq('id', uid).maybeSingle();
       if (prof?.account_status !== 'active') return json({ error: 'not_available' }, 403);
       if (prof.age_band === 'minor') return json({ error: 'not_available', message: 'Place tagging isn’t available on your account.' }, 403);
-      if (!(await claimSlot())) return json({ error: 'rate_limited' }, 429);
 
       // authoritative details (server-side key), never the client's word for it
       const details = provider === 'apple'
