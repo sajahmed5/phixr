@@ -1,5 +1,4 @@
 import { Ionicons } from '@expo/vector-icons';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { Image } from 'expo-image';
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -8,6 +7,7 @@ import { ActivityIndicator, Alert, FlatList, StyleSheet, View } from 'react-nati
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
+import { WhenPicker } from '@/components/ui/when-picker';
 import { useTheme } from '@/hooks/use-theme';
 import { useIsBusiness } from '@/lib/account-type';
 import { useOnline } from '@/lib/connectivity';
@@ -186,14 +186,7 @@ export default function DraftsScreen() {
               </View>
               {pickerFor === item.id ? (
                 <View>
-                  <DateTimePicker
-                    value={when}
-                    mode="datetime"
-                    minimumDate={new Date()}
-                    onChange={(_e, d) => {
-                      if (d) setWhen(d);
-                    }}
-                  />
+                  <WhenPicker value={when} onChange={setWhen} />
                   <Button
                     title="Confirm"
                     disabled={busy === item.id}

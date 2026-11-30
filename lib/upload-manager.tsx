@@ -1,13 +1,17 @@
+import * as Crypto from 'expo-crypto';
 import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
   type ReactNode,
 } from 'react';
 
+import { isBusinessProfile } from '@/lib/account-type';
+import { registerSwitchFlusher } from '@/lib/accounts';
 import { trackFirst } from '@/lib/analytics';
 import type { VideoOverlay } from '@/lib/video-overlays';
 import { useAuth } from '@/lib/auth-context';
@@ -15,7 +19,8 @@ import { dismissCameraCoach } from '@/lib/coach-marks';
 import { isOnline, isPermanentServerError } from '@/lib/connectivity';
 import { useOutbox } from '@/lib/outbox-provider';
 import { takePendingPlace, type PlaceRef } from '@/lib/pending-place';
-import { discardSavedPost } from '@/lib/saved-post';
+import { discardSavedPost, keepPostOnPhone } from '@/lib/saved-post';
+import { supabase } from '@/lib/supabase';
 import {
   createPost,
   UploadFailed,
@@ -55,6 +60,10 @@ export type Composition = {
   id: string;
   /** Unique per begin() — a continued saved post keeps its id but gets a new run. */
   run: number;
+  /** The post's id, made on the phone: a retry finds the post it already created. */
+  postId: string;
+  /** The account it was started under; it's never posted from another. */
+  ownerId: string | null;
   /** Continued from a post kept on the phone (its draft is the user's, not defaults). */
   restored: boolean;
   media: PickedMedia;
@@ -67,11 +76,15 @@ export type Composition = {
   phase: PipelinePhase;
   result: PipelineResult | null;
   extraResults: PipelineResult[];
+  /** Items already through the pipeline, so a retry carries on from there. */
+  uploaded: PipelineResult[];
   rejection: string | null; // adult-scan rejection message
   uploadError: string | null; // failure message
   /** True when the failure was the connection (or a server hiccup), so the composition
    *  can be handed to the offline outbox instead of being lost. */
   uploadRetryable: boolean;
+  /** Over the hourly upload limit: not tried again by itself. */
+  uploadLimited: boolean;
   draft: Draft;
   submitRequested: boolean; // user tapped Post before the upload finished
   posting: boolean;
@@ -110,11 +123,14 @@ const nextId = () => `comp_${Date.now()}_${counter++}`;
 let runCounter = 0;
 
 export function UploadManagerProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { enqueuePost } = useOutbox();
+  const isBusiness = isBusinessProfile(profile);
   const [composition, setComposition] = useState<Composition | null>(null);
   const ref = useRef<Composition | null>(null);
   const abortRef = useRef<(() => void) | null>(null);
+  /** The run being posted right now, so a second tap does nothing. */
+  const postingRun = useRef<number | null>(null);
 
   const set = useCallback((updater: (c: Composition) => Composition) => {
     setComposition((prev) => {
@@ -125,42 +141,54 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const queueOffline = useCallback(
-    (intent: 'post' | 'draft') => {
-      const c = ref.current;
-      if (!c) return;
+  const toOutbox = useCallback(
+    (c: Composition, intent: 'post' | 'draft') => {
       enqueuePost({
+        id: c.postId,
         intent,
         media: [c.media, ...c.extras],
         // Keep whatever already made it through the pipeline so it isn't uploaded twice.
-        results: c.result ? [c.result, ...c.extraResults] : undefined,
+        results: c.result ? [c.result, ...c.extraResults] : c.uploaded,
         draft: c.draft,
         overlays: c.overlays,
       });
       // The outbox has its own copy now, so a "saved for later" copy of this post goes.
-      if (user?.id) void discardSavedPost(user.id, c.id);
+      if (c.ownerId) void discardSavedPost(c.ownerId, c.id);
+    },
+    [enqueuePost],
+  );
+
+  const queueOffline = useCallback(
+    (intent: 'post' | 'draft') => {
+      const c = ref.current;
+      if (!c) return;
+      toOutbox(c, intent);
       abortRef.current?.();
       abortRef.current = null;
       ref.current = null;
       setComposition(null);
     },
-    [enqueuePost, user?.id],
+    [toOutbox],
   );
 
   const doSubmit = useCallback(async () => {
     const c = ref.current;
     if (!c || !c.result || c.posting || c.postedId) return;
-    // Part 11: a composition begun under one account must never publish under
-    // another (account switch mid-upload). user is the account that opened
-    // the composer via this provider render.
-    const { data: now } = await (await import('@/lib/supabase')).supabase.auth.getUser();
-    if (!now.user || (user?.id && now.user.id !== user.id)) {
-      set((x) => ({ ...x, posting: false, postError: 'Account changed — reopen the composer to post.' }));
-      return;
-    }
-    set((x) => ({ ...x, posting: true, postError: null }));
+    if (postingRun.current === c.run) return;
+    postingRun.current = c.run;
+    // Only touches the composer while this post is still the one in it.
+    const mine = (change: (x: Composition) => Composition) => set((x) => (x.run === c.run ? change(x) : x));
+    mine((x) => ({ ...x, posting: true, postError: null }));
     try {
+      // Part 11: a composition begun under one account must never publish under another.
+      // Read from the phone: no connection says nothing about who is signed in.
+      const now = (await supabase.auth.getSession()).data.session?.user.id;
+      if (now && c.ownerId && now !== c.ownerId) {
+        mine((x) => ({ ...x, posting: false, postError: 'Started on your other account. Switch back to post it.' }));
+        return;
+      }
       const id = await createPost({
+        id: c.postId,
         result: c.result,
         extras: c.extraResults,
         caption: c.draft.caption,
@@ -189,35 +217,51 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
           );
         }
       }
-      if (user?.id) void trackFirst(user.id, 'first_post'); // milestone only, no post id/media
+      if (c.ownerId) void trackFirst(c.ownerId, 'first_post'); // milestone only, no post id/media
       void dismissCameraCoach(); // first post made → the camera nudge is no longer needed
-      set((x) => ({ ...x, posting: false, postedId: id }));
-      // Posted: a "saved for later" copy of this post is no longer needed.
-      if (user?.id) void discardSavedPost(user.id, c.id);
+      mine((x) => ({ ...x, posting: false, postedId: id }));
+      // Posted: the copies kept in case it wasn't are no longer needed.
+      if (c.ownerId) void discardSavedPost(c.ownerId, c.id);
+      void import('@/lib/drafts').then((d) => d.clearAutosave('post')).catch(() => {});
     } catch (e) {
-      // Signal dropped between upload and publish: the media is already processed, so the
-      // outbox only has to publish once the connection is back.
-      if (!isPermanentServerError(e) && !isOnline()) {
-        queueOffline('post');
+      // Weak or lost signal: the media is already processed, so the outbox only has to
+      // publish it. It uses the same post id, so it can't be posted twice.
+      if (!isPermanentServerError(e) && (!isOnline() || isConnectionError(e))) {
+        if (ref.current?.run === c.run) queueOffline('post');
+        else toOutbox(c, 'post');
         return;
       }
-      set((x) => ({
+      // Replaced by another post meanwhile: kept in Drafts' waiting list, not lost.
+      if (ref.current?.run !== c.run) {
+        toOutbox(c, 'post');
+        return;
+      }
+      mine((x) => ({
         ...x,
         posting: false,
-        postError: e instanceof Error ? e.message : 'Could not post.',
+        postError: (e as { message?: string })?.message || 'Could not post.',
       }));
+    } finally {
+      if (postingRun.current === c.run) postingRun.current = null;
     }
-  }, [set, user?.id, queueOffline]);
+  }, [set, queueOffline, toOutbox]);
 
   const runPipeline = useCallback(
     (id: string) => {
       const c = ref.current;
       if (!c || c.id !== id) return;
+      const run = c.run;
+      const current = () => ref.current?.run === run;
+      let cancel: (() => void) | null = null;
       const aborter = {
         aborted: false,
         onAbort: (cb: () => void) => {
-          abortRef.current = cb;
+          cancel = cb;
         },
+      };
+      abortRef.current = () => {
+        aborter.aborted = true;
+        cancel?.();
       };
       // Upload every item through the pipeline sequentially (cover first), reporting
       // combined progress. One rejected item rejects the whole composition.
@@ -225,27 +269,31 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
       const total = items.length;
       (async () => {
         try {
-          const results: PipelineResult[] = [];
-          for (let i = 0; i < total; i++) {
-            if (ref.current?.id !== id) return; // replaced/cleared mid-flight
+          const results: PipelineResult[] = [...c.uploaded];
+          for (let i = results.length; i < total; i++) {
+            if (!current()) return; // replaced/cleared mid-flight
             const result = await uploadToPipeline(
               items[i],
-              (frac) => set((x) => (x.id === id ? { ...x, progress: (i + frac) / total } : x)),
+              (frac) => set((x) => (x.run === run ? { ...x, progress: (i + frac) / total } : x)),
               aborter,
             );
             results.push(result);
+            const soFar = [...results];
+            set((x) => (x.run === run ? { ...x, uploaded: soFar } : x));
           }
+          if (!current()) return;
           set((x) =>
-            x.id === id
+            x.run === run
               ? { ...x, phase: 'ready', result: results[0], extraResults: results.slice(1), progress: 1 }
               : x,
           );
           // If the user already asked to post, complete it now.
           if (ref.current?.submitRequested) void doSubmit();
         } catch (err) {
+          if (!current()) return;
           if (err instanceof UploadRejected) {
             set((x) =>
-              x.id === id
+              x.run === run
                 ? { ...x, phase: 'rejected', rejection: rejectionMessage(err.message) }
                 : x,
             );
@@ -253,16 +301,17 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
             const retryable = !(err instanceof UploadFailed) || err.retryable;
             // The user already tapped Post and the signal is the problem: don't make them
             // tap again — it goes to the outbox and posts once they're back online.
-            if (retryable && ref.current?.id === id && ref.current.submitRequested) {
+            if (retryable && ref.current?.submitRequested) {
               queueOffline('post');
               return;
             }
             set((x) =>
-              x.id === id
+              x.run === run
                 ? {
                     ...x,
                     phase: 'failed',
                     uploadRetryable: retryable,
+                    uploadLimited: err instanceof UploadFailed && err.limited,
                     uploadError: !isOnline()
                       ? 'No connection.'
                       : err instanceof Error
@@ -278,6 +327,39 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
     [set, doSubmit, queueOffline],
   );
 
+  /** Before another post (or account) takes over: what's in the composer isn't lost. */
+  const settle = useCallback(() => {
+    const c = ref.current;
+    if (c && !c.postedId && c.phase !== 'rejected') {
+      if (c.submitRequested) {
+        // Post was pressed. If it's being posted this second, that carries on by itself.
+        if (postingRun.current !== c.run) toOutbox(c, 'post');
+      } else if (isBusiness && c.ownerId === user?.id) {
+        toOutbox(c, 'draft');
+      } else if (c.ownerId) {
+        void keepPostOnPhone(c.ownerId, c, { replace: false }).catch(() => {});
+      }
+    }
+    abortRef.current?.();
+    abortRef.current = null;
+    ref.current = null;
+    setComposition(null);
+  }, [toOutbox, isBusiness, user?.id]);
+
+  // Switching account: hand it over while still signed in to the account it belongs to.
+  useEffect(() => registerSwitchFlusher(async () => settle()), [settle]);
+  // Signed out, or any other change of account: never left showing under another one.
+  useEffect(() => {
+    const c = ref.current;
+    if (c?.ownerId && c.ownerId !== user?.id) {
+      abortRef.current?.();
+      abortRef.current = null;
+      ref.current = null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- belongs to another account
+      setComposition(null);
+    }
+  }, [user?.id]);
+
   const begin = useCallback(
     (
       media: PickedMedia,
@@ -286,10 +368,12 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
       overlays: VideoOverlay[] = [],
       restore?: { id: string; draft: Draft },
     ) => {
-      abortRef.current?.();
+      settle();
       const comp: Composition = {
         id: restore?.id ?? nextId(),
         run: ++runCounter,
+        postId: Crypto.randomUUID(),
+        ownerId: user?.id ?? null,
         restored: !!restore,
         media,
         extras: extras.slice(0, 4), // cover + up to 4 extras = 5 items max
@@ -298,9 +382,11 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
         phase: 'uploading',
         result: null,
         extraResults: [],
+        uploaded: [],
         rejection: null,
         uploadError: null,
         uploadRetryable: false,
+        uploadLimited: false,
         draft: restore?.draft ?? {
           caption: '',
           altText: '',
@@ -324,7 +410,7 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
       setComposition(comp);
       runPipeline(comp.id);
     },
-    [runPipeline],
+    [runPipeline, settle, user?.id],
   );
 
   const updateDraft = useCallback(
@@ -369,6 +455,13 @@ export function useUpload(): UploadContextValue {
   const ctx = useContext(UploadContext);
   if (!ctx) throw new Error('useUpload must be used within an UploadManagerProvider');
   return ctx;
+}
+
+/** The request didn't get through, whatever the phone says about its connection. */
+function isConnectionError(e: unknown): boolean {
+  if (e instanceof UploadFailed) return e.retryable;
+  const m = String((e as { message?: unknown })?.message ?? '');
+  return /network|timed? ?out|failed to fetch|fetch failed|abort/i.test(m);
 }
 
 // Non-accusatory, does not reveal thresholds or how to evade them.

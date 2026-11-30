@@ -27,6 +27,8 @@ export type DraftPayload = {
   attach_location: boolean;
   location_cell: string | null;
   location_label?: string | null;
+  /** The picked place, so a post published later still shows as that place. */
+  place?: { provider: string; provider_place_id: string } | null;
   partner_brand?: string | null;
   overlays?: unknown[];
   audience?: 'default' | 'groups'; // stories
@@ -91,6 +93,7 @@ export async function saveDraft(
       .eq('user_id', u.user!.id)
       .eq('kind', kind)
       .eq('autosave', true)
+      .eq('status', 'draft')
       .maybeSingle();
     if (existing) {
       const { error } = await supabase.from('post_drafts').update(row).eq('id', existing.id);
@@ -101,6 +104,19 @@ export async function saveDraft(
   const { data, error } = await supabase.from('post_drafts').insert(row).select('id').single();
   if (error) throw error;
   return (data as { id: string }).id;
+}
+
+/** Posted, saved or scheduled: the composer's own safety copy would only be a twin of it. */
+export async function clearAutosave(kind: 'post' | 'story'): Promise<void> {
+  const { data: s } = await supabase.auth.getSession();
+  if (!s.session) return;
+  await supabase
+    .from('post_drafts')
+    .delete()
+    .eq('user_id', s.session.user.id)
+    .eq('kind', kind)
+    .eq('autosave', true)
+    .eq('status', 'draft');
 }
 
 export async function listDrafts(): Promise<Draft[]> {

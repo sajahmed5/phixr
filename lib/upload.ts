@@ -81,16 +81,21 @@ export async function prepareForUpload(
   onProgress?: (fraction: number) => void,
 ): Promise<PickedMedia> {
   if (media.type === 'video') return prepareVideo(media, onProgress);
-  const pixels = (media.width ?? 0) * (media.height ?? 0);
-  const longest = Math.max(media.width ?? 0, media.height ?? 0);
-  if (pixels && pixels <= CLIENT_MAX_PIXELS && longest <= CLIENT_MAX_EDGE) return media;
+  let width = media.width ?? 0;
+  let height = media.height ?? 0;
+  if (!width || !height) {
+    // Not every picker says how big the photo is.
+    const probe = await ImageManipulator.ImageManipulator.manipulate(media.uri).renderAsync();
+    width = probe.width;
+    height = probe.height;
+  }
+  // Never larger than it is, within both limits: longest side, and total pixels (a square
+  // photo reaches the second first).
+  const scale = Math.min(1, CLIENT_MAX_EDGE / Math.max(width, height), Math.sqrt(CLIENT_MAX_PIXELS / (width * height)));
+  if (scale === 1 && media.width && media.height) return media;
 
   const ctx = ImageManipulator.ImageManipulator.manipulate(media.uri);
-  ctx.resize(
-    media.width && media.height && media.width >= media.height
-      ? { width: CLIENT_MAX_EDGE }
-      : { height: CLIENT_MAX_EDGE },
-  );
+  if (scale < 1) ctx.resize({ width: Math.floor(width * scale) });
   const ref = await ctx.renderAsync();
   const out = await ref.saveAsync({ compress: 0.9, format: ImageManipulator.SaveFormat.JPEG });
   return { ...media, uri: out.uri, mime: 'image/jpeg', fileName: 'upload.jpg' };
@@ -130,11 +135,19 @@ export class UploadRejected extends Error {}
 // itself (too large, unsupported) — retrying that would fail the same way forever.
 export class UploadFailed extends Error {
   retryable: boolean;
-  constructor(message: string, retryable = true) {
+  /** Over the hourly limit: worth trying again, but not straight away. */
+  limited: boolean;
+  constructor(message: string, retryable = true, limited = false) {
     super(message);
     this.retryable = retryable;
+    this.limited = limited;
   }
 }
+
+// Uploads stop when nothing moves, not after a fixed time: a long video on a slow
+// connection is fine while it's still going up.
+const STALLED_MS = 60_000;
+const PROCESSING_MS = 180_000;
 
 /**
  * Upload media to the processing pipeline via XHR so we get real upload progress
@@ -147,7 +160,7 @@ export function uploadToPipeline(
   signal?: { aborted: boolean; onAbort: (cb: () => void) => void },
 ): Promise<PipelineResult> {
   return new Promise(async (resolve, reject) => {
-    // Fail fast with no signal rather than waiting out the 2-minute upload timeout.
+    // Fail fast with no signal rather than waiting for the upload to stall.
     if (!isOnline()) return reject(new UploadFailed('No connection.'));
     const { data } = await supabase.auth.getSession();
     const token = data.session?.access_token;
@@ -164,6 +177,8 @@ export function uploadToPipeline(
         new UploadFailed(`Could not prepare the ${media.type === 'video' ? 'video' : 'image'} for upload.`),
       );
     }
+
+    if (signal?.aborted) return reject(new UploadFailed('Cancelled.'));
 
     const filename = prepared.fileName ?? `upload.${prepared.type === 'video' ? 'mp4' : 'jpg'}`;
     const form = new FormData();
@@ -190,10 +205,25 @@ export function uploadToPipeline(
     xhr.setRequestHeader('Authorization', `Bearer ${token}`);
     xhr.setRequestHeader('apikey', SUPABASE_ANON_KEY);
 
+    // Nothing sent for a minute, or no answer for three once it's all sent: give up.
+    let stalled: ReturnType<typeof setTimeout> | null = null;
+    let gaveUp = false;
+    const watch = (ms: number) => {
+      if (stalled) clearTimeout(stalled);
+      stalled = setTimeout(() => {
+        gaveUp = true;
+        xhr.abort();
+      }, ms);
+    };
+    const stopWatching = () => {
+      if (stalled) clearTimeout(stalled);
+    };
     xhr.upload.onprogress = (e) => {
+      watch(e.lengthComputable && e.loaded >= e.total ? PROCESSING_MS : STALLED_MS);
       if (e.lengthComputable) onProgress(Math.min(0.99, share + (1 - share) * (e.loaded / e.total)));
     };
     xhr.onload = () => {
+      stopWatching();
       let body: Record<string, unknown> = {};
       try {
         body = JSON.parse(xhr.responseText);
@@ -211,13 +241,23 @@ export function uploadToPipeline(
         // 4xx (other than auth/rate limits) means the server refused this file for good.
         const permanent =
           xhr.status >= 400 && xhr.status < 500 && ![401, 408, 429].includes(xhr.status);
-        reject(new UploadFailed(String(body.message ?? `Upload failed (${xhr.status}).`), !permanent));
+        reject(
+          xhr.status === 429
+            ? new UploadFailed('You’ve uploaded a lot this hour. Try again in a little while.', true, true)
+            : new UploadFailed(String(body.message ?? `Upload failed (${xhr.status}).`), !permanent),
+        );
       }
     };
-    xhr.onerror = () => reject(new UploadFailed('Network error during upload.'));
-    xhr.ontimeout = () => reject(new UploadFailed('Upload timed out.'));
-    xhr.timeout = 120000;
+    xhr.onerror = () => {
+      stopWatching();
+      reject(new UploadFailed('Network error during upload.'));
+    };
+    xhr.onabort = () => {
+      stopWatching();
+      reject(new UploadFailed(gaveUp ? 'Upload timed out.' : 'Cancelled.'));
+    };
     signal?.onAbort(() => xhr.abort());
+    watch(STALLED_MS);
     xhr.send(form);
   });
 }
@@ -257,9 +297,9 @@ export type CreatePostInput = {
  * post_moderation_verdict migration). Returns the new post id.
  */
 export async function createPost(input: CreatePostInput): Promise<string> {
-  const { data: userData } = await supabase.auth.getUser();
-  const uid = userData.user?.id;
-  if (!uid) throw new Error('Not signed in.');
+  // From the phone, not the network: with no signal we still know who is signed in.
+  const uid = (await supabase.auth.getSession()).data.session?.user.id;
+  if (!uid) throw new UploadFailed('Not signed in.');
 
   const { result } = input;
   // With a client id, every step below is one atomic insert; a unique violation on retry
