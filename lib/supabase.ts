@@ -34,7 +34,16 @@ export const SUPABASE_ANON_KEY = supabaseAnonKey;
 // un-sticks a NetInfo that wrongly reports "no connection".
 // Development-only: while "simulate offline" is on, every Supabase request fails exactly
 // like a dropped connection. Production builds pass straight through to fetch.
+let keepServerSession = false;
+const isLogout = (input: string | URL | Request) =>
+  /\/auth\/v1\/logout(\?|$)/.test(
+    typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
+  );
 const offlineAwareFetch: typeof fetch = (input, init) => {
+  // releaseSessionLocally(): the server is never told, so the session stays valid.
+  if (keepServerSession && isLogout(input)) {
+    return Promise.resolve(new Response(null, { status: 204 }));
+  }
   if (isSimulatingOffline()) return Promise.reject(new SimulatedNetworkError());
   return fetch(input, init).then((res) => {
     reportServerReached();
@@ -51,6 +60,22 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: Platform.OS === 'web',
   },
 });
+
+/**
+ * Sign this client out WITHOUT ending the session on the server. Every signOut() scope,
+ * 'local' included, revokes the session, which would kill the tokens held in the device
+ * account vault (lib/accounts.ts). Only for moving between accounts on this device; a
+ * real sign-out must use supabase.auth.signOut().
+ */
+export async function releaseSessionLocally(): Promise<void> {
+  keepServerSession = true;
+  try {
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) throw error;
+  } finally {
+    keepServerSession = false;
+  }
+}
 
 /**
  * Refresh the access token only while the app is foregrounded. supabase-js recommends

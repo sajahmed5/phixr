@@ -1,4 +1,4 @@
-import type { AuthError, Session, User } from '@supabase/supabase-js';
+import { isAuthRetryableFetchError, type AuthError, type Session, type User } from '@supabase/supabase-js';
 import {
   createContext,
   useCallback,
@@ -23,7 +23,7 @@ import {
 import { recordDevicePresence } from '@/lib/device-id';
 import { registerPushToken, unregisterPushToken } from '@/lib/notifications';
 import { resetSettingsCache } from '@/lib/settings';
-import { supabase } from '@/lib/supabase';
+import { releaseSessionLocally, supabase } from '@/lib/supabase';
 import { ageBandFromDob } from '@/lib/validation';
 import type { Profile, SignupIdentityMetadata } from '@/types';
 
@@ -61,6 +61,8 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   /** Part 11: switch to another signed-in account (throws if its slot is stale). */
   switchAccount: (userId: string) => Promise<void>;
+  /** Steps off the current account to sign up another, keeping it signed in on this device. */
+  releaseForNewAccount: () => Promise<void>;
   signOutAll: () => Promise<void>;
   resendVerification: (email: string) => Promise<AuthResult>;
   sendPasswordReset: (email: string, redirectTo?: string) => Promise<AuthResult>;
@@ -241,6 +243,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await updateSlotTokens(current).catch(() => {});
     }
     const { data, error } = await supabase.auth.setSession(tokens);
+    // No connection says nothing about the tokens — keep the account and let them retry.
+    if (error && isAuthRetryableFetchError(error)) {
+      throw new Error('Couldn’t connect. Check your connection and try again.');
+    }
     if (error || !data.session) {
       // Stale/consumed refresh token: the slot is dead — needs a fresh sign-in.
       await removeAccount(targetUserId);
@@ -253,6 +259,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void registerPushToken().catch(() => {});
     void recordDevicePresence();
     setReloadNonce((n) => n + 1);
+  }, []);
+
+  /** Add account → create new: leave the current account in the vault, still signed in. */
+  const releaseForNewAccount = useCallback(async (): Promise<void> => {
+    const current = (await supabase.auth.getSession()).data.session;
+    if (!current) return;
+    await drainBeforeSwitch();
+    await updateSlotTokens(current);
+    // Not safely in the vault → don't let go of the only copy of its tokens.
+    const kept = await getAccountTokens(current.user.id);
+    if (kept?.refresh_token !== current.refresh_token) {
+      throw new Error('This account couldn’t be kept signed in.');
+    }
+    await releaseSessionLocally();
+    resetSettingsCache();
   }, []);
 
   const signOut = useCallback(async () => {
@@ -337,12 +358,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signOut,
       switchAccount,
+      releaseForNewAccount,
       signOutAll,
       resendVerification,
       sendPasswordReset,
       reload,
     }),
-    [status, session, emailVerified, profile, signIn, signOut, switchAccount, signOutAll, resendVerification, sendPasswordReset, reload],
+    [status, session, emailVerified, profile, signIn, signOut, switchAccount, releaseForNewAccount, signOutAll, resendVerification, sendPasswordReset, reload],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

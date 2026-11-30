@@ -1,3 +1,4 @@
+import { removeAccount } from '@/lib/accounts';
 import { signMediaPaths } from '@/lib/media';
 import { supabase } from '@/lib/supabase';
 
@@ -580,8 +581,11 @@ export async function requestDataExport(): Promise<{ url: string; mediaCount: nu
  * CSAM evidence under legal retention is preserved. Then we sign out locally.
  */
 export async function deleteAccount(): Promise<void> {
+  const uid = (await supabase.auth.getSession()).data.session?.user.id;
   const { error } = await supabase.functions.invoke('delete-account', { body: {} });
   if (error) throw error;
+  // Forget it on this device too, so it isn't offered on the login screen or switcher.
+  if (uid) await removeAccount(uid).catch(() => {});
   await supabase.auth.signOut().catch(() => {});
 }
 
