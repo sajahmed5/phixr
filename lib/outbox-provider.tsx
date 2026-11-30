@@ -14,6 +14,7 @@ import { useAuth } from '@/lib/auth-context';
 import { onConnectivityChange } from '@/lib/connectivity';
 import { MessageOutbox, type QueuedMessage } from '@/lib/message-outbox';
 import { PostOutbox, type QueuedPost } from '@/lib/post-outbox';
+import { sealOldPrivate } from '@/lib/private-store';
 
 /**
  * Owns the signed-in account's message and post outboxes: rebuilt on every account change,
@@ -43,6 +44,11 @@ export function OutboxProvider({ children }: { children: ReactNode }) {
   const postRef = useRef<PostOutbox | null>(null);
   const [messages, setMessages] = useState<QueuedMessage[]>([]);
   const [posts, setPosts] = useState<QueuedPost[]>([]);
+
+  // Messages an older version left readable on this phone.
+  useEffect(() => {
+    void sealOldPrivate(['thread-cache:', 'inbox-cache:', 'message-outbox:']);
+  }, []);
 
   useEffect(() => {
     if (!uid) {
