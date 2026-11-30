@@ -68,8 +68,6 @@ function FindPlace() {
   const places = q.length >= 2 && found?.q === q ? found.places : null;
   const searching = q.length >= 2 && !places;
 
-  const addMine = () => router.push({ pathname: '/business/add-place', params: q ? { name: q } : {} });
-
   const claim = async () => {
     if (!picked || busy) return;
     setBusy(true);
@@ -172,7 +170,7 @@ function FindPlace() {
           <ThemedText type="small" themeColor="textSecondary">
             Add a new branch, an office or a place that isn&apos;t listed.
           </ThemedText>
-          <Button title="Add my place" variant="outline" onPress={addMine} />
+          <Button title="Add my place" variant="outline" onPress={() => router.push('/business/add-place')} />
         </View>
       </ScrollView>
     </ThemedView>

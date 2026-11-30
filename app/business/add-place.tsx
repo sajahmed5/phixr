@@ -45,10 +45,10 @@ export default function AddPlaceScreen() {
 function AddPlace() {
   const theme = useTheme();
   const router = useRouter();
-  const params = useLocalSearchParams<{ id?: string; name?: string }>();
+  const params = useLocalSearchParams<{ id?: string }>();
   const editing = typeof params.id === 'string' ? params.id : null;
 
-  const [name, setName] = useState(typeof params.name === 'string' ? params.name : '');
+  const [name, setName] = useState('');
   const [address, setAddress] = useState('');
   const [kind, setKind] = useState<PlaceKind | null>(null);
   const [group, setGroup] = useState<CategoryGroup>('other');
