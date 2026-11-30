@@ -36,7 +36,11 @@ export default function NameReviewScreen() {
     setError(null);
     try {
       await answerNameReview(review.id, text.trim());
-      setReview({ ...review, status: 'answered', response: text.trim() });
+      const answered: NameReview = { ...review, status: 'answered', response: text.trim() };
+      // A name and a handle can both be asked about.
+      const next = await getNameReview().catch(() => null);
+      setText('');
+      setReview(next && next.status === 'asked' && next.id !== review.id ? next : answered);
     } catch (e) {
       setError(tickError(e));
     } finally {

@@ -178,7 +178,7 @@ function Places() {
                   <Action label="Ask again" onPress={() => void act(() => reclaim(p.id))} />
                 ) : null}
                 {p.source === 'claim' && p.status === 'more_info' ? (
-                  <Action label="Message the Phixr team" onPress={() => router.push('/business/apply')} />
+                  <Action label="Send again" onPress={() => void act(() => reclaim(p.id))} />
                 ) : null}
                 <Action label="Remove" onPress={() => void remove(p)} />
               </View>

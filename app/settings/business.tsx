@@ -45,7 +45,7 @@ export default function BusinessSettingsScreen() {
       if (
         !(await confirm(
           'Switch back to personal?',
-          'Business tools (analytics, scheduling, boosts, earnings, bio links) will be hidden your places removed and your company’s approval ended. Boosts and scheduled posts already set up will still finish. You can switch back any time.',
+          'Business tools (analytics, scheduling, boosts, earnings, bio links) will be hidden, your places removed and your company’s approval ended. Boosts and scheduled posts already set up will still finish. You can switch back any time.',
           'Switch',
         ))
       )

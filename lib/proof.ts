@@ -64,20 +64,20 @@ async function upload(started: Started, uri: string, contentType: string): Promi
   const bytes = await new File(uri).arrayBuffer();
   if (bytes.byteLength === 0) throw new Error('proof: empty file');
   const { error } = await supabase.storage.from('proof').upload(started.path, bytes, { contentType, upsert: false });
-  if (error) throw error;
+  // Already there: an earlier try arrived but its answer was lost. Just finish it.
+  const arrived = !!error && /exists|duplicate/i.test(error.message);
+  if (error && !arrived) throw error;
   const { error: doneErr } = await supabase.rpc('finish_proof', { _id: started.id });
   if (doneErr) throw doneErr;
 }
 
-export async function uploadVideo(
-  started: Started,
-  uri: string,
-  onProgress?: (fraction: number) => void,
-): Promise<void> {
-  // 720p is plenty to check by, and makes one kind of file every reviewer can play.
+/** 720p is plenty to check by, and makes one kind of file every reviewer can play. */
+export async function prepareVideo(uri: string, onProgress?: (fraction: number) => void): Promise<string> {
   const mp4 = await compressVideo(uri, { maxSize: 1280, bitrate: 2_000_000 }, onProgress);
-  await upload(started, mp4.startsWith('file://') ? mp4 : `file://${mp4}`, 'video/mp4');
+  return mp4.startsWith('file://') ? mp4 : `file://${mp4}`;
 }
+
+export const uploadVideo = (started: Started, mp4Uri: string) => upload(started, mp4Uri, 'video/mp4');
 
 export async function addDocument(
   subject: ProofSubject,
@@ -104,6 +104,7 @@ export function proofError(e: unknown): string {
   if (raw.includes('too many files')) return `You can add up to ${MAX_PROOF_FILES}. Remove one first.`;
   if (raw.includes('too many tries')) return 'You’ve added a lot today. Try again tomorrow.';
   if (raw.includes('took too long')) return 'That took too long after the numbers appeared. Record it again.';
+  if (/row-level security|unauthorized/i.test(raw)) return 'It’s been too long since you recorded. Record it again.';
   if (raw.includes('not open')) return 'You can’t add proof to this right now.';
   if (raw.includes('not available')) return 'This is for adults with an active account.';
   return 'Couldn’t send that. Check your connection and try again.';

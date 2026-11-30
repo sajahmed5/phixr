@@ -20,6 +20,8 @@ export default function InterestsScreen() {
   const theme = useTheme();
   const router = useRouter();
   const [chosen, setChosen] = useState<string[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [suggested, setSuggested] = useState<string[]>([]);
   const [query, setQuery] = useState('');
   const [found, setFound] = useState<{ q: string; names: string[] } | null>(null);
@@ -31,9 +33,8 @@ export default function InterestsScreen() {
     getExploreInterests(MAX)
       .then((rows) => alive && setChosen(rows.map((r) => r.name)))
       .catch(() => {
-        if (!alive) return;
-        setChosen([]);
-        setError('Couldn’t load your interests. Check your connection.');
+        // Never an empty list to save over: try again instead.
+        if (alive) setFailed(true);
       });
     trendingTags(20)
       .then((rows) => alive && setSuggested(rows.map((r) => r.name)))
@@ -41,7 +42,7 @@ export default function InterestsScreen() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [attempt]);
 
   const q = query.trim().toLowerCase();
   useEffect(() => {
@@ -62,7 +63,20 @@ export default function InterestsScreen() {
     return (
       <AuthScreen title="Your interests" onBack={() => router.back()}>
         <Stack.Screen options={{ headerShown: false }} />
-        <ActivityIndicator color={theme.textSecondary} />
+        {failed ? (
+          <>
+            <FormMessage tone="error">Couldn’t load your interests. Check your connection.</FormMessage>
+            <Button
+              title="Try again"
+              onPress={() => {
+                setFailed(false);
+                setAttempt((n) => n + 1);
+              }}
+            />
+          </>
+        ) : (
+          <ActivityIndicator color={theme.textSecondary} />
+        )}
       </AuthScreen>
     );
   }
