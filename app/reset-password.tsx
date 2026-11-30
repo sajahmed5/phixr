@@ -9,6 +9,8 @@ import { FormMessage } from '@/components/ui/form-message';
 import { PasswordStrengthMeter } from '@/components/ui/password-strength-meter';
 import { TextField } from '@/components/ui/text-field';
 import { useTheme } from '@/hooks/use-theme';
+import { drainBeforeSwitch } from '@/lib/accounts';
+import { useAuth } from '@/lib/auth-context';
 import { latestIncomingUrl } from '@/lib/incoming-link';
 import { supabase } from '@/lib/supabase';
 import { validatePassword, validatePasswordConfirm } from '@/lib/validation';
@@ -54,10 +56,17 @@ function linkParams(url: string): Record<string, string> {
 export default function ResetPasswordScreen() {
   const router = useRouter();
   const theme = useTheme();
+  // Already signed in to another account (a reset sent from Add account): the sign-in
+  // pages would bounce, so a bad link goes back to the app / Add account instead.
+  const { status } = useAuth();
+  const signedIn = status === 'ready';
   const url = Linking.useURL();
   const handled = useRef(false);
 
   const [phase, setPhase] = useState<Phase>('checking');
+  // Started while another account was signed in: this page sits on top of the app (and
+  // maybe Add account), so finishing closes everything above the feed.
+  const [overApp, setOverApp] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
@@ -73,6 +82,12 @@ export default function ResetPasswordScreen() {
       );
       setPhase('invalid');
       return;
+    }
+    // Opening the link signs this device in to that account. If another account is signed
+    // in, send its queued actions first so they can't be written under this one.
+    if ((await supabase.auth.getSession()).data.session) {
+      setOverApp(true);
+      await drainBeforeSwitch();
     }
     // token_hash: the email links straight to joinphixr.com/reset-password (a universal
     // link, so it opens the app) and we verify here; older emails used code/access_token.
@@ -137,7 +152,7 @@ export default function ResetPasswordScreen() {
       return;
     }
     Alert.alert('Password updated', 'You’re signed in with your new password.', [
-      { text: 'OK', onPress: () => router.replace('/(tabs)') },
+      { text: 'OK', onPress: () => (overApp ? router.dismissTo('/') : router.replace('/(tabs)')) },
     ]);
   }
 
@@ -156,9 +171,14 @@ export default function ResetPasswordScreen() {
       <AuthScreen
         title="Link not valid"
         subtitle={problem ?? 'This reset link didn’t work.'}
-        onBack={() => router.replace('/(auth)/login')}
+        onBack={() => (signedIn ? router.dismissTo('/') : router.replace('/(auth)/login'))}
         footer={
-          <Button title="Send a new link" onPress={() => router.replace('/(auth)/forgot-password')} />
+          <Button
+            title="Send a new link"
+            onPress={() =>
+              signedIn ? router.dismissTo('/add-account') : router.replace('/(auth)/forgot-password')
+            }
+          />
         }>
         <FormMessage tone="error">Reset links work once and expire after an hour.</FormMessage>
       </AuthScreen>
