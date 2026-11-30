@@ -206,7 +206,11 @@ function compose(n: Notification, actor: string): { title: string; body: string 
     case 'reach_milestone': return { title: 'Your post is taking off 🎉', body: `Your post has reached ${fmt(n.payload.milestone)}+ people` };
     case 'message': return { title: at, body: n.count > 1 ? `${n.count} new messages` : 'Sent you a message' };
     case 'mention': return { title: 'Mentioned you', body: `${at} mentioned you` };
-    case 'moderation': return moderationMsg(String(n.payload.status ?? ''));
+    case 'moderation':
+      if (n.payload.kind === 'business_application') {
+        return { title: 'Your business on Phixr', body: String(n.payload.message ?? 'There’s an update on your application.') };
+      }
+      return moderationMsg(String(n.payload.status ?? ''));
     case 'new_login': return {
       title: 'New login to your account',
       body: `Your account was just used on a new ${String(n.payload.platform ?? '')} device. Not you? Open Phixr to secure your account.`,

@@ -3,6 +3,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
 
+import { ApplicationCard } from '@/components/business/application-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -59,13 +60,22 @@ export default function BusinessSettingsScreen() {
     void myActingBusinesses().then(setActing).catch(() => {});
   }, [load]);
 
+  // A new business goes straight on to its application (it can be left for later), once
+  // the account has reloaded as a business.
+  const openApplication = useRef(false);
+  useEffect(() => {
+    if (!isBusiness || !openApplication.current) return;
+    openApplication.current = false;
+    router.push('/business/apply');
+  }, [isBusiness, router]);
+
   const toggleType = async () => {
     if (busy) return;
     if (isBusiness) {
       if (
         !(await confirm(
           'Switch back to personal?',
-          'Business tools (analytics, scheduling, boosts, earnings, bio links) will be hidden and your venue claims released. Boosts and scheduled posts already set up will still finish. You can switch back any time.',
+          'Business tools (analytics, scheduling, boosts, earnings, bio links) will be hidden your venue claims released and your company’s approval ended. Boosts and scheduled posts already set up will still finish. You can switch back any time.',
           'Switch',
         ))
       )
@@ -74,6 +84,7 @@ export default function BusinessSettingsScreen() {
     setBusy(true);
     try {
       await setAccountType(isBusiness ? 'personal' : 'business');
+      openApplication.current = !isBusiness;
       reload();
       void load();
     } catch (e) {
@@ -189,6 +200,7 @@ export default function BusinessSettingsScreen() {
             />
             {isBusiness ? (
               <>
+                <ApplicationCard />
                 <ThemedText type="smallBold" style={styles.subhead}>
                   Manage
                 </ThemedText>

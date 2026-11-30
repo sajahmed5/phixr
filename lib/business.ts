@@ -144,6 +144,8 @@ export type BusinessExtras = {
   business_hours: BusinessHours | null;
   menu_url: string | null;
   booking_url: string | null;
+  /** Areas an approved company covers (absent until the server sends them). */
+  areas?: string[];
 };
 
 export async function getBusinessExtras(businessId: string): Promise<BusinessExtras | null> {

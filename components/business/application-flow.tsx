@@ -1,0 +1,421 @@
+import { Ionicons } from '@expo/vector-icons';
+import { useIsFocused } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+
+import { ApplicationStatusView } from '@/components/business/application-status';
+import { ApplicationSummary } from '@/components/business/application-summary';
+import { ThemedText } from '@/components/themed-text';
+import { AuthScreen } from '@/components/ui/auth-screen';
+import { Button } from '@/components/ui/button';
+import { Chip } from '@/components/ui/chip';
+import { FormMessage } from '@/components/ui/form-message';
+import { TextField } from '@/components/ui/text-field';
+import { BRAND } from '@/constants/config';
+import { useTheme } from '@/hooks/use-theme';
+import {
+  applicationError,
+  cleanCompanyNumber,
+  companyNumberOk,
+  getMyApplication,
+  MAX_AREA_LENGTH,
+  MAX_AREAS,
+  saveApplication,
+  submitApplication,
+  websiteOk,
+  WORKS_OPTIONS,
+  type ApplicationFields,
+  type BusinessApplication,
+  type Works,
+} from '@/lib/business-application';
+import { useAndroidBack } from '@/lib/use-android-back';
+
+/**
+ * The business application: about your business → how you work → areas you cover (only
+ * if you go to customers) → check and send, then its status. Each Continue saves, so
+ * leaving part-way loses nothing. Used at sign-up and from Settings.
+ */
+
+type Step = 'company' | 'works' | 'areas' | 'review';
+
+const TYPE_IDEAS = ['Restaurant or café', 'Shop', 'Care', 'Health & beauty', 'Trades', 'Events'];
+
+const EMPTY: ApplicationFields = {
+  trading_name: '',
+  registered_name: '',
+  business_type: '',
+  website: '',
+  company_number: '',
+  works: [],
+  areas: [],
+};
+
+const pick = (a: BusinessApplication): ApplicationFields => ({
+  trading_name: a.trading_name,
+  registered_name: a.registered_name,
+  business_type: a.business_type,
+  website: a.website,
+  company_number: a.company_number,
+  works: a.works,
+  areas: a.areas,
+});
+
+export function ApplicationFlow({
+  onExit,
+  exitLabel,
+  atSignup = false,
+}: {
+  /** Leave the flow: finished, or put off for later. */
+  onExit: () => void;
+  exitLabel: string;
+  atSignup?: boolean;
+}) {
+  const theme = useTheme();
+  const [app, setApp] = useState<BusinessApplication | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [step, setStep] = useState<Step | null>(null);
+  const [form, setForm] = useState<ApplicationFields>(EMPTY);
+  const [area, setArea] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    getMyApplication()
+      .then((a) => {
+        if (!alive) return;
+        setApp(a);
+        if (a) setForm(pick(a));
+        // A new or half-finished application opens on the form; one that's been sent
+        // (or decided) opens on its status.
+        setStep(!a || a.status === 'draft' ? 'company' : null);
+        setLoading(false);
+      })
+      .catch((e) => {
+        if (!alive) return;
+        setLoadError(applicationError(e));
+        setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [attempt]);
+
+  const goes = form.works.includes('goes_to_customers');
+  const steps: Step[] = goes ? ['company', 'works', 'areas', 'review'] : ['company', 'works', 'review'];
+  const at = step ?? 'company';
+  const index = Math.max(0, steps.indexOf(at));
+
+  const back = () => {
+    setError(null);
+    if (index > 0) setStep(steps[index - 1]);
+    else if (app && app.status !== 'draft') setStep(null);
+    else onExit();
+  };
+
+  // Android's back button moves back a step (only while this screen is in front).
+  const focused = useIsFocused();
+  useAndroidBack(focused && step !== null && index > 0, back);
+
+  if (loading || loadError) {
+    return (
+      <AuthScreen title="Your business" onBack={atSignup ? undefined : onExit}>
+        {loadError ? (
+          <>
+            <FormMessage tone="error">{loadError}</FormMessage>
+            <Button
+              title="Try again"
+              onPress={() => {
+                setLoadError(null);
+                setLoading(true);
+                setAttempt((n) => n + 1);
+              }}
+            />
+            <Button title={exitLabel} variant="secondary" onPress={onExit} />
+          </>
+        ) : (
+          <ActivityIndicator color={theme.textSecondary} />
+        )}
+      </AuthScreen>
+    );
+  }
+
+  if (step === null && app) {
+    return (
+      <ApplicationStatusView
+        application={app}
+        onEdit={() => {
+          setError(null);
+          setStep('company');
+        }}
+        onExit={onExit}
+        exitLabel={exitLabel}
+        atSignup={atSignup}
+      />
+    );
+  }
+
+  const set = (patch: Partial<ApplicationFields>) => {
+    setError(null);
+    setForm((f) => ({ ...f, ...patch }));
+  };
+
+  const problem = (): string | null => {
+    if (at === 'company') {
+      if (!form.trading_name.trim()) return 'Add the name people know you by.';
+      if (!form.registered_name.trim()) return 'Add your registered name.';
+      if (!form.business_type.trim()) return 'Say what kind of business you are.';
+      if (!websiteOk(form.website)) return 'Check the website address.';
+      if (!companyNumberOk(form.company_number)) return 'Check the company number. It’s usually 8 letters and numbers.';
+    }
+    if (at === 'works' && form.works.length === 0) return 'Choose at least one.';
+    if (at === 'areas') {
+      const n = areasWith(form.areas, area).length;
+      if (n === 0) return 'Add at least one area.';
+      if (n > MAX_AREAS) return `You can add up to ${MAX_AREAS} areas.`;
+    }
+    return null;
+  };
+
+  /** The fields as they'll be saved. Areas only count for a business that goes to customers. */
+  const toSave = (): ApplicationFields => ({
+    ...form,
+    company_number: cleanCompanyNumber(form.company_number),
+    areas: goes ? areasWith(form.areas, at === 'areas' ? area : '') : [],
+  });
+
+  const next = async () => {
+    if (busy) return;
+    const p = problem();
+    if (p) {
+      setError(p);
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = await saveApplication(toSave());
+      setApp(saved);
+      setForm(pick(saved));
+      setArea('');
+      if (at === 'review') {
+        setApp(await submitApplication());
+        setStep(null);
+      } else {
+        setStep(steps[index + 1]);
+      }
+    } catch (e) {
+      setError(applicationError(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const toggleWorks = (w: Works) =>
+    set({ works: form.works.includes(w) ? form.works.filter((x) => x !== w) : [...form.works, w] });
+
+  const addArea = () => {
+    const nextAreas = areasWith(form.areas, area);
+    if (nextAreas.length > MAX_AREAS) {
+      setError(`You can add up to ${MAX_AREAS} areas.`);
+      return;
+    }
+    set({ areas: nextAreas });
+    setArea('');
+  };
+
+  const heading: Record<Step, { title: string; subtitle: string }> = {
+    company: {
+      title: 'About your business',
+      subtitle: 'We use this to check your business is real.',
+    },
+    works: { title: 'How you work', subtitle: 'Choose everything that fits.' },
+    areas: {
+      title: 'Areas you cover',
+      subtitle: 'Once you’re approved these show on your profile. They never add pins to the map.',
+    },
+    review: { title: 'Check and send', subtitle: 'We reply within 2 working days. You can post while you wait.' },
+  };
+
+  return (
+    <AuthScreen
+      // A fresh screen for each step, so the next one starts at the top.
+      key={at}
+      title={heading[at].title}
+      subtitle={heading[at].subtitle}
+      onBack={atSignup && index === 0 ? undefined : back}
+      footer={
+        <>
+          {error ? <FormMessage tone="error">{error}</FormMessage> : null}
+          <Button title={at === 'review' ? 'Send for checking' : 'Continue'} onPress={next} loading={busy} />
+          {index === 0 && (!app || app.status === 'draft') ? (
+            <Button title={exitLabel} variant="secondary" onPress={onExit} disabled={busy} />
+          ) : null}
+        </>
+      }>
+      <View
+        style={styles.progress}
+        accessibilityRole="progressbar"
+        accessibilityLabel={`Step ${index + 1} of ${steps.length}`}>
+        {steps.map((s, i) => (
+          <View
+            key={s}
+            style={[styles.bar, { backgroundColor: i <= index ? BRAND.accent : theme.border }]}
+          />
+        ))}
+      </View>
+
+      {app?.decision_reason && app.status !== 'approved' && app.status !== 'submitted' ? (
+        <FormMessage tone="info">{`From the Phixr team: ${app.decision_reason}`}</FormMessage>
+      ) : null}
+
+      {at === 'company' ? (
+        <>
+          <TextField
+            label="Name people know you by"
+            placeholder="e.g. Aunty Ji's"
+            value={form.trading_name}
+            onChangeText={(v) => set({ trading_name: v })}
+            maxLength={80}
+          />
+          <TextField
+            label="Registered name"
+            placeholder="e.g. Aunty Ji's Manchester Ltd"
+            hint="The legal name. If you’re a sole trader, your own name."
+            value={form.registered_name}
+            onChangeText={(v) => set({ registered_name: v })}
+            maxLength={120}
+          />
+          <View style={styles.gap}>
+            <TextField
+              label="Type of business"
+              placeholder="e.g. Restaurant"
+              value={form.business_type}
+              onChangeText={(v) => set({ business_type: v })}
+              maxLength={60}
+            />
+            <View style={styles.chips}>
+              {TYPE_IDEAS.map((t) => (
+                <Chip
+                  key={t}
+                  label={t}
+                  selected={form.business_type.trim() === t}
+                  onPress={() => set({ business_type: t })}
+                />
+              ))}
+            </View>
+          </View>
+          <TextField
+            label="Website (optional)"
+            placeholder="e.g. yourbusiness.co.uk"
+            value={form.website}
+            onChangeText={(v) => set({ website: v })}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+            maxLength={200}
+          />
+          <TextField
+            label="Company number (optional)"
+            placeholder="e.g. 01234567"
+            hint="From Companies House. Leave it blank if you don’t have one."
+            value={form.company_number}
+            onChangeText={(v) => set({ company_number: v })}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            maxLength={14}
+          />
+        </>
+      ) : null}
+
+      {at === 'works'
+        ? WORKS_OPTIONS.map((o) => {
+            const on = form.works.includes(o.key);
+            return (
+              <Pressable
+                key={o.key}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: on }}
+                onPress={() => toggleWorks(o.key)}
+                style={[styles.option, { borderColor: on ? BRAND.accent : theme.border }]}>
+                <Ionicons
+                  name={on ? 'checkbox' : 'square-outline'}
+                  size={24}
+                  color={on ? BRAND.accent : theme.textSecondary}
+                />
+                <View style={styles.optionText}>
+                  <ThemedText type="smallBold">{o.label}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {o.hint}
+                  </ThemedText>
+                </View>
+              </Pressable>
+            );
+          })
+        : null}
+
+      {at === 'areas' ? (
+        <>
+          <TextField
+            label="Town, city or borough"
+            placeholder="e.g. Salford"
+            value={area}
+            onChangeText={(v) => {
+              setError(null);
+              setArea(v);
+            }}
+            onSubmitEditing={addArea}
+            submitBehavior="submit"
+            returnKeyType="done"
+            maxLength={MAX_AREA_LENGTH}
+            accessoryRight={
+              area.trim() ? (
+                <Pressable accessibilityRole="button" accessibilityLabel="Add area" onPress={addArea} hitSlop={10}>
+                  <Ionicons name="add-circle" size={26} color={BRAND.accent} />
+                </Pressable>
+              ) : null
+            }
+          />
+          <View style={styles.chips}>
+            {form.areas.map((a) => (
+              <Chip
+                key={a}
+                label={a}
+                selected
+                trailingIcon="close"
+                onPress={() => set({ areas: form.areas.filter((x) => x !== a) })}
+              />
+            ))}
+          </View>
+        </>
+      ) : null}
+
+      {at === 'review' ? <ApplicationSummary fields={form} /> : null}
+    </AuthScreen>
+  );
+}
+
+/** The list with a typed area added, ignoring blanks and repeats. */
+function areasWith(areas: string[], typed: string): string[] {
+  const t = typed.trim().replace(/\s+/g, ' ');
+  if (!t || areas.some((a) => a.toLowerCase() === t.toLowerCase())) return areas;
+  return [...areas, t];
+}
+
+const styles = StyleSheet.create({
+  progress: { flexDirection: 'row', gap: 6 },
+  bar: { flex: 1, height: 4, borderRadius: 2 },
+  gap: { gap: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    borderWidth: 1.5,
+    borderRadius: 14,
+    padding: 14,
+  },
+  optionText: { flex: 1, gap: 2 },
+});

@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter, type Href } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { ApplicationCard } from '@/components/business/application-card';
 import { BusinessOnly } from '@/components/business-only';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -104,6 +105,7 @@ function Hub() {
         <ThemedText type="small" themeColor="textSecondary" style={styles.intro}>
           Tip: to promote a post, open it from your profile and tap Boost.
         </ThemedText>
+        <ApplicationCard />
         {SECTIONS.map((section) => (
           <View key={section.title} style={styles.group}>
             <ThemedText type="smallBold" themeColor="textSecondary" style={styles.groupTitle}>
