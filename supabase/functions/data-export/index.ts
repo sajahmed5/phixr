@@ -10,7 +10,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 import { reportError, withSentry } from '../_shared/sentry.ts';
 
-const MEDIA_BUCKETS = ['media', 'avatars'];
+const MEDIA_BUCKETS = ['media', 'avatars', 'proof'];
 const MEDIA_LINK_TTL = 60 * 60 * 24 * 7; // 7 days for the individual media links
 const ARCHIVE_LINK_TTL = 60 * 60 * 24; // 24h for the archive download link
 

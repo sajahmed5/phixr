@@ -21,6 +21,7 @@ file and the store listings.
 | **Coarse location** | Opt-in per post, OFF by default | Yes | App Functionality (local discovery) | Stored as a fuzzed grid cell only — never exact coordinates. EXIF GPS is used transiently for tag suggestions then stripped. |
 | **Photo EXIF/GPS metadata** | Read transiently on upload | No | App Functionality (tag suggestion) | Read in-memory server-side, then **stripped** — never persisted or served. |
 | **User content** (captions, comments, messages, tags) | When created | Yes | App Functionality | Supabase. Messages are member-only; public content is public. |
+| **Proof for business and tick checks** (documents, videos with face and voice) | Only if an adult asks to be checked | Yes | App Functionality (checking businesses and well-known people) | Supabase Storage, private. Staff only, every view logged. Deleted 30 days after the decision (90 if disputed). No face recognition. |
 | **Usage / product analytics** | Explicit events only; opt-out in settings | Pseudonymous (user id only) | Analytics | PostHog. **No email/handle**, no autocapture, no IP geolocation, and never swipe↔post attribution. |
 | **Crash diagnostics** | On crash/error | Pseudonymous (user id only) | App Functionality (stability) | Sentry. PII scrubbed (emails/tokens/URLs redacted; user reduced to id). |
 | **Push token** | If notifications are enabled | Yes | App Functionality (notifications) | Expo push service. |

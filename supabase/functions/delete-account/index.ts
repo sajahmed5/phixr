@@ -3,7 +3,7 @@
 // Deleting `auth.users` cascades every DB row (profiles → posts/comments/stories/
 // messages/…), but storage objects are NOT cascaded — so this function first removes
 // every object the user owns (keys are `{uid}/...`) from the media, media-staging,
-// avatars, and exports buckets, THEN deletes the auth user.
+// avatars, exports and proof buckets, THEN deletes the auth user.
 //
 // The `evidence` bucket is deliberately NOT touched: CSAM evidence copies are held under
 // legal retention and are not user-erasable (spec §9).
@@ -17,7 +17,7 @@ import { r2DeleteFolder } from '../_shared/r2.ts';
 import { reportError, withSentry } from '../_shared/sentry.ts';
 
 // Every bucket a user owns objects in, EXCEPT `evidence` (legal retention).
-const USER_BUCKETS = ['media', 'media-staging', 'avatars', 'exports'];
+const USER_BUCKETS = ['media', 'media-staging', 'avatars', 'exports', 'proof'];
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',

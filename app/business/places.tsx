@@ -157,6 +157,17 @@ function Places() {
                 {good && p.kind === 'opening_soon' ? (
                   <Action label="It’s open now" onPress={() => void act(() => markOpen(p.id))} />
                 ) : null}
+                {p.status === 'waiting' || p.status === 'more_info' ? (
+                  <Action
+                    label="Add proof"
+                    onPress={() =>
+                      router.push({
+                        pathname: '/business/proof',
+                        params: { subject: p.source === 'claim' ? 'claim' : 'place', id: p.id, name: p.name },
+                      })
+                    }
+                  />
+                ) : null}
                 {p.source === 'added' && !good ? (
                   <Action
                     label={p.status === 'waiting' ? 'Change' : 'Change and send again'}
