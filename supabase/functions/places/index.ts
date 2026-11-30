@@ -341,7 +341,7 @@ async function saveVenue(svc: SupabaseClient, details: Candidate) {
     address: details.address, location_cell: cell, updated_at: new Date().toISOString(),
     extent_north: ext?.north ?? null, extent_south: ext?.south ?? null,
     extent_east: ext?.east ?? null, extent_west: ext?.west ?? null,
-  }, { onConflict: 'provider,provider_place_id' }).select('id, name, category, address').single();
+  }, { onConflict: 'provider,provider_place_id' }).select('id, name, category, address, provider, provider_place_id').single();
   return { venue, error };
 }
 
@@ -520,6 +520,28 @@ Deno.serve(withSentry('places', async (req) => {
       const { error: setErr } = await svc.from('posts').update({ venue_id: venue.id, location_fine: fine }).eq('id', postId);
       if (setErr) return json({ error: 'attach_failed' }, 500);
       return json({ venue, fine_cell: fine });
+    }
+
+    // A post that will publish later (scheduled): make sure its place is known now, since the
+    // database can't look it up then. Returns the venue's own identity to keep with the post.
+    if (body.action === 'resolve') {
+      const { provider_place_id } = body;
+      const provider = body.provider === 'google' || body.provider === 'apple' ? body.provider : PROVIDER;
+      if (!provider_place_id || typeof provider_place_id !== 'string') return json({ error: 'missing_fields' }, 400);
+      const { data: prof } = await svc.from('profiles').select('age_band, account_status').eq('id', uid).maybeSingle();
+      if (prof?.account_status !== 'active') return json({ error: 'not_available' }, 403);
+      if (prof.age_band === 'minor') return json({ error: 'not_available', message: 'Place tagging isn’t available on your account.' }, 403);
+      if (!(await claimSlot())) return json({ error: 'rate_limited' }, 429);
+
+      // authoritative details (server-side key), never the client's word for it
+      const details = provider === 'apple'
+        ? (APPLE_READY ? await appleDetails(provider_place_id) : null)
+        : (GOOGLE_KEY ? await googleDetails(provider_place_id) : null);
+      if (!details) return json({ error: 'place_not_found' }, 404);
+      if (!details.category) return json({ error: 'not_a_venue' }, 422);
+      const { venue, error: upErr } = await saveVenue(svc, details);
+      if (upErr || !venue) return json({ error: 'venue_upsert_failed' }, 500);
+      return json({ venue });
     }
 
     if (body.action === 'claim') {

@@ -41,6 +41,7 @@ import {
 } from '@/lib/business';
 import {
   clearAutosave,
+  knownPlace,
   mediaFromPipeline,
   saveDraft,
   scheduleDraft,
@@ -271,6 +272,8 @@ export default function ComposeScreen() {
     setSavingDraft(true);
     try {
       if (actingBiz) {
+        // The team's draft is saved by the server, so its place is settled before that.
+        if (payload.attach_location) payload.place = await knownPlace(payload.place);
         const id = await saveBusinessDraft(
           actingBiz.business_id,
           payload as unknown as Record<string, unknown>,
