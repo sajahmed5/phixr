@@ -20,7 +20,7 @@ import { TextField } from '@/components/ui/text-field';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { changeHandle, isHandleAvailable, updateOwnProfile } from '@/lib/profile';
-import { uploadProfilePhoto } from '@/lib/profile-photo';
+import { removeOldPhoto, uploadProfilePhoto } from '@/lib/profile-photo';
 import { validateHandleFormat } from '@/lib/validation';
 
 const BIO_MAX = 160;
@@ -103,13 +103,21 @@ export default function EditProfileScreen() {
       const avatarUrl = avatarChanged && avatarUri ? await uploadProfilePhoto('avatar', avatarUri) : null;
       // Handle next: it's the one that can be rejected server-side (cooldown, or a
       // reservation), and failing it shouldn't leave the name/bio half-saved.
-      if (handleChanged) await changeHandle(handle);
+      if (handleChanged) {
+        try {
+          await changeHandle(handle);
+        } catch (e) {
+          void removeOldPhoto(avatarUrl); // not on the profile, and sent again next time
+          throw e;
+        }
+      }
       const patch: { display_name: string; bio: string; avatar_url?: string } = {
         display_name: name,
         bio: bio.trim(),
       };
       if (avatarUrl) patch.avatar_url = avatarUrl;
       await updateOwnProfile(patch);
+      if (avatarUrl) void removeOldPhoto(profile?.avatar_url);
       reload();
       router.back();
     } catch (e) {

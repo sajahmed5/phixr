@@ -1,7 +1,7 @@
 import { File, Paths } from 'expo-file-system';
 
 import { signMediaPaths } from '@/lib/media';
-import { uploadProfilePhoto } from '@/lib/profile-photo';
+import { removeOldPhoto, uploadProfilePhoto } from '@/lib/profile-photo';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -25,17 +25,11 @@ async function update(patch: { cover_url?: string | null; cover_color?: string |
   if (error) throw error;
 }
 
-/** Remove an old cover file (best effort — a leftover file is harmless). */
-async function removeOld(oldUrl: string | null | undefined) {
-  const m = oldUrl?.match(/\/object\/public\/avatars\/(.+)$/);
-  if (m) await supabase.storage.from('avatars').remove([decodeURIComponent(m[1])]).then(() => undefined, () => undefined);
-}
-
 /** Check a local image and make it the cover. */
 export async function setCoverPhoto(localUri: string, position: number, oldUrl?: string | null): Promise<string> {
   const url = await uploadProfilePhoto('cover', localUri);
   await update({ cover_url: url, cover_color: null, cover_position: Math.round(position) });
-  void removeOld(oldUrl);
+  void removeOldPhoto(oldUrl);
   return url;
 }
 
@@ -53,7 +47,7 @@ export async function downloadPostImage(postId: string): Promise<string> {
 
 export async function setCoverColor(color: string, oldUrl?: string | null): Promise<void> {
   await update({ cover_url: null, cover_color: color, cover_position: 50 });
-  void removeOld(oldUrl);
+  void removeOldPhoto(oldUrl);
 }
 
 export async function setCoverPosition(position: number): Promise<void> {
@@ -62,5 +56,5 @@ export async function setCoverPosition(position: number): Promise<void> {
 
 export async function removeCover(oldUrl?: string | null): Promise<void> {
   await update({ cover_url: null, cover_color: null, cover_position: 50 });
-  void removeOld(oldUrl);
+  void removeOldPhoto(oldUrl);
 }

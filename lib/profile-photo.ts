@@ -52,3 +52,9 @@ export async function uploadProfilePhoto(kind: 'avatar' | 'cover', localUri: str
   if (!path) throw new ProfilePhotoError('Couldn’t save that photo. Try again.');
   return supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
 }
+
+/** Take a replaced photo or cover off the server (best effort: your own files only). */
+export async function removeOldPhoto(oldUrl: string | null | undefined): Promise<void> {
+  const m = oldUrl?.match(/\/object\/public\/avatars\/([^?]+)/);
+  if (m) await supabase.storage.from('avatars').remove([decodeURIComponent(m[1])]).then(() => undefined, () => undefined);
+}
