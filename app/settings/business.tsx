@@ -113,11 +113,6 @@ export default function BusinessSettingsScreen() {
       await claimPlace({
         provider: p.provider ?? undefined,
         provider_place_id: p.provider_place_id!,
-        name: p.name,
-        category: p.category,
-        lat: p.lat,
-        lon: p.lon,
-        address: p.address,
       });
       setQuery('');
       setResults([]);
@@ -125,9 +120,7 @@ export default function BusinessSettingsScreen() {
     } catch (e) {
       Alert.alert(
         "Couldn't claim that place",
-        e instanceof Error && e.message.includes('verified business')
-          ? 'A verified business already owns this venue.'
-          : 'Please try again.',
+        e instanceof Error ? e.message : 'Please try again.',
       );
     }
   };

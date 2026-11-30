@@ -7,6 +7,9 @@
 //   geocode { query, limit? }            → cities/areas for the search centre
 //   attach  { postId, provider?, provider_place_id } → find-or-create the venue
 //           from authoritative place details and set posts.venue_id
+//   claim   { provider?, provider_place_id } → find-or-create the venue from
+//           authoritative place details, then claim it for the caller's business
+//           (claim_venue checks the account, the owner and the pending limit)
 //   suggest { query?, category?, north, south, east, west } → real places in a
 //           street-zoom viewport for the Local map's hollow "be the first" pins,
 //           each linked to an existing venue (and its photo count) when one exists
@@ -328,6 +331,20 @@ function haversine(a1: number, o1: number, a2: number, o2: number): number {
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 
+/** Find-or-create a venue from authoritative place details. */
+async function saveVenue(svc: SupabaseClient, details: Candidate) {
+  const cell = details.lat != null && details.lon != null ? 'gh5:' + geohash(details.lat, details.lon, GEOHASH_PRECISION) : null;
+  const ext = details.extent ?? null;
+  const { data: venue, error } = await svc.from('venues').upsert({
+    provider: details.provider, provider_place_id: details.provider_place_id,
+    name: details.name, category: details.category, lat: details.lat, lon: details.lon,
+    address: details.address, location_cell: cell, updated_at: new Date().toISOString(),
+    extent_north: ext?.north ?? null, extent_south: ext?.south ?? null,
+    extent_east: ext?.east ?? null, extent_west: ext?.west ?? null,
+  }, { onConflict: 'provider,provider_place_id' }).select('id, name, category, address').single();
+  return { venue, error };
+}
+
 const BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz';
 function geohash(lat: number, lon: number, precision: number): string {
   let idx = 0, bit = 0, even = true, hash = '';
@@ -495,16 +512,7 @@ Deno.serve(withSentry('places', async (req) => {
       // A venue is a place people go: no category means a city, area or
       // address (see googleDetails), which must not become a pin.
       if (!details.category) return json({ error: 'not_a_venue' }, 422);
-      const cell = details.lat != null && details.lon != null ? 'gh5:' + geohash(details.lat, details.lon, GEOHASH_PRECISION) : null;
-      const ext = details.extent ?? null;
-
-      const { data: venue, error: upErr } = await svc.from('venues').upsert({
-        provider: details.provider, provider_place_id: details.provider_place_id,
-        name: details.name, category: details.category, lat: details.lat, lon: details.lon,
-        address: details.address, location_cell: cell, updated_at: new Date().toISOString(),
-        extent_north: ext?.north ?? null, extent_south: ext?.south ?? null,
-        extent_east: ext?.east ?? null, extent_west: ext?.west ?? null,
-      }, { onConflict: 'provider,provider_place_id' }).select('id, name, category, address').single();
+      const { venue, error: upErr } = await saveVenue(svc, details);
       if (upErr || !venue) return json({ error: 'venue_upsert_failed' }, 500);
 
       // Stage 3: the photo's ~300m square, only if it's inside this venue.
@@ -512,6 +520,32 @@ Deno.serve(withSentry('places', async (req) => {
       const { error: setErr } = await svc.from('posts').update({ venue_id: venue.id, location_fine: fine }).eq('id', postId);
       if (setErr) return json({ error: 'attach_failed' }, 500);
       return json({ venue, fine_cell: fine });
+    }
+
+    if (body.action === 'claim') {
+      const { provider_place_id } = body;
+      const provider = body.provider === 'google' || body.provider === 'apple' ? body.provider : PROVIDER;
+      if (!provider_place_id || typeof provider_place_id !== 'string') return json({ error: 'missing_fields' }, 400);
+      const { data: prof } = await svc.from('profiles').select('account_type, account_status').eq('id', uid).maybeSingle();
+      if (prof?.account_type !== 'business' || prof.account_status !== 'active') return json({ error: 'not_business' }, 403);
+
+      // authoritative details (server-side key), never the client's word for it
+      const details = provider === 'apple'
+        ? (APPLE_READY ? await appleDetails(provider_place_id) : null)
+        : (GOOGLE_KEY ? await googleDetails(provider_place_id) : null);
+      if (!details) return json({ error: 'place_not_found' }, 404);
+      if (!details.category) return json({ error: 'not_a_venue' }, 422);
+      const { venue, error: upErr } = await saveVenue(svc, details);
+      if (upErr || !venue) return json({ error: 'venue_upsert_failed' }, 500);
+
+      const { error: claimErr } = await uclient.rpc('claim_venue', { _venue_id: venue.id });
+      if (claimErr) {
+        const m = claimErr.message ?? '';
+        if (m.includes('verified business')) return json({ error: 'already_owned' }, 409);
+        if (m.includes('too many pending')) return json({ error: 'too_many_pending' }, 409);
+        return json({ error: 'claim_failed' }, 500);
+      }
+      return json({ venue });
     }
 
     return json({ error: 'unknown_action' }, 400);
