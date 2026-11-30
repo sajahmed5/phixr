@@ -1,8 +1,8 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 
 import { isOnline, isPermanentServerError } from '@/lib/connectivity';
 import { discardOutboxFiles, keepForOutbox, outboxFileExists } from '@/lib/offline-files';
+import { getPrivate, setPrivate } from '@/lib/private-store';
 import { supabase } from '@/lib/supabase';
 import { UploadFailed, UploadRejected, uploadToPipeline } from '@/lib/upload';
 
@@ -63,8 +63,7 @@ export class MessageOutbox {
 
   async init(): Promise<void> {
     try {
-      const raw = await AsyncStorage.getItem(this.key);
-      if (raw) this.items = JSON.parse(raw) as QueuedMessage[];
+      this.items = (await getPrivate<QueuedMessage[]>(this.key)) ?? [];
     } catch {
       this.items = [];
     }
@@ -262,7 +261,7 @@ export class MessageOutbox {
 
   private async persist(): Promise<void> {
     try {
-      await AsyncStorage.setItem(this.key, JSON.stringify(this.items));
+      await setPrivate(this.key, this.items);
     } catch {
       // best effort
     }

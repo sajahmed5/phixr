@@ -1,11 +1,11 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
 import type { Conversation, ConversationDetail, Message } from '@/lib/messages';
+import { getPrivate, setPrivate } from '@/lib/private-store';
 
 /**
  * Last-seen copies of the inbox and of each open chat, so they still open with no
  * signal (and new messages can be written — they wait in the outbox). Per account, never
- * shared between accounts on the same phone. Only the most recent page is kept.
+ * shared between accounts on the same phone, and encrypted (lib/private-store.ts). Only the
+ * most recent page is kept.
  */
 
 const THREAD_KEEP = 30;
@@ -20,10 +20,7 @@ export async function saveThread(
   messages: Message[],
 ): Promise<void> {
   try {
-    await AsyncStorage.setItem(
-      threadKey(uid, cid),
-      JSON.stringify({ detail, messages: messages.slice(0, THREAD_KEEP) }),
-    );
+    await setPrivate(threadKey(uid, cid), { detail, messages: messages.slice(0, THREAD_KEEP) });
   } catch {
     // best effort
   }
@@ -34,8 +31,7 @@ export async function loadThread(
   cid: string,
 ): Promise<{ detail: ConversationDetail | null; messages: Message[] } | null> {
   try {
-    const raw = await AsyncStorage.getItem(threadKey(uid, cid));
-    return raw ? (JSON.parse(raw) as { detail: ConversationDetail | null; messages: Message[] }) : null;
+    return await getPrivate<{ detail: ConversationDetail | null; messages: Message[] }>(threadKey(uid, cid));
   } catch {
     return null;
   }
@@ -43,7 +39,7 @@ export async function loadThread(
 
 export async function saveInbox(uid: string, conversations: Conversation[]): Promise<void> {
   try {
-    await AsyncStorage.setItem(inboxKey(uid), JSON.stringify(conversations));
+    await setPrivate(inboxKey(uid), conversations);
   } catch {
     // best effort
   }
@@ -51,8 +47,7 @@ export async function saveInbox(uid: string, conversations: Conversation[]): Pro
 
 export async function loadInbox(uid: string): Promise<Conversation[] | null> {
   try {
-    const raw = await AsyncStorage.getItem(inboxKey(uid));
-    return raw ? (JSON.parse(raw) as Conversation[]) : null;
+    return await getPrivate<Conversation[]>(inboxKey(uid));
   } catch {
     return null;
   }

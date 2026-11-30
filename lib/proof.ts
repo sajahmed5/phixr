@@ -1,3 +1,4 @@
+import { AESEncryptionKey, aesEncryptAsync } from 'expo-crypto';
 import { File } from 'expo-file-system';
 import * as ImageManipulator from 'expo-image-manipulator';
 
@@ -7,7 +8,8 @@ import { compressVideo } from '@/lib/video-compress';
 /**
  * Proof for a company, a place or a person: photos of documents, and videos recorded here
  * and now with numbers the server has just made up. Private: nobody but the Phixr team can
- * see it, and it's deleted after the decision (docs/business-verification-plan.md).
+ * see it, and it's deleted after the decision (docs/business-verification-plan.md). Each file
+ * is encrypted here with its own key from the server before it's sent.
  */
 
 export type ProofSubject = 'company' | 'claim' | 'place' | 'person';
@@ -19,7 +21,7 @@ export type Proof = {
   created_at: string;
 };
 
-export type Started = { id: string; path: string; numbers: string | null };
+export type Started = { id: string; path: string; numbers: string | null; key: string | null };
 type Coords = { lat: number; lon: number } | null;
 
 export const MAX_PROOF_FILES = 6;
@@ -45,9 +47,12 @@ async function begin(
     _doc_type: docType,
     _lat: at?.lat ?? null,
     _lon: at?.lon ?? null,
+    _encrypt: true,
   });
   if (error) throw error;
-  return data as Started;
+  const started = data as Started;
+  if (!started.key) throw new Error('proof: no key');
+  return started;
 }
 
 /** The numbers to say, made by the server now. Recording must start straight away. */
@@ -63,7 +68,11 @@ export async function videoRecorded(id: string, at: Coords): Promise<void> {
 async function upload(started: Started, uri: string, contentType: string): Promise<void> {
   const bytes = await new File(uri).arrayBuffer();
   if (bytes.byteLength === 0) throw new Error('proof: empty file');
-  const { error } = await supabase.storage.from('proof').upload(started.path, bytes, { contentType, upsert: false });
+  const key = await AESEncryptionKey.import(started.key!, 'hex');
+  const sealed = await (await aesEncryptAsync(new Uint8Array(bytes), key)).combined('bytes');
+  // An exact copy: the upload wants a plain buffer with nothing around it.
+  const body = new Uint8Array(sealed).buffer;
+  const { error } = await supabase.storage.from('proof').upload(started.path, body, { contentType, upsert: false });
   // Already there: an earlier try arrived but its answer was lost. Just finish it.
   const arrived = !!error && /exists|duplicate/i.test(error.message);
   if (error && !arrived) throw error;
