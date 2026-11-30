@@ -96,7 +96,8 @@ function BoostComposerScreenInner() {
       Alert.alert('Boost running', 'Your post will start appearing more often in the deck.');
       router.back();
     } catch (e) {
-      const msg = e instanceof Error ? e.message : '';
+      // Database errors are plain objects, not Errors.
+      const msg = String((e as { message?: unknown })?.message ?? '');
       Alert.alert(
         "Couldn't start the boost",
         msg.includes('not enough points')

@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
 import { Platform } from 'react-native';
 
-import { discardOutboxFiles, keepForOutbox, outboxFileExists } from '@/lib/offline-files';
+import { currentUri, discardOutboxFiles, keepForOutbox, outboxFileExists } from '@/lib/offline-files';
 import type { PickedMedia } from '@/lib/upload';
 import type { Composition, Draft } from '@/lib/upload-manager';
 import type { VideoOverlay } from '@/lib/video-overlays';
@@ -41,7 +41,9 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
 async function read(userId: string): Promise<SavedPost | null> {
   try {
     const raw = await AsyncStorage.getItem(keyFor(userId));
-    return raw ? (JSON.parse(raw) as SavedPost) : null;
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as SavedPost;
+    return { ...saved, media: saved.media.map((m) => ({ ...m, uri: currentUri(m.uri) })) };
   } catch {
     return null;
   }

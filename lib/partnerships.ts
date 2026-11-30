@@ -17,6 +17,13 @@ export type MyPartnership = {
   created_at: string;
 };
 
+/** Whether that handle is a business the paid label can name. Throws if it can't be checked. */
+export async function isBusinessHandle(handle: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc('business_handles', { _handles: [handle] });
+  if (error) throw error;
+  return ((data ?? []) as string[]).length > 0;
+}
+
 /** Declare at (or after) posting. Server refuses minors and non-business brands. */
 export async function declarePartnership(postId: string, brandHandle: string): Promise<void> {
   const { error } = await supabase.rpc('declare_partnership', {

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
 import { VideoOverlays } from '@/components/video-overlays';
@@ -19,7 +19,7 @@ import {
   View,
   type ViewToken,
 } from 'react-native';
-import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { CollectionPicker } from '@/components/collection-picker';
 import { CommentSheet } from '@/components/comments/comment-sheet';
@@ -32,6 +32,7 @@ import { ShareSheet } from '@/components/share-sheet';
 import { SensitiveCover } from '@/components/sensitive-cover';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar } from '@/components/ui/avatar';
+import { Button } from '@/components/ui/button';
 import { NameWithTick } from '@/components/ui/tick';
 import { BRAND, TAB_BAR_CLEARANCE } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
@@ -47,6 +48,7 @@ import {
   subscribeFollowingLayout,
   type LayoutState,
 } from '@/lib/following-layout';
+import { LeaveSheetContext, useOpen, type LeaveSheet } from '@/lib/leave-sheet';
 import { mediaSource, resolveDeckMedia } from '@/lib/media';
 import { isOpenablePlace, placeHref } from '@/lib/places';
 import { formatRelative } from '@/lib/relative-time';
@@ -75,6 +77,13 @@ export function FollowingFeed() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
+  const [failed, setFailed] = useState(false);
+  // Goes up when the list starts again from the top, so a page asked for before that is dropped.
+  const start = useRef(0);
+  const shown = useRef<DeckCard[] | null>(null);
+  useEffect(() => {
+    shown.current = cards;
+  }, [cards]);
   const [commentsFor, setCommentsFor] = useState<DeckCard | null>(null);
   const [shareFor, setShareFor] = useState<DeckCard | null>(null);
   // Only posts actually on screen play their video — not every video the list has
@@ -89,44 +98,57 @@ export function FollowingFeed() {
     [],
   );
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (fromTop: boolean) => {
     try {
       const first = await resolveDeckMedia(await fetchFollowingFeed(null, PAGE));
-      setCards(first);
-      setAtEnd(first.length < PAGE);
+      setFailed(false);
+      const known = new Set(shown.current?.map((c) => c.id));
+      // Coming back: keep the place. Starting again only if asked, or if there's more new
+      // than fits (it would leave a gap).
+      if (fromTop || !first.some((c) => known.has(c.id))) {
+        start.current += 1;
+        setCards(first);
+        setAtEnd(first.length < PAGE);
+        return;
+      }
+      const oldest = first[first.length - 1].created_at;
+      // Anything that recent and no longer sent has gone (deleted, or unfollowed).
+      setCards((prev) => [...first, ...(prev ?? []).filter((c) => c.created_at < oldest)]);
     } catch {
-      setCards([]);
+      // Keep whatever is already there.
+      setFailed(true);
+      setCards((prev) => prev ?? []);
     }
   }, []);
 
-  // Reload whenever the tab regains focus — so following someone from elsewhere
+  // Refresh the top whenever the tab regains focus — so following someone from elsewhere
   // (e.g. a profile) makes their posts appear here without a manual pull-to-refresh.
   useFocusEffect(
     useCallback(() => {
-      void load();
+      void load(false);
       // Layout can change in Settings while away; counts start once it's known.
       let since = Date.now();
-      let shown: LayoutState | null = cachedFollowingLayout();
+      let shownAs: LayoutState | null = cachedFollowingLayout();
       void fetchFollowingLayout()
         .then((s) => {
-          shown = s;
+          shownAs = s;
           countFollowing('tab_opens', s);
         })
         .catch(() => {
-          shown = shown ?? { layout: 'list', source: 'assigned' };
-          setLayout(shown);
+          shownAs = shownAs ?? { layout: 'list', source: 'assigned' };
+          setLayout(shownAs);
         });
       // Time on the tab, paused while the app is in the background.
       const sub = AppState.addEventListener('change', (st) => {
         if (st === 'active') since = Date.now();
         else if (st === 'background') {
-          addFollowingSeconds((Date.now() - since) / 1000, shown);
+          addFollowingSeconds((Date.now() - since) / 1000, shownAs);
           since = Date.now();
         }
       });
       return () => {
         sub.remove();
-        addFollowingSeconds((Date.now() - since) / 1000, shown);
+        addFollowingSeconds((Date.now() - since) / 1000, shownAs);
         void flushFollowingCounts();
       };
     }, [load]),
@@ -134,17 +156,22 @@ export function FollowingFeed() {
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
-    await load();
+    await load(true);
     setRefreshing(false);
   }, [load]);
 
   const loadMore = useCallback(async () => {
     if (loadingMore || atEnd || !cards || cards.length === 0) return;
     setLoadingMore(true);
+    const from = start.current;
     try {
       const before = cards[cards.length - 1].created_at;
       const next = await resolveDeckMedia(await fetchFollowingFeed(before, PAGE));
-      setCards((prev) => [...(prev ?? []), ...next]);
+      if (from !== start.current) return;
+      setCards((prev) => {
+        const known = new Set(prev?.map((c) => c.id));
+        return [...(prev ?? []), ...next.filter((c) => !known.has(c.id))];
+      });
       if (next.length < PAGE) setAtEnd(true);
     } catch {
       /* keep what we have */
@@ -184,6 +211,17 @@ export function FollowingFeed() {
     return (
       <View style={styles.center}>
         <ActivityIndicator color={theme.textSecondary} />
+      </View>
+    );
+  }
+
+  if (cards.length === 0 && failed) {
+    return (
+      <View style={styles.center}>
+        <ThemedText type="default" themeColor="textSecondary">
+          Couldn&apos;t load Following.
+        </ThemedText>
+        <Button title="Try again" variant="secondary" onPress={() => void refresh()} loading={refreshing} />
       </View>
     );
   }
@@ -238,6 +276,11 @@ export function FollowingFeed() {
         <PostPopup
           card={openCard}
           onClose={() => setOpenCard(null)}
+          onLeave={() => {
+            setOpenCard(null);
+            setCommentsFor(null);
+            setShareFor(null);
+          }}
           onOpenComments={setCommentsFor}
           onOpenShare={openShare}
           onLiked={onLiked}>
@@ -292,6 +335,7 @@ export function FollowingFeed() {
 function PostPopup({
   card,
   onClose,
+  onLeave,
   onOpenComments,
   onOpenShare,
   onLiked,
@@ -299,19 +343,29 @@ function PostPopup({
 }: {
   card: DeckCard | null;
   onClose: () => void;
+  /** Going somewhere else from inside: close it and anything open on top. */
+  onLeave: () => void;
   onOpenComments: (c: DeckCard) => void;
   onOpenShare: (c: DeckCard) => void;
   onLiked: (id: string, liked: boolean) => void;
   children?: React.ReactNode;
 }) {
   const theme = useTheme();
+  const leave = useCallback<LeaveSheet>(
+    (go) => {
+      onLeave();
+      go();
+    },
+    [onLeave],
+  );
   return (
     <Modal
       visible={!!card}
       animationType="slide"
       presentationStyle="pageSheet"
       onRequestClose={onClose}>
-      <View style={[styles.popup, { backgroundColor: theme.background }]}>
+      <LeaveSheetContext.Provider value={leave}>
+      <GestureHandlerRootView style={[styles.popup, { backgroundColor: theme.background }]}>
         <View style={styles.popupBar}>
           <View style={[styles.popupGrip, { backgroundColor: theme.textSecondary }]} />
           <Pressable
@@ -335,8 +389,9 @@ function PostPopup({
             />
           </ScrollView>
         ) : null}
-      </View>
+      </GestureHandlerRootView>
       {children}
+      </LeaveSheetContext.Provider>
     </Modal>
   );
 }
@@ -361,11 +416,14 @@ const FeedCard = memo(function FeedCard({
   // signing a second time via getExtrasForPosts and throw the first result away.
   const extras = useMemo(() => card.carousel?.slice(1) ?? [], [card.carousel]);
   const theme = useTheme();
-  const router = useRouter();
+  const open = useOpen();
+  // Nothing plays behind another screen, or behind the sensitive cover.
+  const focused = useIsFocused();
   const { width: winW } = useWindowDimensions();
   const [page, setPage] = useState(0);
   // Sensitive cover (6B): server never sends these to minors.
   const [revealed, setRevealed] = useState(false);
+  const plays = active && focused && (!card.sensitive || revealed);
   // The heart reflects FEED likes only; the shown count is deck + feed likes
   // combined (a like is a like to viewers — creators see the split in analytics).
   const [liked, setLiked] = useState(Boolean(card.my_feed_like));
@@ -412,7 +470,7 @@ const FeedCard = memo(function FeedCard({
     <View style={[styles.card, { borderBottomColor: theme.border }]}>
       <Pressable
         style={styles.header}
-        onPress={() => router.push({ pathname: '/u/[handle]', params: { handle: card.poster_handle } })}
+        onPress={() => open({ pathname: '/u/[handle]', params: { handle: card.poster_handle } })}
         accessibilityRole="button"
         accessibilityLabel={`Open @${card.poster_handle}`}>
         <Avatar uri={card.poster_avatar_url} name={card.poster_display_name} handle={card.poster_handle} size={38} />
@@ -433,7 +491,7 @@ const FeedCard = memo(function FeedCard({
       {card.sensitive && !revealed ? <SensitiveCover onReveal={() => setRevealed(true)} /> : null}
       {extras.length === 0 ? (
         card.media_type === 'video' ? (
-          <FeedVideo uri={card.media_url} poster={card.thumbnail_url} overlays={card.overlays} active={active} />
+          <FeedVideo uri={card.media_url} poster={card.thumbnail_url} overlays={card.overlays} active={plays} />
         ) : (
           <Image
             source={mediaSource(card.media_url)}
@@ -458,7 +516,7 @@ const FeedCard = memo(function FeedCard({
                   <FeedVideo
                     uri={m.media_url}
                     poster={i === 0 ? card.thumbnail_url : undefined}
-                    active={active && page === i}
+                    active={plays && page === i}
                   />
                 ) : (
                   <Image source={mediaSource(m.media_url)} style={styles.media} contentFit="cover" />
@@ -510,7 +568,7 @@ const FeedCard = memo(function FeedCard({
 
       {card.place ? (
         <Pressable
-          onPress={isOpenablePlace(card.place) ? () => router.push(placeHref(card.place!)) : undefined}
+          onPress={isOpenablePlace(card.place) ? () => open(placeHref(card.place!)) : undefined}
           disabled={!isOpenablePlace(card.place)}
           accessibilityRole="link"
           accessibilityLabel={`Open ${card.place.label}`}
@@ -527,7 +585,7 @@ const FeedCard = memo(function FeedCard({
           {card.tags.map((t) => (
             <Pressable
               key={t}
-              onPress={() => router.push({ pathname: '/tag/[name]', params: { name: t } })}
+              onPress={() => open({ pathname: '/tag/[name]', params: { name: t } })}
               accessibilityRole="button"
               accessibilityLabel={`See the ${t} tag`}>
               <ThemedText type="small" style={{ color: theme.tint }}>
@@ -562,6 +620,7 @@ function FeedVideo({
   // watched. The source loads the first time the card is actually on screen; until then
   // the poster fills the frame. A copy downloaded ahead on Wi-Fi plays from disk.
   const loaded = useRef(false);
+  const wanted = useRef(false); // still on screen by the time it has loaded?
   const player = useVideoPlayer(null, (p) => {
     p.loop = true;
     p.muted = getMuted();
@@ -572,12 +631,15 @@ function FeedVideo({
   }), [player]);
   // eslint-disable-next-line react-hooks/immutability -- expo-video's player is a mutable controller by design
   useEffect(() => {
+    wanted.current = active;
     if (active && !loaded.current) {
       loaded.current = true;
       player
         .replaceAsync(cachedVideoUri(uri))
         // Mute is already current: set at creation and kept in sync by subscribeMute.
-        .then(() => player.play())
+        .then(() => {
+          if (wanted.current) player.play();
+        })
         .catch(() => {
           loaded.current = false; // let the next activation retry
         });
@@ -603,7 +665,7 @@ function FeedVideo({
       ) : null}
       {/* pointerEvents="none": the native VideoView otherwise swallows taps above the JS
           layer (same fix as the Home deck), which would block the mute button. */}
-      <VideoView player={player} style={styles.media} contentFit="cover" nativeControls={false} pointerEvents="none" />
+      <VideoView player={player} style={[styles.media, styles.clear]} contentFit="cover" nativeControls={false} pointerEvents="none" />
       <VideoOverlays overlays={overlaysParsed} width={box.w} height={box.h} />
       <Pressable
         onPress={toggleMute}
@@ -618,10 +680,12 @@ function FeedVideo({
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   card: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 12, marginBottom: 4 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   media: { width: '100%', aspectRatio: 4 / 5, backgroundColor: '#111' },
+  // So the poster behind shows until the first frame.
+  clear: { backgroundColor: 'transparent' },
   muteBadge: { position: 'absolute', bottom: 12, right: 12, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: 8 },
   pagePill: { position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 8 },

@@ -84,9 +84,8 @@ export function DeckView({
     (handle: string) => router.push({ pathname: '/u/[handle]', params: { handle } }),
     [router],
   );
-  // Open Search pre-filled with the tag and the Tags filter active.
   const onOpenTag = useCallback(
-    (tag: string) => router.push({ pathname: '/search', params: { tag, mode: 'tags' } }),
+    (tag: string) => router.push({ pathname: '/tag/[name]', params: { name: tag } }),
     [router],
   );
 

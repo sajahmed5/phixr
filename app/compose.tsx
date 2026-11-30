@@ -24,6 +24,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { FormMessage } from '@/components/ui/form-message';
 import { TextField } from '@/components/ui/text-field';
+import { WhenPicker } from '@/components/ui/when-picker';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
@@ -32,7 +33,6 @@ import { useOnline } from '@/lib/connectivity';
 import { useKeepFocusedVisible } from '@/lib/use-keep-focused-visible';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { listGroups, type AudienceGroup } from '@/lib/groups';
-import DateTimePicker from '@react-native-community/datetimepicker';
 import {
   myActingBusinesses,
   saveBusinessDraft,
@@ -40,17 +40,20 @@ import {
   type ActingBusiness,
 } from '@/lib/business';
 import {
+  clearAutosave,
   mediaFromPipeline,
   saveDraft,
   scheduleDraft,
   type DraftMedia,
   type DraftPayload,
 } from '@/lib/drafts';
-import { looksPromotional } from '@/lib/partnerships';
+import { isBusinessHandle, looksPromotional } from '@/lib/partnerships';
 import { discardSavedPost, keepPostOnPhone } from '@/lib/saved-post';
 import { useUpload } from '@/lib/upload-manager';
 
 const CAPTION_MAX = 2200;
+/** Tries by itself after a failed upload while the phone says it's connected. */
+const RETRY_AFTER_MS = [5_000, 20_000, 60_000];
 const ALT_MAX = 1000;
 
 export default function ComposeScreen() {
@@ -72,6 +75,7 @@ export default function ComposeScreen() {
   const leaving = useRef(false);
   // Set by Save for later / Discard: drop the composition once the sheet has gone.
   const clearOnExit = useRef<number | null>(null);
+  const checking = useRef(false);
   const [groups, setGroups] = useState<AudienceGroup[] | null>(null);
   const [defaultApplied, setDefaultApplied] = useState(false);
   const [promoNudge, setPromoNudge] = useState(false);
@@ -104,6 +108,7 @@ export default function ComposeScreen() {
       attach_location: c.draft.attachLocation,
       location_cell: c.draft.locationCell ?? c.result.suggestions.location_cell ?? null,
       location_label: c.draft.locationLabel,
+      place: c.draft.placeRef ?? null,
       partner_brand: c.draft.partnerBrand,
       overlays: c.overlays as unknown[],
       media: mediaFromPipeline([c.result, ...c.extraResults]),
@@ -238,16 +243,31 @@ export default function ComposeScreen() {
         return;
       }
       await saveDraft('post', payload, draftId ? { id: draftId } : {});
+      void clearAutosave('post').catch(() => {});
       clear();
       router.replace('/drafts');
     } catch {
       setSavingDraft(false);
+      Alert.alert('Couldn’t save the draft', 'Check your connection and try again.');
     }
+  };
+
+  /** A paid label the server will refuse is better found before posting than after. */
+  const brandOk = async (): Promise<boolean> => {
+    const brand = composition?.draft.partnerBrand?.trim().replace(/^@/, '');
+    if (!brand) return true;
+    try {
+      if (await isBusinessHandle(brand)) return true;
+    } catch {
+      return true; // no signal: checked again when it's posted
+    }
+    Alert.alert('Check the brand', `@${brand} isn’t a business on Phixr, so the paid-partnership label can’t be added.`);
+    return false;
   };
 
   const onSchedule = async (date: Date) => {
     const payload = buildPayload();
-    if (!payload) return;
+    if (!payload || !(await brandOk())) return;
     setSavingDraft(true);
     try {
       if (actingBiz) {
@@ -270,6 +290,7 @@ export default function ComposeScreen() {
       setDraftId(id);
       await saveDraft('post', payload, { id });
       await scheduleDraft(id, date);
+      void clearAutosave('post').catch(() => {});
       clear();
       router.replace('/schedule');
     } catch (e) {
@@ -358,9 +379,26 @@ export default function ComposeScreen() {
 
   // Signal came back while the composer is still open after a no-connection failure:
   // pick the upload up again without making the user tap Retry.
-  const waitingForSignal = composition?.phase === 'failed' && composition.uploadRetryable;
+  // With a connection that says it's fine but isn't, a few spaced tries; then it's theirs.
+  const waitingForSignal =
+    composition?.phase === 'failed' && composition.uploadRetryable && !composition.uploadLimited;
+  const wasOnline = useRef(online);
+  const tries = useRef(0);
   useEffect(() => {
-    if (waitingForSignal && online) retryUpload();
+    const cameBack = online && !wasOnline.current;
+    wasOnline.current = online;
+    if (!waitingForSignal || !online) return;
+    if (cameBack) {
+      tries.current = 0;
+      retryUpload();
+      return;
+    }
+    if (tries.current >= RETRY_AFTER_MS.length) return;
+    const t = setTimeout(() => {
+      tries.current += 1;
+      retryUpload();
+    }, RETRY_AFTER_MS[tries.current]);
+    return () => clearTimeout(t);
   }, [waitingForSignal, online, retryUpload]);
 
   if (!composition) return <ThemedView style={styles.fill} />;
@@ -377,8 +415,13 @@ export default function ComposeScreen() {
     !composition.posting &&
     (draft.visibility !== 'groups' || draft.groupIds.length > 0);
 
-  function onPost() {
-    if (!canPost) return;
+  async function onPost() {
+    if (!canPost || checking.current) return;
+    checking.current = true;
+    const ok = await brandOk().finally(() => {
+      checking.current = false;
+    });
+    if (!ok) return;
     leaving.current = true;
     if (offlineMode) {
       queueOffline('post');
@@ -458,7 +501,7 @@ export default function ComposeScreen() {
             phase={phase}
             progress={progress}
             uploadError={uploadError}
-            offline={offlineMode}
+            offline={offlineMode && !composition.uploadLimited}
             onRetry={retryUpload}
             flagged={flagged}
           />
@@ -601,7 +644,7 @@ export default function ComposeScreen() {
           <LocationField
             attachLocation={draft.attachLocation}
             label={draft.locationLabel}
-            mediaGps={result?.suggestions.gps ?? null}
+            mediaGps={result?.suggestions.gps ?? media.gps ?? null}
             onChange={(v) => updateDraft(v)}
           />
 
@@ -693,7 +736,7 @@ export default function ComposeScreen() {
                       ? 'Post when ready'
                       : 'Post'
                 }
-                onPress={onPost}
+                onPress={() => void onPost()}
                 disabled={!canPost}
                 loading={composition.posting}
               />
@@ -716,14 +759,7 @@ export default function ComposeScreen() {
             ) : null}
             {pickerOpen ? (
               <View>
-                <DateTimePicker
-                  value={when}
-                  mode="datetime"
-                  minimumDate={new Date()}
-                  onChange={(_e, d) => {
-                    if (d) setWhen(d);
-                  }}
-                />
+                <WhenPicker value={when} onChange={setWhen} />
                 <View style={styles.draftRow}>
                   <Button
                     title="Confirm schedule"

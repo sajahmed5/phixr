@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { LocationPicker } from '@/components/compose/location-picker';
 import { ThemedText } from '@/components/themed-text';
@@ -50,13 +50,7 @@ export function LocationField({
       const coords = mediaGps
         ? { lat: mediaGps.latitude, lon: mediaGps.longitude }
         : await getCurrentCoords();
-      if (!coords) {
-        Alert.alert(
-          'Location unavailable',
-          "We couldn't get your location. Allow location access and try again.",
-        );
-        return;
-      }
+      // Without a location there's nothing "nearby" to offer, but any place can be searched.
       setOrigin(coords);
       setPickerOpen(true);
     } finally {

@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 
 import { trackFirst } from '@/lib/analytics';
 import { isOnline, isPermanentServerError } from '@/lib/connectivity';
-import { discardOutboxFiles, keepForOutbox, outboxFileExists } from '@/lib/offline-files';
+import { currentUri, discardOutboxFiles, keepForOutbox, outboxFileExists } from '@/lib/offline-files';
 import { supabase } from '@/lib/supabase';
 import {
   createPost,
@@ -69,7 +69,12 @@ export class PostOutbox {
   async init(): Promise<void> {
     try {
       const raw = await AsyncStorage.getItem(this.key);
-      if (raw) this.items = JSON.parse(raw) as QueuedPost[];
+      if (raw) {
+        this.items = (JSON.parse(raw) as QueuedPost[]).map((p) => ({
+          ...p,
+          media: p.media.map((m) => ({ ...m, uri: currentUri(m.uri) })),
+        }));
+      }
     } catch {
       this.items = [];
     }
@@ -98,13 +103,17 @@ export class PostOutbox {
   }
 
   enqueue(input: {
+    /** The post's id when it already has one (it may have been created already). */
+    id?: string;
     intent: 'post' | 'draft';
     media: PickedMedia[];
     results?: (PipelineResult | null)[];
     draft: ComposeDraft;
     overlays: VideoOverlay[];
   }): QueuedPost {
-    const id = Crypto.randomUUID();
+    const id = input.id ?? Crypto.randomUUID();
+    const known = this.items.find((p) => p.id === id);
+    if (known) return known;
     const media = input.media.map((m, i) => ({ ...m, uri: keepForOutbox(id, i, m.uri, m.type) }));
     const item: QueuedPost = {
       id,
@@ -195,6 +204,7 @@ export class PostOutbox {
         await createPost({
           id: p.id,
           result: done[0],
+          gps: p.media[0]?.gps,
           extras: done.slice(1),
           caption: p.draft.caption,
           altText: p.draft.altText,
@@ -213,8 +223,16 @@ export class PostOutbox {
           try {
             const { declarePartnership } = await import('@/lib/partnerships');
             await declarePartnership(p.id, p.draft.partnerBrand.trim());
-          } catch {
-            // the owner can add the label from the post menu
+          } catch (e) {
+            // No signal: try again (the post itself isn't posted twice). Otherwise say so:
+            // a paid post must not go out unlabelled without its owner knowing.
+            if (!isPermanentServerError(e) && !isOnline()) return 'retry-later';
+            this.update(p.id, {
+              status: 'failed',
+              error: 'Posted, but the paid-partnership label couldn’t be added. Check the brand’s handle.',
+            });
+            discardOutboxFiles(p.id);
+            return 'done';
           }
         }
         void trackFirst(this.userId, 'first_post');
@@ -229,6 +247,7 @@ export class PostOutbox {
           attach_location: p.draft.attachLocation,
           location_cell: p.draft.locationCell ?? done[0].suggestions?.location_cell ?? null,
           location_label: p.draft.locationLabel,
+          place: p.draft.placeRef ?? null,
           partner_brand: p.draft.partnerBrand,
           overlays: p.overlays as unknown[],
           media: mediaFromPipeline(done),

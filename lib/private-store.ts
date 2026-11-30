@@ -62,6 +62,11 @@ export async function getPrivate<T>(name: string): Promise<T | null> {
   return JSON.parse(new TextDecoder().decode(bytes)) as T;
 }
 
+/** Forget something kept here. */
+export async function removePrivate(name: string): Promise<void> {
+  await inTurn(name, () => AsyncStorage.removeItem(name));
+}
+
 /** Once per launch: anything an older version left readable is encrypted, or removed. */
 export async function sealOldPrivate(prefixes: string[]): Promise<void> {
   try {

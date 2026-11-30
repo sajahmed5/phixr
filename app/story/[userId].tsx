@@ -9,6 +9,7 @@ import {
   Alert,
   Dimensions,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -63,19 +64,25 @@ export default function StoryViewerScreen() {
   const [ownerHandle, setOwnerHandle] = useState<string | null>(null);
   const [ownerAvatar, setOwnerAvatar] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
-  const [replying, setReplying] = useState(false);
-  const [menu, setMenu] = useState(false);
+  // Who a reply, report or block is for: fixed when it's opened, whatever plays after.
+  const [replyTo, setReplyTo] = useState<{ id: string; name: string } | null>(null);
+  const [menuFor, setMenuFor] = useState<{ id: string; name: string } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [viewers, setViewers] = useState<StoryViewer[] | null>(null);
 
   const progress = useSharedValue(0);
   const currentUserId = accounts[accountIndex];
   const story = stories[seg];
+  // Held, typing a reply, or with a menu or list open: nothing moves on underneath.
+  const still = paused || !!replyTo || !!menuFor || viewers !== null;
 
   // ---- load an account's stories when the account changes ----
   useEffect(() => {
     let alive = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- load this account's stories
     setLoading(true);
+    setFailed(false);
     setStories([]);
     void supabase
       .from('profiles')
@@ -95,17 +102,19 @@ export default function StoryViewerScreen() {
         const firstUnviewed = s.findIndex((x) => !x.viewed && !x.is_self);
         setSeg(firstUnviewed >= 0 ? firstUnviewed : 0);
       })
-      .catch(() => {})
+      .catch(() => alive && setFailed(true))
       .finally(() => alive && setLoading(false));
     return () => {
       alive = false;
     };
-  }, [currentUserId]);
+  }, [currentUserId, attempt]);
 
   // ---- video player for the current segment ----
   const player = useVideoPlayer(story?.media_type === 'video' ? story.media_url : null, (p) => {
     p.loop = false;
     p.muted = false;
+    // Without this the player never reports where it is, so nothing would move on.
+    p.timeUpdateEventInterval = 0.1;
   });
 
   const nextAccount = useCallback(() => {
@@ -150,7 +159,7 @@ export default function StoryViewerScreen() {
 
     progress.value = 0;
     if (story.media_type === 'image') {
-      if (!paused)
+      if (!still)
         progress.value = withTiming(1, { duration: IMAGE_MS }, (f) => {
           if (f) runOnJS(advance)();
         });
@@ -158,33 +167,46 @@ export default function StoryViewerScreen() {
     }
     return;
     // video handled by the timeUpdate effect below
-  }, [story, loading, seg, stories, paused, advance, progress]);
+  }, [story, loading, seg, stories, still, advance, progress]);
 
   // video playback → progress + advance on end
   useEffect(() => {
     if (!story || story.media_type !== 'video') return;
-    if (paused) {
+    if (still) {
       player.pause();
       return;
     }
     player.play();
+    let done = false;
+    const end = () => {
+      if (done) return;
+      done = true;
+      advance();
+    };
     const sub = player.addListener('timeUpdate', ({ currentTime }) => {
       const dur = Math.min(player.duration || MAX_VIDEO_MS / 1000, MAX_VIDEO_MS / 1000);
       progress.value = Math.min(1, currentTime / dur);
-      if (currentTime >= dur) advance();
+      if (currentTime >= dur) end();
     });
-    return () => sub.remove();
-  }, [story, paused, player, advance, progress]);
+    const ended = player.addListener('playToEnd', end);
+    return () => {
+      sub.remove();
+      ended.remove();
+    };
+  }, [story, still, player, advance, progress]);
 
   // ---- gestures ----
   const holdStart = useRef(0);
+  const openReply = () => {
+    if (story && !story.is_self) setReplyTo({ id: currentUserId, name: ownerName });
+  };
   const pan = Gesture.Pan()
     .activeOffsetY([-18, 18])
     .activeOffsetX([-18, 18])
     .onEnd((e) => {
       'worklet';
       if (e.translationY > 100) runOnJS(router.back)();
-      else if (e.translationY < -70) runOnJS(setReplying)(true);
+      else if (e.translationY < -70) runOnJS(openReply)();
       else if (e.translationX < -60) runOnJS(nextAccount)();
       else if (e.translationX > 60) runOnJS(prevAccount)();
     });
@@ -193,14 +215,15 @@ export default function StoryViewerScreen() {
 
   const onReplySend = async () => {
     const t = replyText.trim();
-    if (!t || !currentUserId) return;
+    if (!t || !replyTo) return;
+    const to = replyTo;
     setReplyText('');
-    setReplying(false);
+    setReplyTo(null);
     try {
-      await replyToStory(currentUserId, t);
+      await replyToStory(to.id, t);
       Alert.alert('Sent', 'Your reply was sent as a message.');
     } catch {
-      Alert.alert('Could not send', 'Please try again.');
+      Alert.alert(`Couldn’t send to ${to.name}`, 'They may not be taking messages, or you’re offline.');
     }
   };
 
@@ -245,7 +268,13 @@ export default function StoryViewerScreen() {
         <View style={StyleSheet.absoluteFill}>
           {loading || !story ? (
             <View style={styles.center}>
-              <ActivityIndicator color="#fff" />
+              {loading ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <ThemedText type="default" style={{ color: '#fff' }}>
+                  {failed ? 'Couldn’t load this story. Tap to try again.' : 'This story is no longer available.'}
+                </ThemedText>
+              )}
             </View>
           ) : story.media_type === 'video' ? (
             <VideoView
@@ -276,10 +305,15 @@ export default function StoryViewerScreen() {
           <Pressable
             style={StyleSheet.absoluteFill}
             onPressIn={() => {
+              if (!story) return;
               holdStart.current = Date.now();
               setPaused(true);
             }}
             onPressOut={(e) => {
+              if (!story) {
+                if (failed) setAttempt((n) => n + 1);
+                return;
+              }
               const held = Date.now() - holdStart.current;
               setPaused(false);
               if (held < 250) {
@@ -327,7 +361,11 @@ export default function StoryViewerScreen() {
             <Ionicons name="trash-outline" size={21} color="#fff" />
           </Pressable>
         ) : (
-          <Pressable onPress={() => setMenu(true)} hitSlop={8}>
+          <Pressable
+            onPress={() => setMenuFor({ id: currentUserId, name: ownerName })}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="More">
             <Ionicons name="ellipsis-horizontal" size={22} color="#fff" />
           </Pressable>
         )}
@@ -386,10 +424,7 @@ export default function StoryViewerScreen() {
         </View>
       ) : (
         <Pressable
-          onPress={() => {
-            setPaused(true);
-            setReplying(true);
-          }}
+          onPress={openReply}
           style={[styles.replyPrompt, { bottom: insets.bottom + 16 }]}>
           <ThemedText type="small" style={{ color: 'rgba(255,255,255,0.9)' }}>
             Reply to {ownerName}…
@@ -398,7 +433,11 @@ export default function StoryViewerScreen() {
       )}
 
       {/* reply composer */}
-      {replying ? (
+      {replyTo ? (
+        // Nothing behind it can be tapped while typing.
+        <Pressable style={StyleSheet.absoluteFill} onPress={() => setReplyTo(null)} accessibilityLabel="Cancel reply" />
+      ) : null}
+      {replyTo ? (
         <View
           style={[
             styles.replyBar,
@@ -408,14 +447,10 @@ export default function StoryViewerScreen() {
           <AppTextInput
             value={replyText}
             onChangeText={setReplyText}
-            placeholder={`Reply to ${ownerName}`}
+            placeholder={`Reply to ${replyTo.name}`}
             placeholderTextColor="rgba(255,255,255,0.6)"
             style={styles.replyInput}
             autoFocus
-            onBlur={() => {
-              setReplying(false);
-              setPaused(false);
-            }}
           />
           <Pressable onPress={onReplySend} hitSlop={8} disabled={!replyText.trim()}>
             <Ionicons
@@ -428,29 +463,37 @@ export default function StoryViewerScreen() {
       ) : null}
 
       <ActionMenu
-        visible={menu}
+        visible={!!menuFor}
         options={[
           {
-            label: 'Report',
-            onPress: () => {
-              if (currentUserId)
-                reportUser(currentUserId, 'Inappropriate story').then(() =>
-                  Alert.alert('Thanks', 'Reported.'),
-                );
+            label: `Report ${menuFor?.name ?? ''}`,
+            onPress: async () => {
+              if (!menuFor) return;
+              try {
+                await reportUser(menuFor.id, 'Inappropriate story');
+                Alert.alert('Thanks', 'Reported.');
+              } catch {
+                Alert.alert('Couldn’t report', 'Check your connection and try again.');
+              }
             },
           },
           {
-            label: 'Block',
+            label: `Block ${menuFor?.name ?? ''}`,
             destructive: true,
             onPress: async () => {
-              if (currentUserId) {
-                await blockUser(currentUserId);
+              if (!menuFor) return;
+              const who = menuFor;
+              if (!(await confirm(`Block ${who.name}?`, 'You won’t see each other any more.', 'Block'))) return;
+              try {
+                await blockUser(who.id);
                 router.back();
+              } catch {
+                Alert.alert('Couldn’t block', 'Check your connection and try again.');
               }
             },
           },
         ]}
-        onClose={() => setMenu(false)}
+        onClose={() => setMenuFor(null)}
       />
 
       {/* viewer list (own stories only, non-anonymous) */}
@@ -461,7 +504,7 @@ export default function StoryViewerScreen() {
             setViewers(null);
             setPaused(false);
           }}>
-          <View
+          <Pressable
             style={[
               styles.viewerSheet,
               { backgroundColor: theme.background, paddingBottom: insets.bottom + 12 },
@@ -469,8 +512,13 @@ export default function StoryViewerScreen() {
             <ThemedText type="subtitle" style={{ padding: 14 }}>
               {viewers.length} {viewers.length === 1 ? 'view' : 'views'}
             </ThemedText>
+            <ScrollView>
             {viewers.map((v) => (
-              <View key={v.viewer_id} style={styles.viewerRow}>
+              <Pressable
+                key={v.viewer_id}
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/u/[handle]', params: { handle: v.handle } })}
+                style={styles.viewerRow}>
                 {v.avatar_url ? (
                   <Image
                     source={{ uri: v.avatar_url }}
@@ -493,14 +541,15 @@ export default function StoryViewerScreen() {
                 <ThemedText type="small" themeColor="textSecondary">
                   {formatRelative(v.viewed_at)}
                 </ThemedText>
-              </View>
+              </Pressable>
             ))}
+            </ScrollView>
             {viewers.length === 0 ? (
               <ThemedText type="small" themeColor="textSecondary" style={{ padding: 14 }}>
                 No views yet.
               </ThemedText>
             ) : null}
-          </View>
+          </Pressable>
         </Pressable>
       ) : null}
     </View>

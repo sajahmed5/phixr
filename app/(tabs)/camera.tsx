@@ -199,6 +199,7 @@ export default function CameraScreen() {
             target,
             ...(media.width != null ? { w: String(media.width) } : {}),
             ...(media.height != null ? { h: String(media.height) } : {}),
+            ...(media.gps ? { lat: String(media.gps.latitude), lon: String(media.gps.longitude) } : {}),
           },
         });
         return;
@@ -537,6 +538,18 @@ export default function CameraScreen() {
   );
 }
 
+/** The photo's own position, if it has one. */
+function photoGps(exif: Record<string, unknown> | null | undefined): { latitude: number; longitude: number } | undefined {
+  const lat = Number(exif?.GPSLatitude);
+  const lon = Number(exif?.GPSLongitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0)) return undefined;
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined;
+  return {
+    latitude: exif?.GPSLatitudeRef === 'S' ? -Math.abs(lat) : lat,
+    longitude: exif?.GPSLongitudeRef === 'W' ? -Math.abs(lon) : lon,
+  };
+}
+
 async function pickFromLibrary(
   onPicked: (m: PickedMedia) => void,
   onPickedMulti: (items: PickedMedia[]) => void,
@@ -554,12 +567,24 @@ async function pickFromLibrary(
       mediaTypes: ['images', 'videos'],
       quality: 0.9,
       videoMaxDuration: 60,
+      // Where the photo was taken, for suggesting its place. The editor's copy loses it.
+      exif: true,
       // Carousel: pick up to 5 for a post; other targets stay single-select.
       allowsMultipleSelection: allowMultiple,
       selectionLimit: 5,
       orderedSelection: true,
     });
     if (res.canceled || !res.assets?.length) return;
+    // Checked before anything is uploaded.
+    const limit = allowMultiple ? 60 : 15;
+    const assets = res.assets.filter((a) => a.type !== 'video' || !a.duration || a.duration / 1000 <= limit + 0.5);
+    if (assets.length < res.assets.length) {
+      Alert.alert(
+        'Video too long',
+        `${allowMultiple ? 'Videos' : 'Story videos'} are up to ${limit} seconds. Trim it in your photo app first.`,
+      );
+      if (assets.length === 0) return;
+    }
     const toPicked = (a: (typeof res.assets)[number]): PickedMedia => {
       const type = a.type === 'video' ? 'video' : 'image';
       return {
@@ -569,13 +594,14 @@ async function pickFromLibrary(
         fileName: a.fileName ?? undefined,
         width: a.width,
         height: a.height,
+        gps: photoGps(a.exif),
       };
     };
-    if (res.assets.length > 1) {
-      onPickedMulti(res.assets.slice(0, 5).map(toPicked));
+    if (assets.length > 1) {
+      onPickedMulti(assets.slice(0, 5).map(toPicked));
       return;
     }
-    onPicked(toPicked(res.assets[0]));
+    onPicked(toPicked(assets[0]));
   } finally {
     setBusy(false);
   }

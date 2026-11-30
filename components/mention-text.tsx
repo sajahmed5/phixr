@@ -1,8 +1,8 @@
-import { router } from 'expo-router';
 import { type StyleProp, type TextStyle } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
+import { useOpen } from '@/lib/leave-sheet';
 import { AppText } from '@/components/ui/app-text';
 
 // Matches the profiles handle format (^[a-z0-9_]{3,30}$), case-insensitively so
@@ -26,6 +26,7 @@ export function MentionText({
   numberOfLines?: number;
 }) {
   const theme = useTheme();
+  const open = useOpen();
   const parts = text.split(MENTION_RE);
   if (parts.length === 1) {
     return (
@@ -43,7 +44,7 @@ export function MentionText({
             key={i}
             style={{ color: theme.tint, fontWeight: '600' }}
             accessibilityRole="link"
-            onPress={() => router.push(`/u/${part.slice(1).toLowerCase()}`)}>
+            onPress={() => open(`/u/${part.slice(1).toLowerCase()}`)}>
             {part}
           </AppText>
         ) : (

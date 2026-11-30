@@ -127,8 +127,13 @@ export async function getCurrentCoords(): Promise<{ lat: number; lon: number } |
   try {
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') return null;
-    const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    return { lat: pos.coords.latitude, lon: pos.coords.longitude };
+    // Indoors a fix can take for ever: after a few seconds the last known place will do.
+    const pos = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<null>((r) => setTimeout(() => r(null), 8000)),
+    ]);
+    const at = pos ?? (await Location.getLastKnownPositionAsync());
+    return at ? { lat: at.coords.latitude, lon: at.coords.longitude } : null;
   } catch {
     return null;
   }

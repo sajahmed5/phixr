@@ -46,7 +46,7 @@ export function UploadBanner() {
   } else if (postError) {
     content = {
       icon: 'alert-circle',
-      text: "Couldn't post",
+      text: /other account/.test(postError) ? postError : "Couldn't post",
       tone: 'error',
       action: { label: 'Retry', onPress: submit },
     };
@@ -62,7 +62,7 @@ export function UploadBanner() {
       icon: 'close-circle',
       text: "This media can't be posted",
       tone: 'error',
-      action: { label: 'Dismiss', onPress: clear },
+      action: { label: 'Dismiss', onPress: () => clear() },
     };
   } else if (posting || (phase === 'uploading' && submitRequested)) {
     content = {

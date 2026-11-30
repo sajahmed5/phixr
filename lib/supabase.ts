@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type Session } from '@supabase/supabase-js';
 import Constants from 'expo-constants';
 import { AppState, Platform } from 'react-native';
 import 'react-native-url-polyfill/auto';
@@ -60,6 +60,22 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     detectSessionInUrl: Platform.OS === 'web',
   },
 });
+
+/**
+ * The session as last saved on this phone, even if its hour is up. With no signal it can't
+ * be renewed, but that doesn't mean anyone signed out.
+ */
+export async function savedSession(): Promise<Session | null> {
+  if (Platform.OS === 'web') return null;
+  try {
+    const key = (supabase.auth as unknown as { storageKey: string }).storageKey;
+    const raw = await secureStoreAdapter.getItem(key);
+    const s = raw ? (JSON.parse(raw) as Session) : null;
+    return s?.user?.id && s.refresh_token ? s : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Sign this client out WITHOUT ending the session on the server. Every signOut() scope,

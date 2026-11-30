@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Canvas, LinearGradient, Rect, vec } from '@shopify/react-native-skia';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { type AnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,6 +15,7 @@ import { NameWithTick } from '@/components/ui/tick';
 import { TAB_BAR_CLEARANCE } from '@/constants/config';
 import type { DeckCard } from '@/lib/deck';
 import { formatCount } from '@/lib/format';
+import { getMuted, setMutedPreference, subscribeMute } from '@/lib/mute-preference';
 import { isOpenablePlace, placeHref } from '@/lib/places';
 import { formatRelative } from '@/lib/relative-time';
 
@@ -85,7 +86,7 @@ export const SwipeCard = memo(function SwipeCard({
   return (
     <View style={[styles.card, fullView && styles.cardFull]}>
       <Animated.View style={[StyleSheet.absoluteFill, mediaStyle]}>
-        <CardMedia card={shown} isActive={isActive} fit={fullView ? 'contain' : 'cover'} />
+        <CardMedia card={shown} isActive={isActive && (!card.sensitive || revealed)} fit={fullView ? 'contain' : 'cover'} />
       </Animated.View>
       {card.sensitive && !revealed ? <SensitiveCover onReveal={() => setRevealed(true)} /> : null}
       {card.is_ad ? <AdOverlay card={card} isActive={isActive} /> : null}
@@ -129,6 +130,7 @@ export const SwipeCard = memo(function SwipeCard({
             {formatCount(card.comment_count)}
           </ThemedText>
         </Pressable>
+        {shown.media_type === 'video' ? <MuteButton /> : null}
         {onUndo ? (
           <Pressable
             onPress={onUndo}
@@ -328,6 +330,22 @@ function fitTags(tags: string[], width: number): { shown: string[]; hidden: numb
     used += cost;
   }
   return { shown, hidden: tags.length - shown.length };
+}
+
+/** Muted until you unmute once; then that carries to every video (lib/mute-preference). */
+function MuteButton() {
+  const [muted, setMuted] = useState(getMuted());
+  useEffect(() => subscribeMute(setMuted), []);
+  return (
+    <Pressable
+      onPress={() => setMutedPreference(!muted)}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={muted ? 'Unmute video' : 'Mute video'}
+      style={({ pressed }) => [styles.actionButton, pressed && { opacity: 0.6 }]}>
+      <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={RAIL_ICON} color={RAIL_TINT} style={styles.railIcon} />
+    </Pressable>
+  );
 }
 
 function ActionStat({

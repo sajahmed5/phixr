@@ -3,7 +3,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,8 +12,10 @@ import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
 import { listGroups, type AudienceGroup } from '@/lib/groups';
 import { createStory } from '@/lib/stories';
-import { uploadToPipeline } from '@/lib/upload';
+import { UploadFailed, UploadRejected, uploadToPipeline } from '@/lib/upload';
 import { AppTextInput } from '@/components/ui/app-text';
+
+const MAX_SECONDS = 15;
 
 export default function StoryCreateScreen() {
   const { uri, type } = useLocalSearchParams<{ uri: string; type: 'image' | 'video' }>();
@@ -33,6 +35,17 @@ export default function StoryCreateScreen() {
       .catch(() => {});
   }, []);
 
+  // Closed while it's going up: stop, and post nothing.
+  const gone = useRef(false);
+  const cancel = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      cancel.current?.();
+    };
+  }, []);
+
   const player = useVideoPlayer(type === 'video' ? uri : null, (p) => {
     p.loop = true;
     p.muted = true;
@@ -41,13 +54,32 @@ export default function StoryCreateScreen() {
 
   const share = async () => {
     if (busy || !uri) return;
+    // Before uploading it, not after.
+    if (type === 'video' && player.duration > MAX_SECONDS + 0.5) {
+      Alert.alert('Too long for a story', `Story videos are up to ${MAX_SECONDS} seconds.`);
+      return;
+    }
     setBusy(true);
+    const aborter = {
+      aborted: false,
+      onAbort: (cb: () => void) => {
+        cancel.current = () => {
+          aborter.aborted = true;
+          cb();
+        };
+      },
+    };
+    cancel.current = () => {
+      aborter.aborted = true;
+    };
     try {
       // Same upload pipeline as posts: EXIF strip, adult + CSAM scan, transcode.
       const result = await uploadToPipeline(
         { uri, type: type ?? 'image', mime: type === 'video' ? 'video/mp4' : 'image/jpeg' },
         () => {},
+        aborter,
       );
+      if (gone.current) return;
       if (result.moderation_status === 'flagged' || result.moderation_status === 'removed') {
         Alert.alert('Blocked', 'That media was blocked by our safety check.');
         setBusy(false);
@@ -62,15 +94,22 @@ export default function StoryCreateScreen() {
         groupIds.length > 0 ? 'groups' : 'default',
         groupIds,
       );
+      if (gone.current) return;
       router.dismissAll?.();
       router.replace('/following');
     } catch (e) {
+      if (gone.current) return;
       setBusy(false);
+      const why = String((e as { message?: unknown })?.message ?? '');
       Alert.alert(
         'Could not post',
-        e instanceof Error && e.message.includes('video_too_long')
-          ? 'Videos must be 15 seconds or less.'
-          : 'Please try again.',
+        e instanceof UploadRejected
+          ? 'That media was blocked by our safety check.'
+          : why.includes('video_too_long')
+            ? `Story videos are up to ${MAX_SECONDS} seconds.`
+            : e instanceof UploadFailed
+              ? why
+              : 'Check your connection and try again.',
       );
     }
   };

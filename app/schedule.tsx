@@ -1,4 +1,3 @@
-import DateTimePicker from '@react-native-community/datetimepicker';
 import { Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -7,6 +6,7 @@ import { BusinessOnly } from '@/components/business-only';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
+import { WhenPicker } from '@/components/ui/when-picker';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { cancelSchedule, listScheduled, postNow, scheduleDraft, type Draft } from '@/lib/drafts';
@@ -161,14 +161,7 @@ function ScheduleScreenInner() {
                 ) : null}
                 {active?.id === r.id && moveOpen ? (
                   <View>
-                    <DateTimePicker
-                      value={when}
-                      mode="datetime"
-                      minimumDate={new Date()}
-                      onChange={(_e, d) => {
-                        if (d) setWhen(d);
-                      }}
-                    />
+                    <WhenPicker value={when} onChange={setWhen} />
                     <Button title="Confirm move" disabled={busy}
                       onPress={() => void act(() => scheduleDraft(r.id, when))} />
                   </View>

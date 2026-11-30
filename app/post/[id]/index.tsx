@@ -34,6 +34,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { confirmReported, POST_REPORT_REASONS } from '@/lib/reports';
 import { isBusinessProfile } from '@/lib/account-type';
 import { useAuth } from '@/lib/auth-context';
+import { getMuted } from '@/lib/mute-preference';
 import { getPartnershipLabels } from '@/lib/partnerships';
 import {
   getCollaborators,
@@ -914,14 +915,19 @@ function PostVideo({ uri, overlays, active = true }: { uri: string; overlays?: u
   const loaded = useRef(false);
   const player = useVideoPlayer(null, (p) => {
     p.loop = true;
-    p.muted = false;
+    p.muted = getMuted();
   });
+  const wanted = useRef(false); // still here by the time it has loaded?
   useEffect(() => {
+    wanted.current = shouldPlay;
     if (shouldPlay && !loaded.current) {
       loaded.current = true;
       player
         .replaceAsync(uri)
-        .then(() => player.play())
+        .then(() => {
+          player.muted = getMuted();
+          if (wanted.current) player.play();
+        })
         .catch(() => {
           loaded.current = false;
         });
