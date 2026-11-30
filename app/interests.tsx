@@ -92,7 +92,8 @@ export default function InterestsScreen() {
     }
   };
 
-  const options = (q ? (found?.q === q ? found.names : []) : suggested).filter((n) => !chosen.includes(n));
+  const options = (q ? (found?.q === q ? found.names : []) : suggested).filter((n) => !chosen.includes(n))
+    .slice(0, q ? 12 : 6);
 
   return (
     <AuthScreen

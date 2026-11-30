@@ -15,14 +15,15 @@ export function MapFilterSheet({
 }: {
   visible: boolean;
   filter: MapFilter;
-  onChange: (f: MapFilter) => void;
+  onChange: (change: (f: MapFilter) => MapFilter) => void;
   onClose: () => void;
 }) {
   // At least one of the two stays on: an empty map helps nobody.
-  const toggle = (key: 'photos' | 'businesses') => {
-    const next = { ...filter, [key]: !filter[key] };
-    if (next.photos || next.businesses) onChange(next);
-  };
+  const toggle = (key: 'photos' | 'businesses') =>
+    onChange((f) => {
+      const next = { ...f, [key]: !f[key] };
+      return next.photos || next.businesses ? next : f;
+    });
   return (
     <BottomSheet visible={visible} onClose={onClose}>
       <ScrollView contentContainerStyle={styles.content}>
@@ -41,7 +42,10 @@ export function MapFilterSheet({
                 label={k.label}
                 selected={on}
                 onPress={() =>
-                  onChange({ ...filter, kinds: on ? filter.kinds.filter((x) => x !== k.key) : [...filter.kinds, k.key] })
+                  onChange((f) => ({
+                    ...f,
+                    kinds: f.kinds.includes(k.key) ? f.kinds.filter((x) => x !== k.key) : [...f.kinds, k.key],
+                  }))
                 }
               />
             );
@@ -51,13 +55,13 @@ export function MapFilterSheet({
           Choose none to see every kind. Photos with no place are hidden while a kind is chosen.
         </ThemedText>
         <Button title="Show on the map" onPress={onClose} />
-        <Button title="Clear" variant="secondary" onPress={() => onChange(NO_FILTER)} />
+        <Button title="Clear" variant="secondary" onPress={() => onChange(() => NO_FILTER)} />
       </ScrollView>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { padding: 20, gap: 12, paddingBottom: 36 },
+  content: { gap: 12 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
