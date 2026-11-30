@@ -16,6 +16,11 @@ export type ProfileOverview = {
   is_blocked: boolean;
   is_muting: boolean;
   locked: boolean;
+  /** #106: cover photo (public avatars bucket) or colour; framing 0 (top) – 100 (bottom). */
+  cover_url?: string | null;
+  cover_color?: string | null;
+  cover_position?: number | null;
+  verified?: boolean;
 };
 
 export type GridPost = {
