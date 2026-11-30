@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -13,6 +15,9 @@ import {
 } from 'react-native';
 
 import { AccountSwitcher } from '@/components/account-switcher';
+import { NotificationBellButton } from '@/components/notification-bell-button';
+import { CoverSheet } from '@/components/profile/cover-sheet';
+import { SettingsGearButton } from '@/components/settings-gear-button';
 import { HighlightsRail, ProfileLinksRow } from '@/components/profile/showcase-sections';
 import { ProfileHeader } from '@/components/profile/profile-header';
 import { ThemedText } from '@/components/themed-text';
@@ -62,6 +67,10 @@ export default function ProfileScreen() {
   const [requestCount, setRequestCount] = useState(0);
   const [swipeCounts, setSwipeCounts] = useState<{ liked: number; skipped: number } | null>(null);
   const [headError, setHeadError] = useState(false);
+  // #106: the cover replaces the screen header, so the page sits under the status bar.
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const [coverOpen, setCoverOpen] = useState(false);
 
   const load = useCallback(async () => {
     if (!handle) return;
@@ -207,6 +216,15 @@ export default function ProfileScreen() {
         category={(authProfile as { category?: string | null } | null)?.category ?? null}
         onPressFollowers={() => goConnections('followers')}
         onPressFollowing={() => goConnections('following')}
+        topInset={insets.top}
+        topBar={
+          <>
+            <NotificationBellButton color="#fff" />
+            <SettingsGearButton color="#fff" />
+          </>
+        }
+        onEditCover={() => setCoverOpen(true)}
+        onEditProfile={() => router.push('/profile/edit')}
         action={
           <View style={styles.actionsBlock}>
             <View style={styles.actions}>
@@ -300,6 +318,18 @@ export default function ProfileScreen() {
 
   return (
     <ThemedView style={styles.container}>
+      {focused ? <StatusBar style="light" /> : null}
+      <CoverSheet
+        visible={coverOpen}
+        current={{
+          url: overview.cover_url ?? null,
+          color: overview.cover_color ?? null,
+          position: overview.cover_position ?? 50,
+        }}
+        posts={posts}
+        onClose={() => setCoverOpen(false)}
+        onChanged={() => void load()}
+      />
       <FlatList
         data={cells}
         keyExtractor={(c, i) => `${tab}:${c.id}:${i}`}

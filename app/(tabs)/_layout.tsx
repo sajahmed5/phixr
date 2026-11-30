@@ -3,8 +3,6 @@ import { Tabs } from 'expo-router';
 import { useState } from 'react';
 import { CameraTabButton } from '@/components/camera-tab-button';
 import { HeaderSearchButton } from '@/components/header-search-button';
-import { NotificationBellButton } from '@/components/notification-bell-button';
-import { SettingsGearButton } from '@/components/settings-gear-button';
 import { BRAND, TAB_BAR } from '@/constants/config';
 import { TAB_BAR_FILL } from '@/constants/theme';
 import { floatingTabBarStyle, HOME_TAB_BAR_FILL } from '@/lib/tab-bar-style';
@@ -111,8 +109,8 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons name={focused ? 'person' : 'person-outline'} size={size} color={color} />
           ),
-          headerLeft: () => <NotificationBellButton />,
-          headerRight: () => <SettingsGearButton />,
+          // #106: the profile draws its own top on the cover (bell + gear sit on it).
+          headerShown: false,
         }}
       />
     </Tabs>

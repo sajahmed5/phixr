@@ -8,7 +8,8 @@ import { useTheme } from '@/hooks/use-theme';
 import { useNotifications } from '@/lib/notifications-provider';
 
 /** Header bell with an unread badge → opens the notifications inbox. */
-export function NotificationBellButton() {
+/** `color`: icon colour — the profile cover (#106) draws it white. */
+export function NotificationBellButton({ color }: { color?: string } = {}) {
   const router = useRouter();
   const theme = useTheme();
   const { unread } = useNotifications();
@@ -19,7 +20,7 @@ export function NotificationBellButton() {
       hitSlop={8}
       onPress={() => router.push('/notifications')}
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
-      <Ionicons name="notifications-outline" size={22} color={theme.text} />
+      <Ionicons name="notifications-outline" size={22} color={color ?? theme.text} />
       {unread > 0 ? (
         <View style={styles.badge}>
           <ThemedText type="small" style={styles.badgeText}>

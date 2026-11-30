@@ -1,7 +1,9 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { useCallback, useState, useEffect } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BusinessCard } from '@/components/profile/business-card';
 import { PostGrid } from '@/components/profile/post-grid';
@@ -33,6 +35,11 @@ export default function PublicProfileScreen() {
   const { handle } = useLocalSearchParams<{ handle: string }>();
   const router = useRouter();
   const theme = useTheme();
+  // #106: the header floats over the cover. The cover's own 44pt top row sits
+  // level with the nav bar (Android's is 56pt, so it gets the extra 12).
+  const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
+  const topInset = insets.top + (Platform.OS === 'ios' ? 0 : 12);
 
   const [overview, setOverview] = useState<ProfileOverview | null>(null);
   const [category, setCategory] = useState<string | null>(null);
@@ -167,6 +174,7 @@ export default function PublicProfileScreen() {
     <ProfileHeader
       category={category}
       profile={overview}
+      topInset={topInset}
       onPressFollowers={() =>
         router.push({
           pathname: '/connections',
@@ -213,7 +221,16 @@ export default function PublicProfileScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      <Stack.Screen options={{ headerShown: true, title: `@${overview.handle}` }} />
+      <Stack.Screen
+        options={{
+          headerShown: true,
+          headerTransparent: true,
+          headerTintColor: '#fff',
+          headerStyle: { backgroundColor: 'transparent' },
+          title: '',
+        }}
+      />
+      {focused ? <StatusBar style="light" /> : null}
       <PostGrid
         posts={posts}
         status={gridStatus}
