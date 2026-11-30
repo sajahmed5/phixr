@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -51,6 +52,7 @@ export function ApplicationStatusView({
   atSignup: boolean;
 }) {
   const theme = useTheme();
+  const router = useRouter();
   const decided = a.status !== 'submitted' && a.status !== 'draft';
   const editable = isEditable(a.status);
   const good = a.status === 'approved' || a.status === 'submitted';
@@ -87,6 +89,10 @@ export function ApplicationStatusView({
           <StatusStep done={decided} label="Checked by the Phixr team" />
           <StatusStep done={a.status === 'approved'} label="Approved" />
         </View>
+      ) : null}
+
+      {a.submitted_at && !atSignup && (a.works.includes('customers_visit') || a.works.includes('office')) ? (
+        <Button title="Your places" variant="secondary" onPress={() => router.push('/business/places')} />
       ) : null}
 
       {/* Not at sign-up: the application has only just been sent. */}

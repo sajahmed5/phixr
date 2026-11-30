@@ -345,6 +345,12 @@ export async function createPost(input: CreatePostInput): Promise<string> {
   if (input.attachLocation && input.placeRef?.provider_place_id) {
     const gps = result.suggestions.gps;
     try {
+      if (input.placeRef.provider === 'phixr') {
+        // A place Phixr approved is already a venue: nothing to look up. The database
+        // still refuses under-18s.
+        await supabase.from('posts').update({ venue_id: input.placeRef.provider_place_id }).eq('id', postId);
+        return postId;
+      }
       await supabase.functions.invoke('places', {
         body: {
           action: 'attach',

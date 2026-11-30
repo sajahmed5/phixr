@@ -57,6 +57,12 @@ const SECTIONS: { title: string; tools: Tool[] }[] = [
     title: 'Your business',
     tools: [
       {
+        icon: 'location-outline',
+        label: 'Your places',
+        hint: 'Shops, branches and offices on the map',
+        href: '/business/places',
+      },
+      {
         icon: 'time-outline',
         label: 'Hours, links & offers',
         hint: 'What customers see on your profile',
@@ -78,7 +84,7 @@ const SECTIONS: { title: string; tools: Tool[] }[] = [
       {
         icon: 'briefcase-outline',
         label: 'Business account settings',
-        hint: 'Venues, or switch back to personal',
+        hint: 'Or switch back to personal',
         href: '/settings/business',
       },
     ],

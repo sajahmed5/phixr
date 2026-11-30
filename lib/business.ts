@@ -8,30 +8,9 @@ import { supabase } from '@/lib/supabase';
  * venue a verified business owns.
  */
 
-export type VenueClaim = {
-  venue_id: string;
-  verified: boolean;
-  venues: {
-    name: string;
-    category: string | null;
-    address: string | null;
-  } | null;
-};
-
 export async function setAccountType(type: 'personal' | 'business'): Promise<void> {
   const { error } = await supabase.rpc('set_account_type', { _type: type });
   if (error) throw error;
-}
-
-export async function myVenueClaims(): Promise<VenueClaim[]> {
-  const { data: u } = await supabase.auth.getUser();
-  const { data, error } = await supabase
-    .from('business_venues')
-    .select('venue_id, verified, venues (name, category, address)')
-    .eq('business_id', u.user!.id)
-    .order('created_at', { ascending: false });
-  if (error) throw error;
-  return (data ?? []) as unknown as VenueClaim[];
 }
 
 /** Why a claim was refused, in words for the person claiming. */

@@ -141,7 +141,8 @@ export type NearbyPlace = {
   lon: number;
   /** metres from the search origin, when known. */
   distanceM: number | null;
-  /** Provider identity — needed to claim the place as a business (Part 7C)
+  /** 'phixr': a place a business added and Phixr approved; the id is its venue.
+   *  Provider identity — needed to claim the place as a business (Part 7C)
    *  and to link a post to the venue (Stage 2). */
   provider: string | null;
   provider_place_id: string | null;
@@ -180,4 +181,33 @@ export async function nearbyPlaces(lat: number, lon: number, query?: string): Pr
       provider_place_id: v.provider_place_id ?? null,
       category: v.category ?? null,
     }));
+}
+
+/**
+ * Places Google and Apple don't list, added by a business and approved by Phixr. With no
+ * `query`, those close by; with one, by name anywhere. Never fails the picker.
+ */
+export async function phixrPlaces(lat: number, lon: number, query?: string): Promise<NearbyPlace[]> {
+  const { data, error } = await supabase.rpc('search_phixr_places', { _lat: lat, _lon: lon, _q: query ?? null });
+  if (error) return [];
+  return (
+    (data ?? []) as {
+      id: string;
+      name: string;
+      address: string | null;
+      category: string | null;
+      lat: number;
+      lon: number;
+      distance_m: number | null;
+    }[]
+  ).map((v) => ({
+    name: v.name,
+    address: v.address,
+    lat: v.lat,
+    lon: v.lon,
+    distanceM: v.distance_m,
+    provider: 'phixr',
+    provider_place_id: v.id,
+    category: v.category,
+  }));
 }

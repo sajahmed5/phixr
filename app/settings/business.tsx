@@ -1,33 +1,21 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ApplicationCard } from '@/components/business/application-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
-import { TextField } from '@/components/ui/text-field';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
-import {
-  claimPlace,
-  myActingBusinesses,
-  myVenueClaims,
-  setAccountType,
-  unclaimVenue,
-  type ActingBusiness,
-  type VenueClaim,
-} from '@/lib/business';
+import { myActingBusinesses, setAccountType, type ActingBusiness } from '@/lib/business';
 import { confirm } from '@/lib/confirm';
-import { getCurrentCoords, nearbyPlaces, type NearbyPlace } from '@/lib/location';
 
 /**
- * Business account (Part 7C): switch account type (18+, server-enforced),
- * claim your venue(s) — chains claim every branch — and see verification
- * status. Verification itself is done by the Phixr team for now (the Google
- * Business Profile sign-in arrives once Google API access is approved).
+ * Business account (Part 7C): switch account type (18+, server-enforced), the company's
+ * application, places, hours, team and inbox. Places have their own screen.
  */
 export default function BusinessSettingsScreen() {
   const theme = useTheme();
@@ -35,30 +23,12 @@ export default function BusinessSettingsScreen() {
   const { profile, reload } = useAuth();
   const isBusiness = (profile as { account_type?: string } | null)?.account_type === 'business';
 
-  const [claims, setClaims] = useState<VenueClaim[] | null>(null);
   const [acting, setActing] = useState<ActingBusiness[]>([]);
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState<NearbyPlace[]>([]);
-  const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState(false);
-  const searchRun = useRef(0);
 
-  const load = useCallback(async () => {
-    if (!isBusiness) {
-      setClaims([]);
-      return;
-    }
-    try {
-      setClaims(await myVenueClaims());
-    } catch {
-      setClaims([]);
-    }
-  }, [isBusiness]);
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- mount data-loader
-    void load();
     void myActingBusinesses().then(setActing).catch(() => {});
-  }, [load]);
+  }, []);
 
   // A new business goes straight on to its application (it can be left for later), once
   // the account has reloaded as a business.
@@ -75,7 +45,7 @@ export default function BusinessSettingsScreen() {
       if (
         !(await confirm(
           'Switch back to personal?',
-          'Business tools (analytics, scheduling, boosts, earnings, bio links) will be hidden your venue claims released and your company’s approval ended. Boosts and scheduled posts already set up will still finish. You can switch back any time.',
+          'Business tools (analytics, scheduling, boosts, earnings, bio links) will be hidden your places removed and your company’s approval ended. Boosts and scheduled posts already set up will still finish. You can switch back any time.',
           'Switch',
         ))
       )
@@ -86,7 +56,6 @@ export default function BusinessSettingsScreen() {
       await setAccountType(isBusiness ? 'personal' : 'business');
       openApplication.current = !isBusiness;
       reload();
-      void load();
     } catch (e) {
       Alert.alert(
         "Couldn't switch",
@@ -99,61 +68,10 @@ export default function BusinessSettingsScreen() {
     }
   };
 
-  // Debounced place search near the device (or just by text).
-  useEffect(() => {
-    if (!isBusiness || query.trim().length < 2) {
-      setResults([]);
-      return;
-    }
-    const id = ++searchRun.current;
-    setSearching(true);
-    const t = setTimeout(async () => {
-      try {
-        const coords = await getCurrentCoords().catch(() => null);
-        const places = await nearbyPlaces(coords?.lat ?? 53.4808, coords?.lon ?? -2.2426, query.trim());
-        if (id === searchRun.current) setResults(places.filter((p) => p.provider_place_id));
-      } finally {
-        if (id === searchRun.current) setSearching(false);
-      }
-    }, 400);
-    return () => clearTimeout(t);
-  }, [query, isBusiness]);
-
-  const claim = async (p: NearbyPlace) => {
-    try {
-      await claimPlace({
-        provider: p.provider ?? undefined,
-        provider_place_id: p.provider_place_id!,
-      });
-      setQuery('');
-      setResults([]);
-      void load();
-    } catch (e) {
-      Alert.alert(
-        "Couldn't claim that place",
-        e instanceof Error ? e.message : 'Please try again.',
-      );
-    }
-  };
-
-  const remove = async (c: VenueClaim) => {
-    if (!(await confirm('Remove this venue?', 'Your posts will no longer link to it.', 'Remove'))) return;
-    try {
-      await unclaimVenue(c.venue_id);
-      void load();
-    } catch {
-      // next refresh shows the truth
-    }
-  };
-
   return (
     <ThemedView style={styles.fill}>
       <Stack.Screen options={{ headerShown: true, title: 'Business account' }} />
-      <FlatList
-        data={isBusiness ? (claims ?? []) : []}
-        keyExtractor={(c) => c.venue_id}
-        contentContainerStyle={styles.content}
-        ListHeaderComponent={
+      <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.header}>
             <View style={[styles.typeCard, { borderColor: theme.border }]}>
               <ThemedText type="smallBold">
@@ -206,6 +124,7 @@ export default function BusinessSettingsScreen() {
                 </ThemedText>
                 {(
                   [
+                    ['Your places', '/business/places', 'location-outline'],
                     ['Hours, links & offers', '/business/details', 'time-outline'],
                     ['Team', '/business/team', 'people-outline'],
                     ['Business inbox', '/business/inbox', 'chatbubbles-outline'],
@@ -223,42 +142,9 @@ export default function BusinessSettingsScreen() {
                     <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
                   </Pressable>
                 ))}
-                <ThemedText type="smallBold" style={styles.subhead}>
-                  Your venues {claims ? `(${claims.length})` : ''}
-                </ThemedText>
-                {claims === null ? <ActivityIndicator color={theme.textSecondary} /> : null}
-                {claims?.length === 0 ? (
-                  <ThemedText type="small" themeColor="textSecondary">
-                    No venues yet — find your place below.
-                  </ThemedText>
-                ) : null}
               </>
             ) : null}
           </View>
-        }
-        renderItem={({ item }) => (
-          <View style={[styles.claimRow, { borderColor: theme.border }]}>
-            <View style={styles.claimInfo}>
-              <View style={styles.claimName}>
-                <ThemedText type="smallBold" numberOfLines={1}>
-                  {item.venues?.name ?? 'Venue'}
-                </ThemedText>
-                {item.verified ? (
-                  <Ionicons name="checkmark-circle" size={16} color={BRAND.accent} />
-                ) : null}
-              </View>
-              <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                {item.verified
-                  ? 'Verified'
-                  : 'Verification pending — the Phixr team confirms ownership'}
-                {item.venues?.address ? ` · ${item.venues.address}` : ''}
-              </ThemedText>
-            </View>
-            <Button title="Remove" variant="secondary" onPress={() => void remove(item)} />
-          </View>
-        )}
-        ListFooterComponent={
-          <>
             {acting.length > 0 ? (
               <View style={styles.footer}>
                 <ThemedText type="smallBold" style={styles.subhead}>
@@ -296,39 +182,7 @@ export default function BusinessSettingsScreen() {
                 ))}
               </View>
             ) : null}
-            {isBusiness ? (
-            <View style={styles.footer}>
-              <ThemedText type="smallBold" style={styles.subhead}>
-                Add a venue
-              </ThemedText>
-              <TextField
-                label="Find your place"
-                placeholder="Search your business name"
-                value={query}
-                onChangeText={setQuery}
-              />
-              {searching ? <ActivityIndicator color={theme.textSecondary} /> : null}
-              {results.map((r) => (
-                <Pressable
-                  key={r.provider_place_id}
-                  onPress={() => void claim(r)}
-                  style={[styles.resultRow, { borderColor: theme.border }]}>
-                  <View style={styles.claimInfo}>
-                    <ThemedText type="smallBold" numberOfLines={1}>
-                      {r.name}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                      {r.address ?? ''}
-                    </ThemedText>
-                  </View>
-                  <ThemedText type="linkPrimary">Claim</ThemedText>
-                </Pressable>
-              ))}
-            </View>
-            ) : null}
-          </>
-        }
-      />
+      </ScrollView>
     </ThemedView>
   );
 }
@@ -351,7 +205,6 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   claimInfo: { flex: 1, gap: 2 },
-  claimName: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   footer: { gap: 10, marginTop: 10 },
   navRow: {
     flexDirection: 'row',
@@ -362,12 +215,4 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   navLabel: { flex: 1 },
-  resultRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-    padding: 12,
-  },
 });

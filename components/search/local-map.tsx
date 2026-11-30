@@ -882,7 +882,8 @@ export function LocalMap({
                     type={c.venues[0].is_business ? 'smallBold' : 'small'}
                     style={styles.pinText}
                     numberOfLines={1}>
-                    {c.venues[0].name ?? 'Tagged spot'} · {c.venues[0].post_count}
+                    {c.venues[0].name ?? 'Tagged spot'}
+                    {c.venues[0].post_count > 0 ? ` · ${c.venues[0].post_count}` : ''}
                   </ThemedText>
                 </View>
                 <View style={[styles.pinStem, { backgroundColor: c.venues[0].is_business ? BRAND.accent : PIN_DARK }]} />
@@ -1159,6 +1160,10 @@ export function LocalMap({
           ) : null}
           {cardExpanded ? null : cardPosts === null ? (
             <ActivityIndicator color={theme.textSecondary} />
+          ) : cardPosts.length === 0 && selected.kind === 'venue' ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              No photos here yet.
+            </ThemedText>
           ) : (
             <View style={styles.thumbRow}>
               {cardPosts.slice(0, 4).map((p, i) => {
