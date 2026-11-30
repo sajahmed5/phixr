@@ -115,7 +115,8 @@ on a white disc. Tapping it says which it is: a company Phixr checked, or a pers
   a moderator compares it with public photos, an official website or a known account. Same storage and deletion as business
   videos (proposed).
 - Name changes: allowed, and the tick stays. Each change goes to moderators to review. If they disagree, the person or
-  company is told and must respond before the tick is removed. Deadline and any exception for clear impersonation: open.
+  company is told and must respond before the tick is removed (3 days proposed). Clear impersonation: moderators can
+  remove the tick at once (Saj, 30 November 2026); the account can appeal (proposed).
 - The portal records why someone was verified, as well as who and when.
 - Keep the company and person checks as separate records behind the one tick.
 
@@ -129,4 +130,4 @@ on a white disc. Tapping it says which it is: a company Phixr checked, or a pers
 6. Businesses get a decision within 2 working days.
 7. "Message the Phixr team" goes to the portal's moderator section; anyone with moderator access replies when they can.
 
-Still open: how long someone has to respond about a name change, and whether clear impersonation can be acted on at once.
+Still open: how long someone has to respond about a name change (3 days proposed).
