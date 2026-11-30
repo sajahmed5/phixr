@@ -61,6 +61,7 @@ export default function NotificationsScreen() {
       return router.push(`/u/${n.actor_handle}`);
     if (n.type === 'reach_milestone') return router.push('/analytics');
     if (n.type === 'moderation') {
+      if (n.payload.kind === 'business_application') return router.push('/business/apply');
       const status = String(n.payload.status ?? '');
       const appealable = n.payload.appealable === true || status === 'removed' || status === 'flagged';
       const targetType = (n.payload.target_type as string) ?? (n.post_id ? 'post' : n.comment_id ? 'comment' : 'account');
@@ -298,6 +299,8 @@ function message(n: InboxNotification): string {
     case 'reach_milestone':
       return `Your post reached ${Number(n.payload.milestone ?? 0).toLocaleString()}+ people 🎉`;
     case 'moderation':
+      // Business decisions, replies and team messages carry their own words.
+      if (typeof n.payload.message === 'string' && n.payload.message) return n.payload.message;
       return n.payload.status === 'approved'
         ? 'Your post is live'
         : n.payload.status === 'flagged'

@@ -85,7 +85,7 @@ The company and each of its places are approved separately. This brings company 
 
 1. Personal or Business, asked at sign-up; existing accounts choose in Settings.
 2. Company: name people know, registered name, type, website, company number (optional; sole traders need stronger proof).
-3. How it works, any mix: office, customers visit, goes to customers, online only.
+3. How it works, any mix: office, customers visit, goes to customers, works online.
 4. Find a place by name or postcode. A result asks "Is this your business?" first.
 5. "Add my place" for unlisted or new branches: address, draggable pin, office / open to public / opening soon.
    Private until approved. Homes: no address, no pin. Needs live video or a document as well as the company email.
@@ -101,6 +101,7 @@ Also needed:
 - Care companies: the CQC register as a supporting check.
 
 Build order: screens 1, 2, 3, 7, 9 with the portal review page; then 4 to 6; then 8 (documents and email, then live video).
+The portal page is live. Screens 1, 2, 3, 7 and 9 are built, with messages to the Phixr team kept on the application.
 
 ## Verified tick
 

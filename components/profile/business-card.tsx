@@ -59,6 +59,11 @@ export function BusinessCard({ userId, isSelf }: { userId: string; isSelf: boole
           Open today {today}
         </ThemedText>
       ) : null}
+      {extras?.areas?.length ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Covers {extras.areas.join(', ')}
+        </ThemedText>
+      ) : null}
       {offers.map((o) => (
         <View key={o.id} style={[styles.offer, { borderColor: BRAND.accent }]}>
           <Ionicons name="pricetag" size={14} color={BRAND.accent} />

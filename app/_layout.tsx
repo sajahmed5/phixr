@@ -47,7 +47,7 @@ SplashScreen.preventAutoHideAsync();
  * Redirect based on auth status:
  *   signedOut    → (auth)/login  (but signup screens under (auth) are left alone)
  *   needsProfile → signup/identity  (resume an abandoned signup)
- *   onboarding   → (onboarding)/tags
+ *   onboarding   → (onboarding)/use (under-18s: (onboarding)/tags)
  *   ready        → (tabs)
  */
 
@@ -131,7 +131,7 @@ function takeOAuthReturn(): string | null {
   }
 }
 
-function useAuthGuard(status: AuthStatus) {
+function useAuthGuard(status: AuthStatus, isMinor: boolean) {
   const segments = useSegments();
   const router = useRouter();
 
@@ -169,14 +169,15 @@ function useAuthGuard(status: AuthStatus) {
     } else if (status === 'needsProfile') {
       if (!(inSignup && signupStep === 'identity')) router.replace('/(auth)/signup/identity');
     } else if (status === 'onboarding') {
-      if (!inOnboarding) router.replace('/(onboarding)/tags');
+      // Adults choose Personal or Business first; under-18s can't have a business account.
+      if (!inOnboarding) router.replace(isMinor ? '/(onboarding)/tags' : '/(onboarding)/use');
     } else if (status === 'ready') {
       if (inAuth || inOnboarding) {
         const back = takeOAuthReturn();
         router.replace((back ?? '/(tabs)') as '/(tabs)');
       }
     }
-  }, [status, segments, router]);
+  }, [status, segments, router, isMinor]);
 }
 
 function RootNavigator() {
@@ -184,7 +185,7 @@ function RootNavigator() {
   const router = useRouter();
   const segments = useSegments();
   const resettingPassword = (segments as string[])[0] === 'reset-password';
-  useAuthGuard(status);
+  useAuthGuard(status, profile?.age_band === 'minor');
   const tutorialShown = useRef(false);
   const termsShown = useRef(false);
   const activeDayFired = useRef(false);
