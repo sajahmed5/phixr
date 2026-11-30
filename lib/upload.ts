@@ -14,7 +14,7 @@ import type { VideoOverlay } from '@/lib/video-overlays';
 // here drops EXIF, so GPS suggestions are only available for images already within
 // budget; larger images upload successfully but without a location suggestion.
 const CLIENT_MAX_EDGE = 2048; // longest edge → ≤ ~4 MP for typical aspect ratios
-const CLIENT_MAX_PIXELS = 4_000_000;
+const CLIENT_MAX_PIXELS = 3_950_000; // a little under the server's 4 MP
 
 // Videos are shrunk on the phone before upload: phone clips are often 4K/60fps at
 // 40+ Mbps (a 60 s clip can be 100–400 MB), but the pipeline can only take ~45 MB

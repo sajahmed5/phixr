@@ -665,7 +665,7 @@ function FeedVideo({
       ) : null}
       {/* pointerEvents="none": the native VideoView otherwise swallows taps above the JS
           layer (same fix as the Home deck), which would block the mute button. */}
-      <VideoView player={player} style={styles.media} contentFit="cover" nativeControls={false} pointerEvents="none" />
+      <VideoView player={player} style={[styles.media, styles.clear]} contentFit="cover" nativeControls={false} pointerEvents="none" />
       <VideoOverlays overlays={overlaysParsed} width={box.w} height={box.h} />
       <Pressable
         onPress={toggleMute}
@@ -684,6 +684,8 @@ const styles = StyleSheet.create({
   card: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 12, marginBottom: 4 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   media: { width: '100%', aspectRatio: 4 / 5, backgroundColor: '#111' },
+  // So the poster behind shows until the first frame.
+  clear: { backgroundColor: 'transparent' },
   muteBadge: { position: 'absolute', bottom: 12, right: 12, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, padding: 8 },
   pagePill: { position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   dots: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 8 },
