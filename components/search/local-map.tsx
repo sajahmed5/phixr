@@ -16,6 +16,7 @@ import {
 import MapView, { Marker, type Region } from 'react-native-maps';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { MapFilterSheet } from '@/components/search/map-filter-sheet';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
 import { BRAND } from '@/constants/config';
@@ -25,6 +26,14 @@ import { notify } from '@/lib/confirm';
 import { decodeCell, getCurrentCoords, hasLocationPermission } from '@/lib/location';
 import { mediaSource, signMediaPaths } from '@/lib/media';
 import { setPendingPlace } from '@/lib/pending-place';
+import {
+  filterCount,
+  getVenueKinds,
+  NO_FILTER,
+  placeKind,
+  type MapFilter,
+  type PlaceKindKey,
+} from '@/lib/place-kinds';
 import { getPlacePosts, placeHref, venuePartHref } from '@/lib/places';
 import {
   getCellPosts,
@@ -317,16 +326,53 @@ export function LocalMap({
   // Signed URLs for photo pins, by storage path (kept for the session).
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
 
-  const venuePins = useMemo(
+  // Report 114: people's photos, businesses, and kinds of place.
+  const [filter, setFilter] = useState<MapFilter>(NO_FILTER);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [venueKinds, setVenueKinds] = useState<Map<string, PlaceKindKey>>(new Map());
+  const byKind = filter.kinds.length > 0;
+
+  const allVenuePins = useMemo(
     () => (pins ?? []).filter((p): p is VenuePin => p.kind === 'venue' && p.lat != null && p.lon != null),
     [pins],
   );
+  // What kind each place is, looked up only while a kind is chosen.
+  useEffect(() => {
+    if (!byKind) return;
+    const missing = allVenuePins.map((v) => v.id).filter((id) => !venueKinds.has(id));
+    if (missing.length === 0) return;
+    let alive = true;
+    void getVenueKinds(missing)
+      .then((found) => {
+        if (!alive) return;
+        setVenueKinds((cur) => {
+          const next = new Map(cur);
+          for (const id of missing) next.set(id, found.get(id) ?? 'other');
+          return next;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [byKind, allVenuePins, venueKinds]);
+
+  const venuePins = useMemo(
+    () =>
+      allVenuePins.filter((v) => {
+        if (v.is_business ? !filter.businesses : !filter.photos) return false;
+        if (filter.kinds.length === 0) return true;
+        const kind = venueKinds.get(v.id);
+        return !!kind && filter.kinds.includes(kind);
+      }),
+    [allVenuePins, filter, venueKinds],
+  );
   const cellPins = useMemo(
     () =>
-      (pins ?? [])
+      (filter.photos && !byKind ? (pins ?? []) : [])
         .map((p) => (p.kind === 'cell' && p.cell ? { ...p, centre: decodeCell(p.cell) } : null))
         .filter((p): p is CellPin => !!p && !!p.centre),
-    [pins],
+    [pins, filter.photos, byKind],
   );
   // Stage 3: each venue's matching posts by ~300m fine cell.
   const partsByVenue = useMemo(() => {
@@ -490,8 +536,13 @@ export function LocalMap({
   }, [suggestKey, suggestCache, query, category]);
 
   const suggestions = useMemo(
-    () => (suggestKey ? (suggestCache[suggestKey.key] ?? []) : []),
-    [suggestKey, suggestCache],
+    () =>
+      suggestKey && filter.businesses
+        ? (suggestCache[suggestKey.key] ?? []).filter(
+            (p) => filter.kinds.length === 0 || filter.kinds.includes(placeKind(p.category)),
+          )
+        : [],
+    [suggestKey, suggestCache, filter],
   );
 
   const openVenue = async (pin: VenuePin) => {
@@ -594,7 +645,9 @@ export function LocalMap({
   const sponsoredPins = useMemo<{ sp: SponsoredResult; pin: VenuePin }[]>(
     () =>
       (sponsored ?? [])
-        .filter((sp) => sp.venue_lat != null && sp.venue_lon != null)
+        // Hiding businesses hides the paid ones too.
+        .filter((sp) => filter.businesses && sp.venue_lat != null && sp.venue_lon != null)
+        .filter((sp) => filter.kinds.length === 0 || filter.kinds.includes(placeKind(sp.venue_category)))
         .slice(0, SPONSORED_SLOTS)
         .map((sp) => ({
           sp,
@@ -615,7 +668,7 @@ export function LocalMap({
               last_post_at: null,
             } satisfies VenuePin),
         })),
-    [sponsored, venuePins],
+    [sponsored, venuePins, filter],
   );
   const sponsoredIds = useMemo(() => new Set(sponsoredPins.map((s) => s.pin.id)), [sponsoredPins]);
 
@@ -977,6 +1030,33 @@ export function LocalMap({
         </ThemedText>
       </Pressable>
 
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={filterCount(filter) > 0 ? `Filter, ${filterCount(filter)} on` : 'Filter'}
+        hitSlop={6}
+        onPress={() => {
+          selectCard(null);
+          setFilterOpen(true);
+        }}
+        style={[
+          styles.weekChip,
+          styles.filterChip,
+          filterCount(filter) > 0
+            ? { backgroundColor: BRAND.accent, borderColor: BRAND.accent }
+            : { backgroundColor: theme.background, borderColor: theme.border },
+        ]}>
+        <Ionicons name="options-outline" size={14} color={filterCount(filter) > 0 ? '#fff' : theme.text} />
+        <ThemedText type="smallBold" style={{ color: filterCount(filter) > 0 ? '#fff' : theme.text }}>
+          {filterCount(filter) > 0 ? `Filter · ${filterCount(filter)}` : 'Filter'}
+        </ThemedText>
+      </Pressable>
+      <MapFilterSheet
+        visible={filterOpen}
+        filter={filter}
+        onChange={setFilter}
+        onClose={() => setFilterOpen(false)}
+      />
+
       {loadingPins ? (
         <View style={[styles.loadingChip, { backgroundColor: theme.background, borderColor: theme.border }]}>
           <ActivityIndicator size="small" color={theme.textSecondary} />
@@ -1007,7 +1087,9 @@ export function LocalMap({
       {noPhotoPins && !selected ? (
         <View style={[styles.hint, { backgroundColor: theme.background, borderColor: theme.border }]}>
           <ThemedText type="small" themeColor="textSecondary" style={styles.centerText}>
-            {thisWeek
+            {filterCount(filter) > 0
+              ? 'Nothing here matches your filter.'
+              : thisWeek
               ? 'Nothing posted here this week — turn off This week to see everything.'
               : !wantsSuggestions
                 ? // #90: browsing with nothing typed — no grey suggestions in this case.
@@ -1385,6 +1467,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     borderWidth: StyleSheet.hairlineWidth,
   },
+  filterChip: { top: 52 },
   loadingChip: {
     position: 'absolute',
     top: 10,

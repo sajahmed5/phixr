@@ -473,12 +473,18 @@ export async function clearRecentSearches(): Promise<void> {
   }
 }
 
+/** Your own interest circles (report 113); null goes back to the team's list. */
+export async function saveMyInterests(names: string[] | null): Promise<void> {
+  const { error } = await supabase.rpc('set_my_explore_interests', { _names: names });
+  if (error) throw error;
+}
+
 // ---- #110: interest bubbles on the Search page --------------------------------
 export type ExploreInterest = { name: string; post_count: number; thumb: string | null };
 
 /**
- * The interest bubbles (Food, Pets, Travel …): the team's list (platform setting
- * explore_interests), each with one of its best-liked public photos — a different
+ * The interest bubbles (Food, Pets, Travel …): yours if you chose them, else the team's
+ * list (platform setting explore_interests), each with one of its best-liked public photos — a different
  * photo per bubble where possible, since one post often carries several of these tags.
  */
 export async function getExploreInterests(limit = 10): Promise<ExploreInterest[]> {
