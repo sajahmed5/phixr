@@ -210,6 +210,9 @@ function compose(n: Notification, actor: string): { title: string; body: string 
       if (n.payload.kind === 'business_application') {
         return { title: 'Your business on Phixr', body: String(n.payload.message ?? 'There’s an update on your application.') };
       }
+      if (n.payload.kind === 'account_review') {
+        return { title: 'Your Phixr account', body: String(n.payload.message ?? 'There’s an update on your account.') };
+      }
       return moderationMsg(String(n.payload.status ?? ''));
     case 'new_login': return {
       title: 'New login to your account',

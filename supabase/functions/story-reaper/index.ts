@@ -1,5 +1,6 @@
 // ============================================================================
-// story-reaper — deletes expired stories AND their media so nothing is orphaned.
+// story-reaper — deletes expired stories AND their media so nothing is orphaned, and
+// proof files (business and tick checks) whose time is up.
 // Called by pg_cron via pg_net (see dispatch_story_reaper). Verifies the shared
 // webhook secret, then, with the service role: collects expired stories' object
 // keys, removes them from the 'media' bucket, and deletes the rows.
@@ -18,6 +19,20 @@ Deno.serve(withSentry('story-reaper', async (req) => {
   const svc = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false },
   });
+
+  // 0. proof videos and documents whose time is up (30 days after the decision, 90 if
+  //    disputed). Marked deleted only once storage says they're gone.
+  const { data: due, error: dueErr } = await svc.rpc('proof_due', { _limit: 200 });
+  if (dueErr) console.error('[story-reaper] proof due:', dueErr.message);
+  const dueRows = (due ?? []) as { id: string; path: string }[];
+  if (dueRows.length) {
+    const { error: rmErr } = await svc.storage.from('proof').remove(dueRows.map((r) => r.path));
+    if (rmErr) console.error('[story-reaper] proof remove:', rmErr.message);
+    else {
+      const { error: markErr } = await svc.rpc('proof_deleted', { _ids: dueRows.map((r) => r.id) });
+      if (markErr) console.error('[story-reaper] proof mark:', markErr.message);
+    }
+  }
 
   // 1. find expired stories + their object keys
   const { data: expired, error } = await svc

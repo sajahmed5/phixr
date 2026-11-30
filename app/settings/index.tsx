@@ -407,6 +407,9 @@ export default function SettingsScreen() {
             label={isBusiness ? 'Profile tools' : 'Comment controls'}
             onPress={() => router.push('/settings/creator-tools')}
           />
+          {profile?.age_band !== 'minor' ? (
+            <LinkRow icon="checkmark-circle-outline" label="Get verified" onPress={() => router.push('/verify')} />
+          ) : null}
           <LinkRow
             icon="briefcase-outline"
             label={isBusiness ? 'Business account' : 'Switch to a business account'}

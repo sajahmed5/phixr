@@ -5,7 +5,7 @@
  * compares it to `profiles.terms_version` and re-prompts anyone on an older version.
  * (Bumped 2026-11-26: full rewrite for the personal / business account model, plus four
  * new documents (Business & Creator Terms, Copyright, Complaints & Appeals, Beta Testing).
- * Everyone re-accepts once.)
+ * Everyone re-accepts once. Bumped 2026-11-30: proof for business and tick checks.)
  *
  * Body format (also parsed by scripts/build-legal-site.js, which publishes every document
  * to https://phixr-legal.vercel.app): paragraphs are separated by blank lines; a block
@@ -14,7 +14,7 @@
  * block whose lines all start with "• " is a bulleted list. Titles must not contain an
  * apostrophe and bodies must not contain a backtick.
  */
-export const TERMS_VERSION = '2026-11-26';
+export const TERMS_VERSION = '2026-11-30';
 
 export type LegalDocId =
   | 'terms'
@@ -293,6 +293,8 @@ Advertising data (adults only, by consent) — your personalised-ads choice with
 
 Business account data — the fact that you have a business account, business details, venue claims, offers and opening hours, team members and their roles, a log of team actions, business inbox conversations, drafts and scheduled posts, A/B tests and campaign settings. Lawful basis: contract; legal obligation for records we must keep.
 
+Checks for businesses and verified people (adults only, if you ask for one) — your company, place or tick request, the links you give, photos of documents, and short videos you record in the app. A video can show your face and voice and the place you're in. For a place, we compare your phone's position with the place and keep only the distance, never the position. People on the Phixr team look at these to decide. We don't use face recognition. Nobody else on Phixr can see them. Lawful basis: legitimate interests (checking that businesses and people are who they say they are).
+
 Purchases, billing and payouts — for iPhone boosts, Apple processes your payment and sends us a purchase receipt; we never see your card details. Advertiser billing and creator payouts are handled by our payment provider, which may collect identity, bank and tax details to verify you and pay you; we receive the records we need, such as amounts, dates and payout status. Lawful basis: contract; legal obligation (accounting and tax records).
 
 Moderation and safety records — reports you make or that are made about you or your content, the results of automated checks, moderation decisions, strikes, appeals and their outcomes. Lawful basis: legal obligation (the Online Safety Act 2023) and legitimate interests (keeping Phixr safe).
@@ -433,6 +435,8 @@ We keep personal data only for as long as we need it. In summary:
 Account details and content — until you delete them or delete your account.
 
 Messages — until they are deleted, or until your account is deleted.
+
+Documents and videos for business and tick checks — deleted 30 days after we decide, or 90 days if the decision is disputed. If no decision is made, they are deleted after 90 days. They are deleted sooner if you remove them or delete your account. We keep a record of the decision.
 
 Raw view events — deleted within 90 days. After that, only aggregate statistics remain, which don't identify you.
 

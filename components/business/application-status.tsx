@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ApplicationSummary } from '@/components/business/application-summary';
+import { ProofPanel } from '@/components/proof/proof-panel';
 import { ThemedText } from '@/components/themed-text';
 import { AuthScreen } from '@/components/ui/auth-screen';
 import { Button } from '@/components/ui/button';
@@ -93,6 +94,18 @@ export function ApplicationStatusView({
 
       {a.submitted_at && !atSignup && (a.works.includes('customers_visit') || a.works.includes('office')) ? (
         <Button title="Your places" variant="secondary" onPress={() => router.push('/business/places')} />
+      ) : null}
+
+      {!atSignup && (a.status === 'submitted' || a.status === 'more_info') ? (
+        <View style={styles.messages}>
+          <ThemedText type="smallBold">Proof</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {a.company_number
+              ? 'Add a document or a live video to help us check. An account email at your own web address helps too.'
+              : 'Without a company number we need a document or a live video. An account email at your own web address helps too.'}
+          </ThemedText>
+          <ProofPanel subject="company" subjectId={null} name={a.trading_name} />
+        </View>
       ) : null}
 
       {/* Not at sign-up: the application has only just been sent. */}

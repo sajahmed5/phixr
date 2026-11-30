@@ -20,6 +20,7 @@ export function ApplicationSummary({ fields }: { fields: ApplicationFields }) {
         .join(' · '),
     ],
   ];
+  if (fields.cqc_id) rows.push(['CQC number', fields.cqc_id]);
   if (fields.works.includes('goes_to_customers')) rows.push(['Areas', fields.areas.join(', ')]);
   return (
     <View style={[styles.summary, { borderColor: theme.border }]}>

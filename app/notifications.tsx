@@ -62,6 +62,7 @@ export default function NotificationsScreen() {
       return router.push(`/u/${n.actor_handle}`);
     if (n.type === 'reach_milestone') return router.push('/analytics');
     if (n.type === 'moderation') {
+      if (n.payload.kind === 'account_review') return router.push(n.payload.about === 'name' ? '/name-review' : '/verify');
       if (n.payload.kind === 'business_application')
         return router.push(n.payload.about === 'place' ? '/business/places' : '/business/apply');
       const status = String(n.payload.status ?? '');
