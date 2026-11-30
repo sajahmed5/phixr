@@ -3,7 +3,7 @@ import * as Crypto from 'expo-crypto';
 
 import { trackFirst } from '@/lib/analytics';
 import { isOnline, isPermanentServerError } from '@/lib/connectivity';
-import { discardOutboxFiles, keepForOutbox, outboxFileExists } from '@/lib/offline-files';
+import { currentUri, discardOutboxFiles, keepForOutbox, outboxFileExists } from '@/lib/offline-files';
 import { supabase } from '@/lib/supabase';
 import {
   createPost,
@@ -69,7 +69,12 @@ export class PostOutbox {
   async init(): Promise<void> {
     try {
       const raw = await AsyncStorage.getItem(this.key);
-      if (raw) this.items = JSON.parse(raw) as QueuedPost[];
+      if (raw) {
+        this.items = (JSON.parse(raw) as QueuedPost[]).map((p) => ({
+          ...p,
+          media: p.media.map((m) => ({ ...m, uri: currentUri(m.uri) })),
+        }));
+      }
     } catch {
       this.items = [];
     }
@@ -199,6 +204,7 @@ export class PostOutbox {
         await createPost({
           id: p.id,
           result: done[0],
+          gps: p.media[0]?.gps,
           extras: done.slice(1),
           caption: p.draft.caption,
           altText: p.draft.altText,

@@ -110,7 +110,6 @@ function CardVideo({ card, isActive, fit }: { card: DeckCard; isActive: boolean;
   const [box, setBox] = useState({ w: 0, h: 0 });
   // Mute follows the global, persisted preference — an unmute carries to the next card and
   // across sessions rather than resetting per card.
-  const [muted, setMuted] = useState(getMuted());
 
   // Pause while another screen covers the deck (profile, comments, tag page…) — the
   // top card otherwise kept looping, and an uncached loop keeps streaming.
@@ -123,6 +122,8 @@ function CardVideo({ card, isActive, fit }: { card: DeckCard; isActive: boolean;
   // a left-swipe discarded unwatched. cachedVideoUri resolves at activation, so a Wi-Fi
   // pre-download that finished in the meantime plays from disk (instant, offline-safe).
   const loaded = useRef(false);
+  // Loading takes a moment: it may have been swiped past or left by the time it's ready.
+  const wanted = useRef(false);
   const player = useVideoPlayer(null, (p) => {
     p.loop = true;
     p.muted = getMuted();
@@ -132,18 +133,18 @@ function CardVideo({ card, isActive, fit }: { card: DeckCard; isActive: boolean;
   // Keep this card's player in sync when another card changes the shared mute preference.
   useEffect(() => subscribeMute((m) => {
     player.muted = m;
-    setMuted(m);
   }), [player]);
 
   // Only the focused card plays; muting honours the global preference (no forced re-mute).
   useEffect(() => {
+    wanted.current = shouldPlay;
     if (shouldPlay && !loaded.current) {
       loaded.current = true;
       player
         .replaceAsync(cachedVideoUri(card.media_url))
         .then(() => {
           player.muted = getMuted();
-          player.play();
+          if (wanted.current) player.play();
         })
         .catch(() => {
           loaded.current = false; // retry on the next activation
@@ -186,13 +187,6 @@ function CardVideo({ card, isActive, fit }: { card: DeckCard; isActive: boolean;
     return () => sub.remove();
   }, [card.id, player]);
 
-  function toggleMute() {
-    const next = !muted;
-    player.muted = next;
-    setMuted(next);
-    setMutedPreference(next); // persist across cards + sessions
-  }
-
   return (
     <View style={StyleSheet.absoluteFill}>
       {/* Poster frame under the video so there's no black flash before it loads. */}
@@ -223,28 +217,12 @@ function CardVideo({ card, isActive, fit }: { card: DeckCard; isActive: boolean;
         onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
         <VideoOverlays overlays={overlays} width={box.w} height={box.h} />
       </View>
-      {/* Mute is now a discrete button rather than a tap-anywhere target, so it no
-          longer competes with double-tap-to-like or the card's other tap targets. */}
-      <Pressable
-        onPress={toggleMute}
-        hitSlop={10}
-        accessibilityRole="button"
-        accessibilityLabel={muted ? 'Unmute video' : 'Mute video'}
-        style={({ pressed }) => [styles.muteBadge, pressed && { opacity: 0.7 }]}>
-        <Ionicons name={muted ? 'volume-mute' : 'volume-high'} size={16} color="#fff" />
-      </Pressable>
+      {/* The mute button is in the card's rail (swipe-card): down here it sat under the
+          floating tab bar, where it couldn't be tapped. */}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   backdropDim: { backgroundColor: 'rgba(0,0,0,0.35)' },
-  muteBadge: {
-    position: 'absolute',
-    bottom: 16,
-    right: 16,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    borderRadius: 999,
-    padding: 8,
-  },
 });

@@ -190,6 +190,7 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
       const id = await createPost({
         id: c.postId,
         result: c.result,
+        gps: c.media.gps,
         extras: c.extraResults,
         caption: c.draft.caption,
         altText: c.draft.altText,
@@ -355,7 +356,7 @@ export function UploadManagerProvider({ children }: { children: ReactNode }) {
       abortRef.current?.();
       abortRef.current = null;
       ref.current = null;
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- belongs to another account
+       
       setComposition(null);
     }
   }, [user?.id]);

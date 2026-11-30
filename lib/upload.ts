@@ -60,6 +60,9 @@ export type PickedMedia = {
   fileName?: string;
   width?: number;
   height?: number;
+  /** Where the photo was taken (from the library), for suggesting its place. Only ever
+   *  sent as an approximate square. */
+  gps?: { latitude: number; longitude: number };
 };
 
 function fileSize(uri: string): number | null {
@@ -267,6 +270,8 @@ export type CreatePostInput = {
    *  finds the post it already created instead of publishing a second copy. */
   id?: string;
   result: PipelineResult;
+  /** The photo's own position when the pipeline's copy had none. */
+  gps?: { latitude: number; longitude: number } | null;
   /** Carousel extras (already pipeline-processed), in display order after the cover. */
   extras?: PipelineResult[];
   caption: string;
@@ -302,6 +307,7 @@ export async function createPost(input: CreatePostInput): Promise<string> {
   if (!uid) throw new UploadFailed('Not signed in.');
 
   const { result } = input;
+  const gps = result.suggestions.gps ?? input.gps ?? null;
   // With a client id, every step below is one atomic insert; a unique violation on retry
   // means that step already landed on an earlier attempt, so it is skipped.
   const alreadyDone = (e: { code?: string } | null) => !!input.id && e?.code === '23505';
@@ -326,8 +332,8 @@ export async function createPost(input: CreatePostInput): Promise<string> {
       // never its GPS. The DB keeps it only if it's near the picked area.
       // Place-tagged posts get theirs from the places function instead.
       location_fine:
-        input.attachLocation && !input.placeRef?.provider_place_id && result.suggestions.gps
-          ? fineCell(result.suggestions.gps.latitude, result.suggestions.gps.longitude)
+        input.attachLocation && !input.placeRef?.provider_place_id && gps
+          ? fineCell(gps.latitude, gps.longitude)
           : null,
       overlays: input.overlays ?? [],
     })
@@ -383,7 +389,6 @@ export async function createPost(input: CreatePostInput): Promise<string> {
   // Stage 3: with it goes the photo's ~300m square (never its GPS), which the
   // server keeps only if it's inside the venue — "which part of the park".
   if (input.attachLocation && input.placeRef?.provider_place_id) {
-    const gps = result.suggestions.gps;
     try {
       if (input.placeRef.provider === 'phixr') {
         // A place Phixr approved is already a venue: nothing to look up. The database

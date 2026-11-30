@@ -644,7 +644,7 @@ export default function ComposeScreen() {
           <LocationField
             attachLocation={draft.attachLocation}
             label={draft.locationLabel}
-            mediaGps={result?.suggestions.gps ?? null}
+            mediaGps={result?.suggestions.gps ?? media.gps ?? null}
             onChange={(v) => updateDraft(v)}
           />
 

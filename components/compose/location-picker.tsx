@@ -13,9 +13,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ReportFab } from '@/components/report-issue';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { Button } from '@/components/ui/button';
 import { useTheme } from '@/hooks/use-theme';
-import { nearbyPlaces, phixrPlaces, type NearbyPlace } from '@/lib/location';
+import { findPlaces, phixrPlaces, type NearbyPlace } from '@/lib/location';
 import { AppTextInput } from '@/components/ui/app-text';
+
+/** Where typed searches lean with no location: the middle of the UK. */
+const ANYWHERE = { lat: 53.48, lon: -2.24 };
 
 function distanceLabel(m: number | null): string | null {
   if (m == null) return null;
@@ -42,22 +46,33 @@ export function LocationPicker({
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<NearbyPlace[] | null>(null); // null = loading
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   // Fetch nearby on open, and re-query (debounced) as the search text changes.
   useEffect(() => {
-    if (!visible || !origin) return;
+    if (!visible) return;
+    const q = query.trim();
+    if (!origin && q.length < 2) return; // typed search only
+    const near = origin ?? ANYWHERE;
     let active = true;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- reset to the loading state before the (debounced) fetch
     setResults(null);
-    const q = query.trim();
+    setFailed(false);
     const t = setTimeout(
       () => {
         void Promise.all([
-          phixrPlaces(origin.lat, origin.lon, q || undefined),
-          nearbyPlaces(origin.lat, origin.lon, q || undefined),
-        ]).then(([ours, listed]) => {
-          if (active) setResults([...ours, ...listed]);
-        });
+          phixrPlaces(near.lat, near.lon, q || undefined),
+          findPlaces(near.lat, near.lon, q || undefined),
+        ])
+          .then(([ours, listed]) => {
+            if (active) setResults([...ours, ...listed]);
+          })
+          .catch(() => {
+            if (!active) return;
+            setFailed(true);
+            setResults([]);
+          });
       },
       q ? 350 : 0,
     );
@@ -65,7 +80,7 @@ export function LocationPicker({
       active = false;
       clearTimeout(t);
     };
-  }, [visible, origin, query]);
+  }, [visible, origin, query, attempt]);
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -96,7 +111,21 @@ export function LocationPicker({
           ) : null}
         </View>
 
-        {results === null ? (
+        {!origin && query.trim().length < 2 ? (
+          <View style={styles.center}>
+            <Ionicons name="search" size={36} color={theme.textSecondary} />
+            <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+              Search for a place, town or country. Turn on location to see what’s nearby.
+            </ThemedText>
+          </View>
+        ) : failed ? (
+          <View style={styles.center}>
+            <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+              Couldn’t search. Check your connection.
+            </ThemedText>
+            <Button title="Try again" variant="secondary" onPress={() => setAttempt((n) => n + 1)} />
+          </View>
+        ) : results === null ? (
           <View style={styles.center}>
             <ActivityIndicator color={theme.textSecondary} />
           </View>

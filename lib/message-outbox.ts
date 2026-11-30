@@ -1,7 +1,7 @@
 import * as Crypto from 'expo-crypto';
 
 import { isOnline, isPermanentServerError } from '@/lib/connectivity';
-import { discardOutboxFiles, keepForOutbox, outboxFileExists } from '@/lib/offline-files';
+import { currentUri, discardOutboxFiles, keepForOutbox, outboxFileExists } from '@/lib/offline-files';
 import { getPrivate, setPrivate } from '@/lib/private-store';
 import { supabase } from '@/lib/supabase';
 import { UploadFailed, UploadRejected, uploadToPipeline } from '@/lib/upload';
@@ -69,6 +69,7 @@ export class MessageOutbox {
     }
     // Anything that was mid-send when the app closed goes back in line.
     this.items = this.items
+      .map((m) => (m.mediaUri ? { ...m, mediaUri: currentUri(m.mediaUri) } : m))
       .map((m) => (m.status === 'sending' ? { ...m, status: 'waiting' as const } : m))
       .filter((m) => !(m.status === 'sent' && Date.now() - (m.sentAt ?? 0) > SENT_LINGER_MS));
     await this.persist();

@@ -3,7 +3,7 @@
    "don't mutate" heuristic doesn't model shared values. */
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -35,6 +35,7 @@ import { useAuth } from '@/lib/auth-context';
 import { FormMessage } from '@/components/ui/form-message';
 import { parseCommentMedia } from '@/lib/comment-media';
 import { confirm } from '@/lib/confirm';
+import { LeaveSheetContext, type LeaveSheet } from '@/lib/leave-sheet';
 import { useAndroidBack } from '@/lib/use-android-back';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { useComments } from '@/lib/use-comments';
@@ -116,14 +117,24 @@ export function CommentSheet({
     opacity: interpolate(translateY.value, [0, sheetHeight], [1, 0], Extrapolation.CLAMP),
   }));
 
+  // A link inside closes this first (and the pop-up it's in, if any).
+  const outer = useContext(LeaveSheetContext);
+  const leave = useCallback<LeaveSheet>(
+    (go) => {
+      dismiss();
+      if (outer) outer(go);
+      else go();
+    },
+    [dismiss, outer],
+  );
+
   // --- action handlers -------------------------------------------------------
   const openProfile = useCallback(
     (handle: string) => {
       // Open the profile and close the sheet behind it (animated dismiss → onClose).
-      router.push({ pathname: '/u/[handle]', params: { handle } });
-      dismiss();
+      leave(() => router.push({ pathname: '/u/[handle]', params: { handle } }));
     },
-    [router, dismiss],
+    [router, leave],
   );
 
   const onMore = useCallback((comment: CommentView) => setMoreTarget(comment), []);
@@ -219,6 +230,7 @@ export function CommentSheet({
       : null;
 
   return (
+    <LeaveSheetContext.Provider value={leave}>
     <Modal transparent visible animationType="none" onRequestClose={dismiss}>
       <GestureHandlerRootView style={styles.flex}>
         <View style={styles.overlay}>
@@ -348,7 +360,7 @@ export function CommentSheet({
               }
             },
           })),
-          { label: 'Review Community Guidelines', onPress: () => router.push('/legal/guidelines') },
+          { label: 'Review Community Guidelines', onPress: () => leave(() => router.push('/legal/guidelines')) },
         ]}
         onClose={() => setReportTarget(null)}
       />
@@ -357,6 +369,7 @@ export function CommentSheet({
       {/* A <Modal> is its own native window, so the app-wide button can't reach here. */}
       <ReportFab />
     </Modal>
+    </LeaveSheetContext.Provider>
   );
 }
 

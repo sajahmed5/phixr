@@ -18,12 +18,14 @@ export default function EditScreen() {
   const router = useRouter();
   const { profile } = useAuth();
   const { begin } = useUpload();
-  const { uri, target, type, w, h } = useLocalSearchParams<{
+  const { uri, target, type, w, h, lat, lon } = useLocalSearchParams<{
     uri: string;
     target?: string;
     type?: string;
     w?: string;
     h?: string;
+    lat?: string;
+    lon?: string;
   }>();
   const isVideo = type === 'video';
   const aspect = w && h && Number(h) > 0 ? Number(w) / Number(h) : undefined;
@@ -54,6 +56,8 @@ export default function EditScreen() {
         fileName: 'edited.jpg',
         width: media.width,
         height: media.height,
+        // Editing makes a new file without it.
+        ...(lat && lon ? { gps: { latitude: Number(lat), longitude: Number(lon) } } : {}),
       };
       if (target === 'story') {
         router.replace({ pathname: '/story/create', params: { uri: media.uri, type: 'image' } });
@@ -62,7 +66,7 @@ export default function EditScreen() {
       begin(picked, { visibility: profile?.is_private ? 'private' : 'public' });
       router.replace('/compose');
     },
-    [target, begin, profile?.is_private, router],
+    [target, begin, profile?.is_private, router, lat, lon],
   );
 
   // The editor is Skia-based and isn't wired for web (CanvasKit), so on web we pass the

@@ -39,6 +39,20 @@ export function keepForOutbox(itemId: string, index: number, uri: string, type: 
   }
 }
 
+/**
+ * Where a kept file is now. Installing an update can move the app's folder (iPhone), which
+ * leaves the saved full path pointing at nothing.
+ */
+export function currentUri(uri: string): string {
+  const at = uri.lastIndexOf(`/${ROOT}/`);
+  if (!uri.startsWith('file://') || at < 0) return uri;
+  try {
+    return new File(Paths.document, ROOT, ...uri.slice(at + ROOT.length + 2).split('/')).uri;
+  } catch {
+    return uri;
+  }
+}
+
 /** Delete everything kept for this outbox item. Safe to call more than once. */
 export function discardOutboxFiles(itemId: string): void {
   try {
