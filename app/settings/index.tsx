@@ -32,6 +32,7 @@ import {
 import { useAuth } from '@/lib/auth-context';
 import { isBusinessProfile } from '@/lib/account-type';
 import { confirm, notify } from '@/lib/confirm';
+import { askSignOutScope } from '@/lib/sign-out';
 import { isSimulatingOffline, setSimulatedOffline } from '@/lib/connectivity';
 import {
   getThemePreference,
@@ -70,6 +71,12 @@ export default function SettingsScreen() {
   const [prefs, setPrefs] = useState<NotificationPrefs | null>(null);
   const [shareUsage, setShareUsage] = useState(!analytics.isOptedOut());
   const [busy, setBusy] = useState<string | null>(null);
+
+  async function onSignOut() {
+    const scope = await askSignOutScope(profile?.handle);
+    if (!scope) return;
+    await signOut(scope).catch((e: Error) => notify('Not signed out', e.message));
+  }
 
   async function toggleUsage(v: boolean) {
     setShareUsage(v);
@@ -437,7 +444,7 @@ export default function SettingsScreen() {
             onPress={onExport}
             busy={busy === 'export'}
           />
-          <LinkRow icon="log-out-outline" label="Sign out" onPress={() => signOut()} />
+          <LinkRow icon="log-out-outline" label="Sign out" onPress={() => void onSignOut()} />
           <LinkRow
             icon="log-out-outline"
             label="Sign out of all accounts"
