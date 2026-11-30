@@ -330,6 +330,7 @@ export default function SearchScreen() {
       <View
         style={[
           styles.searchBar,
+          styles.searchBarGrow,
           { backgroundColor: theme.backgroundElement, borderColor: searching ? BRAND.accent : theme.border },
         ]}>
         <Ionicons name="search" size={18} color={BRAND.accent} />
@@ -1146,7 +1147,7 @@ function PlaceSearchSheet({
         <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: 10, marginBottom: 8 }}>
           Or search somewhere you&apos;re not — a city or area.
         </ThemedText>
-        <View style={[styles.searchBar, { backgroundColor: theme.backgroundElement, borderColor: theme.border, marginHorizontal: 0 }]}>
+        <View style={[styles.searchBar, { backgroundColor: theme.backgroundElement, borderColor: theme.border, marginVertical: 10 }]}>
           <Ionicons name="location-outline" size={18} color={theme.textSecondary} />
           <AppTextInput
             value={q}
@@ -1371,8 +1372,9 @@ const styles = StyleSheet.create({
   heroTitle: { fontSize: 26, lineHeight: 32 },
   searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, margin: 12, marginBottom: 8 },
   cancel: { paddingVertical: 6 },
+  // Shared with the Change location sheet, which stacks it in a column: no flex here.
+  searchBarGrow: { flex: 1 },
   searchBar: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
