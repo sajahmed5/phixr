@@ -46,7 +46,7 @@ import { NameWithTick } from '@/components/ui/tick';
 
 const { width: W, height: H } = Dimensions.get('window');
 const IMAGE_MS = 5000;
-const MAX_VIDEO_MS = 15000;
+const MAX_VIDEO_MS = 30000;
 
 export default function StoryViewerScreen() {
   const { userId, ids } = useLocalSearchParams<{ userId: string; ids?: string }>();

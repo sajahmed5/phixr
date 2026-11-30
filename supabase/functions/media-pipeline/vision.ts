@@ -130,6 +130,69 @@ export async function scanAndLabel(displayJpeg: Uint8Array): Promise<VisionResul
   return { provider: 'google', decision, reason, scores, labels, landmarks };
 }
 
+/** Vision takes at most 16 pictures in one request. */
+const BATCH = 16;
+
+export type FrameVerdict = { decision: 'reject' | 'flag' | 'approve'; reason: string | null };
+
+/**
+ * A whole video's safety check, from pictures taken all through it. One bad picture alone
+ * holds the post for a person to look at (a single odd frame can be a mistake); two or more
+ * refuse it. Anything that couldn't be checked is held, never approved.
+ */
+export function decideFrames(each: FrameVerdict[]): FrameVerdict {
+  const rejected = each.filter((f) => f.decision === 'reject');
+  if (rejected.length >= 2) return rejected[0];
+  if (rejected.length === 1 || each.some((f) => f.decision === 'flag')) return { decision: 'flag', reason: null };
+  return each.length > 0 ? { decision: 'approve', reason: null } : { decision: 'flag', reason: null };
+}
+
+export async function scanFrames(frames: string[]): Promise<FrameVerdict> {
+  if (frames.length === 0 || config.visionProvider === 'none' || !config.googleVisionApiKey) {
+    return { decision: 'flag', reason: null };
+  }
+  const url = `https://vision.googleapis.com/v1/images:annotate?key=${config.googleVisionApiKey}`;
+  const batches: string[][] = [];
+  for (let i = 0; i < frames.length; i += BATCH) batches.push(frames.slice(i, i + BATCH));
+  const each = (await Promise.all(batches.map(async (batch): Promise<FrameVerdict[]> => {
+    const unchecked = batch.map(() => ({ decision: 'flag' as const, reason: null }));
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          requests: batch.map((content) => ({
+            image: { content },
+            features: [{ type: 'SAFE_SEARCH_DETECTION' }, { type: 'LABEL_DETECTION', maxResults: 15 }],
+          })),
+        }),
+      });
+      if (!res.ok) return unchecked;
+      const responses = ((await res.json())?.responses ?? []) as Record<string, never>[];
+      return batch.map((_, i) => {
+        const r = responses[i] as unknown as {
+          safeSearchAnnotation?: Record<string, string>;
+          labelAnnotations?: { description?: string; score?: number }[];
+        } | undefined;
+        const ss = r?.safeSearchAnnotation;
+        if (!ss) return { decision: 'flag' as const, reason: null };
+        return decide(
+          { adult: LIKELIHOOD[ss.adult] ?? 0, racy: LIKELIHOOD[ss.racy] ?? 0, violence: LIKELIHOOD[ss.violence] ?? 0 },
+          seesPerson(r?.labelAnnotations ?? []),
+        );
+      });
+    } catch {
+      return unchecked;
+    }
+  }))).flat();
+  const verdict = decideFrames(each);
+  if (verdict.decision !== 'approve') {
+    const n = (d: string) => each.filter((f) => f.decision === d).length;
+    console.log(`[media-pipeline] video frames ${verdict.decision}: ${n('reject')} reject, ${n('flag')} flag of ${each.length}`);
+  }
+  return verdict;
+}
+
 function base64Encode(bytes: Uint8Array): string {
   let bin = '';
   const chunk = 0x8000;

@@ -28,6 +28,7 @@ import type { PickedMedia } from '@/lib/upload';
 import { useUpload } from '@/lib/upload-manager';
 
 const MAX_VIDEO_MS = 60_000;
+const MAX_STORY_MS = 30_000;
 const FOCUS_SIZE = 72;
 const CAMERA_VIDEO_BITRATE = 5_000_000;
 
@@ -254,8 +255,8 @@ export default function CameraScreen() {
   const startRecording = useCallback(async () => {
     if (!cameraRef.current || recording) return;
     if (!micPerm?.granted) await requestMic();
-    // Stories cap video at 15s; posts at 60s.
-    const videoMaxMs = target === 'story' ? 15_000 : MAX_VIDEO_MS;
+    // Stories cap video at 30s; posts at 60s.
+    const videoMaxMs = target === 'story' ? MAX_STORY_MS : MAX_VIDEO_MS;
     setRecording(true);
     recStart.current = Date.now();
     recTimer.current = setInterval(() => {
@@ -443,7 +444,7 @@ export default function CameraScreen() {
         <View style={[styles.recPill, { top: insets.top + 60 }]}>
           <View style={styles.recDot} />
           <ThemedText type="small" style={styles.recText}>
-            {Math.ceil((recProgress * (target === 'story' ? 15_000 : MAX_VIDEO_MS)) / 1000)}s /{' '}
+            {Math.ceil((recProgress * (target === 'story' ? MAX_STORY_MS : MAX_VIDEO_MS)) / 1000)}s /{' '}
             {target === 'story' ? 15 : 60}s
           </ThemedText>
         </View>
@@ -530,7 +531,7 @@ export default function CameraScreen() {
           {mode === 'video'
             ? recording
               ? 'Tap to stop'
-              : 'Tap to record · 60s max'
+              : `Tap to record · ${target === 'story' ? 30 : 60}s max`
             : 'Tap to capture'}
         </ThemedText>
       </View>
@@ -576,7 +577,7 @@ async function pickFromLibrary(
     });
     if (res.canceled || !res.assets?.length) return;
     // Checked before anything is uploaded.
-    const limit = allowMultiple ? 60 : 15;
+    const limit = (allowMultiple ? MAX_VIDEO_MS : MAX_STORY_MS) / 1000;
     const assets = res.assets.filter((a) => a.type !== 'video' || !a.duration || a.duration / 1000 <= limit + 0.5);
     if (assets.length < res.assets.length) {
       Alert.alert(
