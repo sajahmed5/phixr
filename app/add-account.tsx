@@ -1,6 +1,7 @@
+import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -11,6 +12,10 @@ import { listAccounts } from '@/lib/accounts';
 import { useAuth } from '@/lib/auth-context';
 import { getClientSettings, settingNumber } from '@/lib/settings';
 import { supabase } from '@/lib/supabase';
+import { useCooldown } from '@/lib/use-cooldown';
+import { validateEmail } from '@/lib/validation';
+
+const RESET_COOLDOWN_SECONDS = 60;
 
 /**
  * Part 11: add another account to this device. Signing in here does NOT
@@ -20,11 +25,13 @@ import { supabase } from '@/lib/supabase';
  */
 export default function AddAccountScreen() {
   const router = useRouter();
-  const { reload } = useAuth();
+  const { reload, sendPasswordReset } = useAuth();
+  const cooldown = useCooldown();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
 
   const guardLimit = async (): Promise<boolean> => {
     const [accounts, settings] = await Promise.all([listAccounts(), getClientSettings()]);
@@ -40,6 +47,7 @@ export default function AddAccountScreen() {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setResetSent(false);
     try {
       if (!(await guardLimit())) return;
       const existing = await listAccounts();
@@ -58,6 +66,31 @@ export default function AddAccountScreen() {
       }
       reload();
       router.dismissTo('/');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // The sign-in screen's "Forgot password" page is off limits while signed in (the auth
+  // guard sends you home), so the reset email is sent from here. The emailed link opens
+  // /reset-password, which signs this device in to that account; the current account
+  // stays in the device vault.
+  const forgotPassword = async () => {
+    if (busy || cooldown.active) return;
+    setError(null);
+    setResetSent(false);
+    if (validateEmail(email)) {
+      setError('Enter the account’s email above, then tap Forgot password.');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (!(await guardLimit())) return;
+      const { error: err } = await sendPasswordReset(email, Linking.createURL('/reset-password'));
+      cooldown.start(RESET_COOLDOWN_SECONDS);
+      if (err) setError(err.message);
+      // Non-enumerating: don't reveal whether the address has an account.
+      else setResetSent(true);
     } finally {
       setBusy(false);
     }
@@ -99,7 +132,24 @@ export default function AddAccountScreen() {
           value={password}
           onChangeText={setPassword}
         />
+        <Pressable
+          onPress={() => void forgotPassword()}
+          disabled={busy || cooldown.active}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityState={{ disabled: busy || cooldown.active }}
+          style={styles.forgot}>
+          <ThemedText type="linkPrimary">
+            {cooldown.active ? `Send again in ${cooldown.remaining}s` : 'Forgot password?'}
+          </ThemedText>
+        </Pressable>
         {error ? <FormMessage tone="error">{error}</FormMessage> : null}
+        {resetSent ? (
+          <FormMessage tone="success">
+            If an account exists for that address, a reset link is on its way. Open it on this
+            phone to choose a new password.
+          </FormMessage>
+        ) : null}
         <Button
           title={busy ? 'Signing in…' : 'Sign in'}
           onPress={signInExisting}
@@ -114,4 +164,5 @@ export default function AddAccountScreen() {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   body: { padding: 20, gap: 14 },
+  forgot: { alignSelf: 'flex-end' },
 });
