@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { withLocationLabels, type DeckCard, type FetchBatch } from '@/lib/deck';
-import { resolveThumbMedia } from '@/lib/media';
+import { resolveThumbMedia, signMediaPaths } from '@/lib/media';
 import { getCurrentCoords } from '@/lib/location';
 import { supabase } from '@/lib/supabase';
 
@@ -440,4 +440,27 @@ export async function clearRecentSearches(): Promise<void> {
   } catch {
     /* best-effort */
   }
+}
+
+// ---- #110: interest bubbles on the Search page --------------------------------
+export type ExploreInterest = { name: string; post_count: number; thumb: string | null };
+
+/**
+ * The interest bubbles (Food, Pets, Travel …): the team's list (platform setting
+ * explore_interests), each with one of its best-liked public photos — a different
+ * photo per bubble where possible, since one post often carries several of these tags.
+ */
+export async function getExploreInterests(limit = 10): Promise<ExploreInterest[]> {
+  const { data, error } = await supabase.rpc('get_explore_interests', { _limit: limit });
+  if (error) throw error;
+  const rows = (data ?? []) as { name: string; post_count: number; thumbnail_urls: string[] | null }[];
+  const used = new Set<string>();
+  const picked = rows.map((r) => {
+    const options = r.thumbnail_urls ?? [];
+    const path = options.find((t) => !used.has(t)) ?? options[0] ?? null;
+    if (path) used.add(path);
+    return { name: r.name, post_count: r.post_count, path };
+  });
+  const signed = await signMediaPaths(picked.map((p) => p.path).filter((p): p is string => !!p));
+  return picked.map((p) => ({ name: p.name, post_count: p.post_count, thumb: p.path ? (signed.get(p.path) ?? p.path) : null }));
 }

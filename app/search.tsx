@@ -1,13 +1,15 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router } from 'expo-router';
+import { router, Stack } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
   Keyboard,
   Pressable,
+  ScrollView,
   StyleSheet,
+  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -28,6 +30,7 @@ import {
   clearRecentSearches,
   followAccount,
   geocodePlaces,
+  getExploreInterests,
   getRecentSearches,
   getSearchSettings,
   resetSearchCenter,
@@ -44,6 +47,7 @@ import {
   trendingTags,
   unfollowAccount,
   type AccountHit,
+  type ExploreInterest,
   type GeoPlace,
   type RecentSearch,
   categoryParam,
@@ -64,6 +68,18 @@ const MODES: { key: SearchMode; label: string }[] = [
   { key: 'accounts', label: 'Accounts' },
 ];
 const RADII = [1, 5, 10, 25, 50];
+/** #110: photo grid — square tiles with soft corners, a small gap and side margin. */
+const TILE_GAP = 4;
+const GRID_PAD = 4;
+
+/** Horizontal row for the interest bubbles. */
+function ScrollViewH({ children }: { children: React.ReactNode }) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.bubbles}>
+      {children}
+    </ScrollView>
+  );
+}
 
 export default function SearchScreen() {
   const theme = useTheme();
@@ -91,6 +107,12 @@ export default function SearchScreen() {
   const category = useMemo(() => categoryParam(chips), [chips]);
   const [localView, setLocalView] = useState<'grid' | 'map'>('grid');
   const [sponsored, setSponsored] = useState<SponsoredResult[]>([]);
+  // #110: the page rests on "Search & Discover" (interests + Trending). Tapping the
+  // box switches to searching: Cancel, the Food / Drink / Shops / Things to do chips
+  // and recent searches. It stays in that state until Cancel, so a tap below the box
+  // (which puts the keyboard away, #112) doesn't snap the page back.
+  const [active, setActive] = useState(false);
+  const inputRef = useRef<TextInput>(null);
 
   const runId = useRef(0); // guards against out-of-order (cancels stale responses)
   const offset = useRef(0);
@@ -275,14 +297,42 @@ export default function SearchScreen() {
   // #90: the Local map opens with nothing typed too — browse the area, most popular
   // places first. Recents only stand in for the grid.
   const mapOpen = mode === 'local' && localView === 'map';
-  const showRecents = noQuery && !mapOpen && mode !== 'tags' && recents.length > 0;
+  const searching = active || query.length > 0 || chips.length > 0;
+  const showRecents = searching && noQuery && !mapOpen && mode !== 'tags' && recents.length > 0;
+
+  const cancelSearch = () => {
+    setQuery('');
+    setChips([]);
+    setActive(false);
+    inputRef.current?.blur();
+    Keyboard.dismiss();
+  };
 
   return (
     <ThemedView style={{ flex: 1 }}>
+      <Stack.Screen options={{ title: '' }} />
+      {!searching ? (
+        <View style={styles.hero}>
+          <ThemedText type="subtitle" style={styles.heroTitle}>
+            Search &amp; <ThemedText type="subtitle" style={[styles.heroTitle, { color: BRAND.accent }]}>Discover</ThemedText>
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            People, posts, places and interests
+          </ThemedText>
+        </View>
+      ) : null}
+
       {/* Search field */}
-      <View style={[styles.searchBar, { backgroundColor: theme.backgroundElement, borderColor: theme.border }]}>
-        <Ionicons name="search" size={18} color={theme.textSecondary} />
+      <View style={styles.searchRow}>
+      <View
+        style={[
+          styles.searchBar,
+          { backgroundColor: theme.backgroundElement, borderColor: searching ? BRAND.accent : theme.border },
+        ]}>
+        <Ionicons name="search" size={18} color={BRAND.accent} />
         <AppTextInput
+          ref={inputRef}
+          onFocus={() => setActive(true)}
           value={query}
           onChangeText={setQuery}
           onSubmitEditing={remember}
@@ -301,6 +351,14 @@ export default function SearchScreen() {
             <Ionicons name="close-circle" size={18} color={theme.textSecondary} />
           </Pressable>
         ) : null}
+      </View>
+      {searching ? (
+        <Pressable onPress={cancelSearch} hitSlop={8} accessibilityRole="button" style={styles.cancel}>
+          <ThemedText type="small" style={{ color: BRAND.accent, fontWeight: '600' }}>
+            Cancel
+          </ThemedText>
+        </Pressable>
+      ) : null}
       </View>
 
       {/* #112: any touch below the search box (map, grid, chips, recents) puts the
@@ -340,11 +398,14 @@ export default function SearchScreen() {
             void runSearch();
           }}
           onUseMine={() => void goToMyLocation()}
+          localView={localView}
+          onToggleView={() => setLocalView((v) => (v === 'grid' ? 'map' : 'grid'))}
         />
       ) : null}
 
-      {/* Part 7A/7B: category chips + Grid/Map toggle (Local). */}
-      {mode === 'local' || mode === 'worldwide' ? (
+      {/* Part 7A: category chips — only while searching (#110). The Local Map/Grid
+          toggle lives on the location card, so it's always there. */}
+      {searching && (mode === 'local' || mode === 'worldwide') ? (
         <View style={styles.filterRow}>
           {SEARCH_CATEGORIES.map((c) => {
             const on = chips.includes(c.key);
@@ -365,18 +426,6 @@ export default function SearchScreen() {
               </Pressable>
             );
           })}
-          {mode === 'local' ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={localView === 'grid' ? 'Show map' : 'Show grid'}
-              onPress={() => setLocalView((v) => (v === 'grid' ? 'map' : 'grid'))}
-              style={[styles.filterChip, styles.mapToggle, { borderColor: theme.border }]}>
-              <Ionicons name={localView === 'grid' ? 'map-outline' : 'grid-outline'} size={14} color={theme.textSecondary} />
-              <ThemedText type="small" style={{ color: theme.textSecondary, fontWeight: '600' }}>
-                {localView === 'grid' ? 'Map' : 'Grid'}
-              </ThemedText>
-            </Pressable>
-          ) : null}
         </View>
       ) : null}
 
@@ -482,6 +531,7 @@ export default function SearchScreen() {
           data={posts}
           related={mode === 'worldwide' ? related : []}
           empty={noQuery}
+          showInterests={!searching}
           mode={mode}
           localReady={mode !== 'local' || !!(settings && (settings.center_label || settings.has_actual_location))}
           onOpen={openDeck}
@@ -534,12 +584,16 @@ function RelocationBar({
   onReset,
   onRadius,
   onUseMine,
+  localView,
+  onToggleView,
 }: {
   settings: SearchSettings | null;
   onOpen: () => void;
   onReset: () => void;
   onRadius: (miles: number) => void;
   onUseMine: () => void;
+  localView: 'grid' | 'map';
+  onToggleView: () => void;
 }) {
   const theme = useTheme();
   const relocated = !!settings?.center_label;
@@ -587,6 +641,16 @@ function RelocationBar({
             </Pressable>
           );
         })}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={localView === 'grid' ? 'Show map' : 'Show grid'}
+          onPress={onToggleView}
+          style={[styles.chip, styles.mapToggle, { borderColor: theme.border }]}>
+          <Ionicons name={localView === 'grid' ? 'map-outline' : 'grid-outline'} size={14} color={theme.textSecondary} />
+          <ThemedText type="small" style={{ color: theme.textSecondary, fontWeight: '600' }}>
+            {localView === 'grid' ? 'Map' : 'Grid'}
+          </ThemedText>
+        </Pressable>
       </View>
     </View>
   );
@@ -797,6 +861,7 @@ function PostsGrid({
   data,
   related,
   empty,
+  showInterests,
   mode,
   localReady,
   onOpen,
@@ -808,6 +873,8 @@ function PostsGrid({
   data: SearchPost[];
   related: AccountHit[];
   empty: boolean;
+  /** #110: the interest bubbles show while resting, not while searching. */
+  showInterests: boolean;
   mode: SearchMode;
   localReady: boolean;
   onOpen: (start: number) => void;
@@ -818,7 +885,7 @@ function PostsGrid({
 }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
-  const cell = Math.floor((width - 4) / 3);
+  const cell = Math.floor((width - GRID_PAD * 2) / 3);
 
   // #73: Local results lead with PLACES. Posts tagged at a venue group under a
   // venue card — a hidden gem surfaces because customers tagged it, whether or
@@ -863,7 +930,7 @@ function PostsGrid({
   if (empty) {
     // No query → a "discover" grid of popular posts (ranked by your tag interests +
     // recent popularity), so Worldwide/Local aren't blank before you type.
-    return <DiscoverGrid bottomInset={bottomInset} />;
+    return <DiscoverGrid bottomInset={bottomInset} showInterests={showInterests} />;
   }
   if (data.length === 0) {
     return <EmptyState icon="sad-outline" text="No posts match that." />;
@@ -876,7 +943,7 @@ function PostsGrid({
       numColumns={3}
       keyExtractor={(p) => p.id}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingBottom: bottomInset + 16 }}
+      contentContainerStyle={{ paddingBottom: bottomInset + 16, paddingHorizontal: GRID_PAD }}
       ListHeaderComponent={
         <View>
           {related.length > 0 ? (
@@ -955,7 +1022,7 @@ function PostsGrid({
         </View>
       }
       renderItem={({ item }) => (
-        <Pressable onPress={() => onOpen(data.indexOf(item))} style={{ width: cell, height: cell, padding: 1 }}>
+        <Pressable onPress={() => onOpen(data.indexOf(item))} style={{ width: cell, height: cell, padding: TILE_GAP / 2 }}>
           <Image source={mediaSource(item.thumbnail_url)} style={styles.gridImg} contentFit="cover" recyclingKey={item.id} />
           {item.media_type === 'video' ? (
             <View style={styles.playBadge}>
@@ -1104,11 +1171,22 @@ function PlaceSearchSheet({
  * so it's ranked by the viewer's top tags and automatically broadened (via the explore
  * pool) toward fresh/unrelated content when there's little tag-matched material.
  */
-function DiscoverGrid({ bottomInset }: { bottomInset: number }) {
+function DiscoverGrid({ bottomInset, showInterests }: { bottomInset: number; showInterests: boolean }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
-  const cell = Math.floor((width - 4) / 3);
+  const cell = Math.floor((width - GRID_PAD * 2) / 3);
   const [items, setItems] = useState<DeckCard[] | null>(null);
+  // #110: interest bubbles above Trending.
+  const [interests, setInterests] = useState<ExploreInterest[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void getExploreInterests(10)
+      .then((rows) => alive && setInterests(rows))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -1144,16 +1222,42 @@ function DiscoverGrid({ bottomInset }: { bottomInset: number }) {
       numColumns={3}
       keyExtractor={(p) => p.id}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingBottom: bottomInset + 16 }}
+      contentContainerStyle={{ paddingBottom: bottomInset + 16, paddingHorizontal: GRID_PAD }}
       ListHeaderComponent={
-        <View style={styles.sectionHead}>
-          <ThemedText type="smallBold" themeColor="textSecondary">
-            POPULAR RIGHT NOW
-          </ThemedText>
+        <View>
+          {showInterests && interests.length > 0 ? (
+            <ScrollViewH>
+              {interests.map((it) => (
+                <Pressable
+                  key={it.name}
+                  onPress={() => router.push({ pathname: '/tag/[name]', params: { name: it.name } })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${it.name}, ${it.post_count} posts`}
+                  style={styles.bubble}>
+                  <View style={[styles.bubbleRing, { borderColor: BRAND.accent }]}>
+                    {it.thumb ? (
+                      <Image source={mediaSource(it.thumb)} style={styles.bubbleImg} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.bubbleImg, { backgroundColor: theme.backgroundElement }]} />
+                    )}
+                  </View>
+                  <ThemedText type="small" numberOfLines={1} style={styles.bubbleLabel}>
+                    {it.name.replace(/^\w/, (c) => c.toUpperCase())}
+                  </ThemedText>
+                </Pressable>
+              ))}
+            </ScrollViewH>
+          ) : null}
+          <View style={styles.trendHead}>
+            <Ionicons name="trending-up" size={18} color={BRAND.accent} />
+            <ThemedText type="smallBold" style={styles.trendTitle}>
+              Trending on Phixr
+            </ThemedText>
+          </View>
         </View>
       }
       renderItem={({ item }) => (
-        <Pressable onPress={() => router.push(`/post/${item.id}`)} style={{ width: cell, height: cell, padding: 1 }}>
+        <Pressable onPress={() => router.push(`/post/${item.id}`)} style={{ width: cell, height: cell, padding: TILE_GAP / 2 }}>
           <Image source={mediaSource(item.thumbnail_url)} style={styles.gridImg} contentFit="cover" recyclingKey={item.id} />
           {item.media_type === 'video' ? (
             <View style={styles.playBadge}>
@@ -1179,17 +1283,27 @@ function EmptyState({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text
 }
 
 const styles = StyleSheet.create({
+  hero: { paddingHorizontal: 14, paddingTop: 6, gap: 2 },
+  heroTitle: { fontSize: 26, lineHeight: 32 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 12, margin: 12, marginBottom: 8 },
+  cancel: { paddingVertical: 6 },
   searchBar: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    margin: 12,
-    marginBottom: 8,
     paddingHorizontal: 12,
     height: 42,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
   },
+  bubbles: { gap: 14, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 4 },
+  bubble: { alignItems: 'center', width: 70, gap: 4 },
+  bubbleRing: { width: 66, height: 66, borderRadius: 33, borderWidth: 2, padding: 2 },
+  bubbleImg: { width: '100%', height: '100%', borderRadius: 31 },
+  bubbleLabel: { fontSize: 12, lineHeight: 16 },
+  trendHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingTop: 14, paddingBottom: 8 },
+  trendTitle: { fontSize: 16, lineHeight: 22 },
   input: { flex: 1, fontSize: 15, paddingVertical: 0 },
   toggles: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, marginBottom: 8 },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, paddingBottom: 8, alignItems: 'center' },
@@ -1217,7 +1331,8 @@ const styles = StyleSheet.create({
   tagRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth },
   tagIcon: { width: 40, height: 40, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   discoverLoading: { padding: 48, alignItems: 'center' },
-  gridImg: { flex: 1, borderRadius: 2, backgroundColor: '#222' },
+  // #110: square tiles with softer corners.
+  gridImg: { flex: 1, borderRadius: 10, backgroundColor: '#222' },
   gridLocBadge: {
     position: 'absolute',
     left: 4,
