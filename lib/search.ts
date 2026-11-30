@@ -269,6 +269,22 @@ export async function searchPosts(
 }
 
 /**
+ * #110 follow-up: Local's "Trending near you" — the Local ranking (quality, likes,
+ * distance, freshness) over everything within your search radius, nothing typed.
+ */
+export async function getLocalTrending(limit = 30): Promise<SearchPost[]> {
+  const { data, error } = await supabase.rpc('search_posts_local', {
+    _q: '',
+    _limit: limit,
+    _offset: 0,
+    _category: null,
+    _browse: true,
+  });
+  if (error) throw error;
+  return (await resolveThumbMedia((data ?? []) as DeckCard[])) as SearchPost[];
+}
+
+/**
  * A deck fetcher seeded from a search: paginates the same result set the grid
  * showed so tapping a result opens a swipe deck. Returns raw cards (useDeck
  * resolves media). Stateful offset in a closure — build once per (mode,q,tag).

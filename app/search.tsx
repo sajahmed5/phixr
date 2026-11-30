@@ -31,6 +31,7 @@ import {
   followAccount,
   geocodePlaces,
   getExploreInterests,
+  getLocalTrending,
   getRecentSearches,
   getSearchSettings,
   resetSearchCenter,
@@ -532,6 +533,8 @@ export default function SearchScreen() {
           related={mode === 'worldwide' ? related : []}
           empty={noQuery}
           showInterests={!searching}
+          // Local's Trending reloads when you move the search or change the radius.
+          trendingKey={mode === 'local' ? `local-${settings?.center_label ?? ''}-${settings?.radius_miles ?? ''}-${frameNonce}` : 'world'}
           mode={mode}
           localReady={mode !== 'local' || !!(settings && (settings.center_label || settings.has_actual_location))}
           onOpen={openDeck}
@@ -862,6 +865,7 @@ function PostsGrid({
   related,
   empty,
   showInterests,
+  trendingKey,
   mode,
   localReady,
   onOpen,
@@ -875,6 +879,8 @@ function PostsGrid({
   empty: boolean;
   /** #110: the interest bubbles show while resting, not while searching. */
   showInterests: boolean;
+  /** Changes when Local's search centre or radius changes, so Trending reloads. */
+  trendingKey: string;
   mode: SearchMode;
   localReady: boolean;
   onOpen: (start: number) => void;
@@ -930,7 +936,14 @@ function PostsGrid({
   if (empty) {
     // No query → a "discover" grid of popular posts (ranked by your tag interests +
     // recent popularity), so Worldwide/Local aren't blank before you type.
-    return <DiscoverGrid bottomInset={bottomInset} showInterests={showInterests} />;
+    return (
+      <DiscoverGrid
+        key={trendingKey}
+        bottomInset={bottomInset}
+        showInterests={showInterests}
+        local={mode === 'local'}
+      />
+    );
   }
   if (data.length === 0) {
     return <EmptyState icon="sad-outline" text="No posts match that." />;
@@ -1171,11 +1184,22 @@ function PlaceSearchSheet({
  * so it's ranked by the viewer's top tags and automatically broadened (via the explore
  * pool) toward fresh/unrelated content when there's little tag-matched material.
  */
-function DiscoverGrid({ bottomInset, showInterests }: { bottomInset: number; showInterests: boolean }) {
+function DiscoverGrid({
+  bottomInset,
+  showInterests,
+  local,
+}: {
+  bottomInset: number;
+  showInterests: boolean;
+  /** Local: posts near your search location first ("Trending near you"). */
+  local: boolean;
+}) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const cell = Math.floor((width - GRID_PAD * 2) / 3);
   const [items, setItems] = useState<DeckCard[] | null>(null);
+  // Local with nothing nearby falls back to the app-wide list (and says so).
+  const [nearby, setNearby] = useState(false);
   // #110: interest bubbles above Trending.
   const [interests, setInterests] = useState<ExploreInterest[]>([]);
   useEffect(() => {
@@ -1192,6 +1216,16 @@ function DiscoverGrid({ bottomInset, showInterests }: { bottomInset: number; sho
     let active = true;
     (async () => {
       try {
+        if (local) {
+          const near = await getLocalTrending(30).catch(() => [] as SearchPost[]);
+          if (near.length > 0) {
+            if (active) {
+              setNearby(true);
+              setItems(near);
+            }
+            return;
+          }
+        }
         // Thumbnail-only: the discover grid never renders full-bleed media or carousels.
         const batch = await resolveThumbMedia(await fetchDiscover(30));
         if (active) setItems(batch);
@@ -1202,7 +1236,7 @@ function DiscoverGrid({ bottomInset, showInterests }: { bottomInset: number; sho
     return () => {
       active = false;
     };
-  }, []);
+  }, [local]);
 
   if (items === null) {
     return (
@@ -1251,9 +1285,14 @@ function DiscoverGrid({ bottomInset, showInterests }: { bottomInset: number; sho
           <View style={styles.trendHead}>
             <Ionicons name="trending-up" size={18} color={BRAND.accent} />
             <ThemedText type="smallBold" style={styles.trendTitle}>
-              Trending on Phixr
+              {nearby ? 'Trending near you' : 'Trending on Phixr'}
             </ThemedText>
           </View>
+          {local && !nearby ? (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.trendNote}>
+              Nothing posted near here yet, so here&apos;s what&apos;s popular everywhere.
+            </ThemedText>
+          ) : null}
         </View>
       }
       renderItem={({ item }) => (
@@ -1304,6 +1343,7 @@ const styles = StyleSheet.create({
   bubbleLabel: { fontSize: 12, lineHeight: 16 },
   trendHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingTop: 14, paddingBottom: 8 },
   trendTitle: { fontSize: 16, lineHeight: 22 },
+  trendNote: { paddingHorizontal: 10, paddingBottom: 8 },
   input: { flex: 1, fontSize: 15, paddingVertical: 0 },
   toggles: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, marginBottom: 8 },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, paddingBottom: 8, alignItems: 'center' },
