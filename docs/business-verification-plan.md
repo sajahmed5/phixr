@@ -79,6 +79,35 @@ Build when a real chain wants to join.
 | 2 to 9 | The same, for each branch |
 | 10 or more | Company approval and branch list, then spot checks |
 
+## Agreed journey (mock-ups approved by Saj, 30 November 2026)
+
+The company and each of its places are approved separately. This brings company approval forward from stage 6.
+
+1. Personal or Business, asked at sign-up; existing accounts choose in Settings.
+2. Company: name people know, registered name, type, website, company number (optional; sole traders need stronger proof).
+3. How it works, any mix: office, customers visit, goes to customers, online only.
+4. Find a place by name or postcode. A result asks "Is this your business?" first.
+5. "Add my place" for unlisted or new branches: address, draggable pin, office / open to public / opening soon.
+   Private until approved. Homes: no address, no pin. Needs live video or a document as well as the company email.
+6. Your places: many per account, each with its own status.
+7. Areas covered: on the profile, never pins. Posts by a business that goes to customers are never tagged automatically.
+8. Proof for the company once, then each place; one Submit. Claims start at Submit.
+9. Progress for the company and each place, with what to fix.
+
+Also needed:
+- An approved place shows a plain pin even with no posts (today the map only shows places with posts).
+- The photo picker must also search places approved on Phixr (today Google or Apple only).
+- Portal: warn when a similar place is nearby; join an added place to its Google or Apple listing later.
+- Care companies: the CQC register as a supporting check.
+
+Build order: screens 1, 2, 3, 7, 9 with the portal review page; then 4 to 6; then 8 (documents and email, then live video).
+
+## Verified tick
+
+Orange tick for companies that are approved. Not yet built. `profiles.verified` already exists: staff set it by hand in
+the portal, for any account, and today it shows as a white tick on the profile cover, in likers and in like notifications.
+Where the company tick comes from and shows is a decision below.
+
 ## Decisions (Saj, 30 November 2026)
 
 1. Aunty Ji's has no qualifying Google profile and website, so live video comes before Google.
@@ -86,3 +115,5 @@ Build when a real chain wants to join.
 3. Videos are reviewed in the admin portal by moderators. How fast a decision should be is still open.
 4. At most 3 claims waiting for approval per business (platform setting `max_pending_claims`).
 5. Videos kept 30 days after the decision, 90 if disputed. 720p is enough.
+
+Still open: reply time (2 working days suggested), who answers "Message the Phixr team", and the verified tick rules.
