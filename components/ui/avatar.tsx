@@ -1,8 +1,9 @@
 import { Image, type ImageStyle } from 'expo-image';
-import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
 import { initialsFor } from '@/lib/format';
+import { AppText } from '@/components/ui/app-text';
 
 /**
  * Consistent avatar: shows the image when set, otherwise a coloured circle with the user's
@@ -48,9 +49,9 @@ export function Avatar({
       ]}
       accessibilityRole="image"
       accessibilityLabel={label}>
-      <Text style={{ color: theme.textSecondary, fontSize: size * 0.4, fontWeight: '600' }}>
+      <AppText style={{ color: theme.textSecondary, fontSize: size * 0.4, fontWeight: '600' }}>
         {initialsFor(name, handle)}
-      </Text>
+      </AppText>
     </View>
   );
 }

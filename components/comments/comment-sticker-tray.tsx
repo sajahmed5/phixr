@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { GifTray } from '@/components/media-editor/gif-tray';
 import { STICKERS } from '@/components/media-editor/types';
@@ -13,6 +13,7 @@ import {
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import type { Gif } from '@/lib/giphy';
+import { AppText } from '@/components/ui/app-text';
 
 type Tab = StickerSet | 'emoji' | 'gifs';
 const TABS: { key: Tab; label: string }[] = [...STICKER_TABS, { key: 'gifs', label: 'GIFs' }];
@@ -128,9 +129,9 @@ export function CommentStickerTray({
                   { borderColor: on ? BRAND.accent : theme.border },
                   on && { backgroundColor: BRAND.accent },
                 ]}>
-                <Text style={[styles.tabText, { color: on ? '#fff' : theme.textSecondary }]}>
+                <AppText style={[styles.tabText, { color: on ? '#fff' : theme.textSecondary }]}>
                   {t.label}
-                </Text>
+                </AppText>
               </Pressable>
             );
           })}
@@ -168,7 +169,7 @@ export function CommentStickerTray({
                   key={e}
                   style={[styles.cell, { width: cell }]}
                   onPress={() => pick(() => onEmoji(e))}>
-                  <Text style={{ fontSize: 30 }}>{e}</Text>
+                  <AppText style={{ fontSize: 30 }}>{e}</AppText>
                 </Pressable>
               ))
             : PHIXR_STICKERS.filter((s) => s.set === tab).map((s) => (

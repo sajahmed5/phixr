@@ -1,14 +1,16 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
 import { useEffect, useRef } from 'react';
 // Importing GestureHandlerRootView here (the root layout expo-router loads first) also
 // registers react-native-gesture-handler's native side effects before any app code runs.
-import { Platform, Pressable, Text } from 'react-native';
+import { Platform, Pressable } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { CameraCoachMark } from '@/components/camera-coach-mark';
+import { AppText } from '@/components/ui/app-text';
 import { OfflineBanner } from '@/components/offline-banner';
 import { BRAND } from '@/constants/config';
 import { Colors } from '@/constants/theme';
@@ -17,6 +19,7 @@ import { UploadBanner } from '@/components/upload-banner';
 import { TERMS_VERSION } from '@/constants/legal';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { analytics, track } from '@/lib/analytics';
+import { BRAND_FONT_ASSETS } from '@/lib/brand-font';
 // Side-effect import: starts listening for incoming links at launch (password reset).
 import '@/lib/incoming-link';
 import { loadMutePreference } from '@/lib/mute-preference';
@@ -51,8 +54,16 @@ SplashScreen.preventAutoHideAsync();
 // Navigation chrome (stack headers, back arrows, screen backgrounds) in the app's own
 // colours, so pushed screens match the tabs: no grey header band over a black screen in
 // dark mode, and brand-orange back arrows instead of iOS blue.
+// #107: headers and other navigation text in Phixr's font (Sora).
+const NAV_FONTS = {
+  regular: { fontFamily: 'Sora_400Regular', fontWeight: 'normal' as const },
+  medium: { fontFamily: 'Sora_500Medium', fontWeight: 'normal' as const },
+  bold: { fontFamily: 'Sora_600SemiBold', fontWeight: 'normal' as const },
+  heavy: { fontFamily: 'Sora_800ExtraBold', fontWeight: 'normal' as const },
+};
 const NAV_THEME_LIGHT = {
   ...DefaultTheme,
+  fonts: NAV_FONTS,
   colors: {
     ...DefaultTheme.colors,
     primary: BRAND.accent,
@@ -64,6 +75,7 @@ const NAV_THEME_LIGHT = {
 };
 const NAV_THEME_DARK = {
   ...DarkTheme,
+  fonts: NAV_FONTS,
   colors: {
     ...DarkTheme.colors,
     primary: BRAND.accent,
@@ -88,7 +100,7 @@ function ModalCancel() {
       accessibilityRole="button"
       accessibilityLabel="Cancel"
       style={{ paddingHorizontal: 8 }}>
-      <Text style={{ color: BRAND.accent, fontSize: 17 }}>Cancel</Text>
+      <AppText style={{ color: BRAND.accent, fontSize: 17 }}>Cancel</AppText>
     </Pressable>
   );
 }
@@ -310,6 +322,10 @@ function RootNavigator() {
 
 function RootLayout() {
   const colorScheme = useColorScheme();
+  // #107: Sora is bundled with the app; wait for it (the splash stays up meanwhile)
+  // so nothing draws in the system font first. If it ever fails, carry on anyway.
+  const [fontsLoaded, fontError] = useFonts(BRAND_FONT_ASSETS);
+  if (!fontsLoaded && !fontError) return null;
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>

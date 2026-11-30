@@ -4,7 +4,7 @@ import { Image } from 'expo-image';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BRAND } from '@/constants/config';
@@ -13,6 +13,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { listGroups, type AudienceGroup } from '@/lib/groups';
 import { createStory } from '@/lib/stories';
 import { uploadToPipeline } from '@/lib/upload';
+import { AppTextInput } from '@/components/ui/app-text';
 
 export default function StoryCreateScreen() {
   const { uri, type } = useLocalSearchParams<{ uri: string; type: 'image' | 'video' }>();
@@ -100,7 +101,7 @@ export default function StoryCreateScreen() {
 
       {editing ? (
         <View style={styles.editLayer}>
-          <TextInput
+          <AppTextInput
             value={overlay}
             onChangeText={setOverlay}
             placeholder="Type text or emoji…"

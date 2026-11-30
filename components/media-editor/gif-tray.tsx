@@ -1,9 +1,10 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { GifSearchError, searchGifs, type Gif } from '@/lib/giphy';
+import { AppText, AppTextInput } from '@/components/ui/app-text';
 
 const SEARCH_DEBOUNCE_MS = 400;
 
@@ -70,7 +71,7 @@ export function GifTray({
       <View style={styles.searchRow}>
         <View style={[styles.searchBox, { backgroundColor: colors.box }]}>
           <Ionicons name="search" size={15} color={colors.muted} />
-          <TextInput
+          <AppTextInput
             value={query}
             onChangeText={setQuery}
             onFocus={onSearchFocus}
@@ -87,15 +88,15 @@ export function GifTray({
             </Pressable>
           ) : null}
         </View>
-        <Text style={[styles.attribution, { color: colors.muted }]}>Powered by GIPHY</Text>
+        <AppText style={[styles.attribution, { color: colors.muted }]}>Powered by GIPHY</AppText>
       </View>
       <ScrollView style={{ maxHeight }} contentContainerStyle={styles.grid} keyboardShouldPersistTaps="handled">
         {gifs === null || (loading && gifs.length === 0) ? (
           <ActivityIndicator color={colors.muted} style={styles.status} />
         ) : error ? (
-          <Text style={[styles.statusText, { color: colors.muted }]}>{error}</Text>
+          <AppText style={[styles.statusText, { color: colors.muted }]}>{error}</AppText>
         ) : gifs.length === 0 ? (
-          <Text style={[styles.statusText, { color: colors.muted }]}>No GIFs for that — try another word.</Text>
+          <AppText style={[styles.statusText, { color: colors.muted }]}>No GIFs for that — try another word.</AppText>
         ) : (
           gifs.map((g) => (
             <Pressable

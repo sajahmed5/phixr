@@ -9,7 +9,6 @@ import {
   FlatList,
   Pressable,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming, ZoomIn } from 'react-native-reanimated';
@@ -47,6 +46,7 @@ import {
   type Message,
   type MessageReaction,
 } from '@/lib/messages';
+import { AppTextInput } from '@/components/ui/app-text';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '💯'];
 
@@ -733,7 +733,7 @@ function Composer({ text, reply, onChangeText, onSend, onAttach, onCancelReply, 
         {onAttach ? (
           <Pressable onPress={onAttach} hitSlop={8} accessibilityLabel="Attach image"><Ionicons name="image-outline" size={24} color={theme.textSecondary} /></Pressable>
         ) : null}
-        <TextInput
+        <AppTextInput
           value={text}
           onChangeText={onChangeText}
           placeholder="Message"

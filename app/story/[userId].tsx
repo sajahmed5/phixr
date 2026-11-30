@@ -10,7 +10,6 @@ import {
   Dimensions,
   Pressable,
   StyleSheet,
-  TextInput,
   View,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
@@ -41,6 +40,7 @@ import {
   type StoryViewer,
 } from '@/lib/stories';
 import { supabase } from '@/lib/supabase';
+import { AppTextInput } from '@/components/ui/app-text';
 
 const { width: W, height: H } = Dimensions.get('window');
 const IMAGE_MS = 5000;
@@ -400,7 +400,7 @@ export default function StoryViewerScreen() {
             // Above the keyboard while typing; clear of the home indicator otherwise.
             { bottom: keyboard, paddingBottom: keyboard > 0 ? 10 : insets.bottom + 8 },
           ]}>
-          <TextInput
+          <AppTextInput
             value={replyText}
             onChangeText={setReplyText}
             placeholder={`Reply to ${ownerName}`}

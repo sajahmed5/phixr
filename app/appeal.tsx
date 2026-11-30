@@ -1,6 +1,6 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { ReportFab } from '@/components/report-issue';
@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { submitAppeal } from '@/lib/profile';
+import { AppTextInput } from '@/components/ui/app-text';
 
 const LABELS: Record<string, string> = {
   post: 'this post',
@@ -73,7 +74,7 @@ export default function AppealScreen() {
           <ThemedText type="small" themeColor="textSecondary">
             Tell us why you think this was a mistake. A moderator will review it.
           </ThemedText>
-          <TextInput
+          <AppTextInput
             value={reason}
             onChangeText={setReason}
             placeholder="Explain why this should be reconsidered…"

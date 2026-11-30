@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
-import { Text, type StyleProp, type TextStyle } from 'react-native';
+import { type StyleProp, type TextStyle } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
+import { AppText } from '@/components/ui/app-text';
 
 // Matches the profiles handle format (^[a-z0-9_]{3,30}$), case-insensitively so
 // "@Maz" still resolves; navigation lowercases before routing.
@@ -38,13 +39,13 @@ export function MentionText({
       {/* split() on a capture group puts the captured mentions at odd indices */}
       {parts.map((part, i) =>
         i % 2 === 1 ? (
-          <Text
+          <AppText
             key={i}
             style={{ color: theme.tint, fontWeight: '600' }}
             accessibilityRole="link"
             onPress={() => router.push(`/u/${part.slice(1).toLowerCase()}`)}>
             {part}
-          </Text>
+          </AppText>
         ) : (
           part
         ),
