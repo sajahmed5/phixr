@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { router, Stack } from 'expo-router';
+import { router, Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -1220,15 +1220,18 @@ function DiscoverGrid({
   const [nearFailed, setNearFailed] = useState(false);
   // #110: interest bubbles above Trending.
   const [interests, setInterests] = useState<ExploreInterest[]>([]);
-  useEffect(() => {
-    let alive = true;
-    void getExploreInterests(10)
-      .then((rows) => alive && setInterests(rows))
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, []);
+  // On focus, so coming back from editing them shows the change.
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      void getExploreInterests(12)
+        .then((rows) => alive && setInterests(rows))
+        .catch(() => {});
+      return () => {
+        alive = false;
+      };
+    }, []),
+  );
 
   useEffect(() => {
     let active = true;
@@ -1329,6 +1332,18 @@ function DiscoverGrid({
                   </ThemedText>
                 </Pressable>
               ))}
+              <Pressable
+                onPress={() => router.push('/interests')}
+                accessibilityRole="button"
+                accessibilityLabel="Edit your interests"
+                style={styles.bubble}>
+                <View style={[styles.bubbleRing, styles.bubbleEdit, { borderColor: theme.textSecondary }]}>
+                  <Ionicons name="pencil" size={22} color={theme.textSecondary} />
+                </View>
+                <ThemedText type="small" numberOfLines={1} style={styles.bubbleLabel}>
+                  Edit
+                </ThemedText>
+              </Pressable>
             </ScrollViewH>
           ) : null}
           {near.length > 0 ? (
@@ -1389,6 +1404,7 @@ const styles = StyleSheet.create({
   bubbles: { gap: 14, paddingHorizontal: 10, paddingTop: 6, paddingBottom: 4 },
   bubble: { alignItems: 'center', width: 70, gap: 4 },
   bubbleRing: { width: 66, height: 66, borderRadius: 33, borderWidth: 2, padding: 2 },
+  bubbleEdit: { borderStyle: 'dashed', alignItems: 'center', justifyContent: 'center' },
   bubbleImg: { width: '100%', height: '100%', borderRadius: 31 },
   bubbleLabel: { fontSize: 12, lineHeight: 16 },
   trendHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingTop: 14, paddingBottom: 8 },
