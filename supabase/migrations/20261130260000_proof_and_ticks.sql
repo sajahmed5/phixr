@@ -643,6 +643,7 @@ begin
   if _n.user_id = _admin then raise exception 'decide: your own name'; end if;
   if _decision not in ('ok', 'remove', 'impersonation') then raise exception 'decide: unknown decision'; end if;
   if _decision <> 'ok' and _r is null then raise exception 'decide: give a reason'; end if;
+  if _decision = 'remove' and _n.status = 'open' then raise exception 'decide: ask them about it first'; end if;
   if _decision = 'remove' and not (_n.status = 'answered' or (_n.status = 'asked' and _n.respond_by <= now())) then
     raise exception 'decide: they have until % to answer', to_char(_n.respond_by at time zone 'Europe/London', 'FMDD Mon HH24:MI');
   end if;
