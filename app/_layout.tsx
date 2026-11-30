@@ -162,10 +162,12 @@ function useAuthGuard(status: AuthStatus, isMinor: boolean) {
       (parts[0] === 'auth' && parts[1] === 'confirm');
 
     if (status === 'signedOut') {
-      if (!inAuth && !isPublic) {
+      if ((!inAuth || parts[1] === 'code') && !isPublic) {
         if (parts[0] === 'oauth') rememberOAuthReturn();
         router.replace('/(auth)/login');
       }
+    } else if (status === 'needsCode') {
+      if (!(inAuth && parts[1] === 'code')) router.replace('/(auth)/code');
     } else if (status === 'needsProfile') {
       if (!(inSignup && signupStep === 'identity')) router.replace('/(auth)/signup/identity');
     } else if (status === 'onboarding') {

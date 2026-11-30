@@ -31,6 +31,7 @@ import type { Profile, SignupIdentityMetadata } from '@/types';
 /**
  * Drives root-layout routing:
  *   loading      — still resolving session or profile; show a splash
+ *   needsCode    — password given, two-step code still to come; go to (auth)/code
  *   signedOut    — no session; go to (auth)
  *   needsProfile — signed in but no profiles row (abandoned signup); resume identity
  *   onboarding   — profile exists, but onboarding not finished; run onboarding
@@ -42,13 +43,14 @@ import type { Profile, SignupIdentityMetadata } from '@/types';
  * is exposed so UI can show that reminder.
  */
 export type AuthStatus =
-  'loading' | 'signedOut' | 'needsProfile' | 'onboarding' | 'ready';
+  'loading' | 'signedOut' | 'needsCode' | 'needsProfile' | 'onboarding' | 'ready';
 
 type AuthResult = { error: AuthError | null };
 
 type ProfileResolution =
   | { kind: 'have'; profile: Profile }
   | { kind: 'absent' } // authenticated, verified, but no profile row → needsProfile
+  | { kind: 'code' } // two-step login is on and this session hasn't given its code
   | { kind: 'error' }; // transient (e.g. network) — retry, stay in loading
 
 interface AuthContextValue {
@@ -80,7 +82,7 @@ async function resolveProfile(user: User): Promise<ProfileResolution> {
   // is own-only once the profiles column-privacy migration lands — other
   // profiles expose only their public columns.
   const { data, error } = await supabase.rpc('get_my_profile');
-  if (error) return { kind: 'error' };
+  if (error) return { kind: error.message === 'two_step_required' ? 'code' : 'error' };
   if (data && (data as Profile).id) return { kind: 'have', profile: data as Profile };
 
   // No profile yet. If the identity we captured at signup is on the auth user, create the
@@ -135,6 +137,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // mis-computes 'needsProfile', which makes the auth guard bounce deep links to signup and
   // then to the tabs index — losing the originally requested route.
   const [resolvedUserId, setResolvedUserId] = useState<string | null>(null);
+  /** The user whose two-step code the server is asking for. */
+  const [codeUserId, setCodeUserId] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
   const userId = session?.user?.id ?? null;
@@ -152,7 +156,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(nextSession);
       // Part 11: the vault slot must always hold the LATEST token pair, or a
       // later switch-back would present a consumed refresh token.
-      if (event === 'TOKEN_REFRESHED' && nextSession) void updateSlotTokens(nextSession);
+      if ((event === 'TOKEN_REFRESHED' || event === 'MFA_CHALLENGE_VERIFIED') && nextSession) {
+        void updateSlotTokens(nextSession);
+      }
+      if (event === 'MFA_CHALLENGE_VERIFIED') setReloadNonce((n) => n + 1);
     });
     return () => {
       active = false;
@@ -197,6 +204,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         retryTimer.current = setTimeout(() => setReloadNonce((n) => n + 1), 2500);
         return;
       }
+      if (result.kind === 'code') {
+        setCodeUserId(session.user.id);
+        return;
+      }
+      setCodeUserId(null);
       setProfile(result.kind === 'have' ? result.profile : null);
       // Mark this user's profile as definitively resolved (found or absent).
       setResolvedUserId(session.user.id);
@@ -359,13 +371,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ? 'loading'
     : !session
       ? 'signedOut'
-      : profilePending
-        ? 'loading'
-        : !profile
-          ? 'needsProfile'
-          : profile.onboarding_complete
-            ? 'ready'
-            : 'onboarding';
+      : codeUserId === userId
+        ? 'needsCode'
+        : profilePending
+          ? 'loading'
+          : !profile
+            ? 'needsProfile'
+            : profile.onboarding_complete
+              ? 'ready'
+              : 'onboarding';
 
   const value = useMemo<AuthContextValue>(
     () => ({

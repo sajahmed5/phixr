@@ -15,6 +15,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 import { r2DeleteFolder } from '../_shared/r2.ts';
 import { reportError, withSentry } from '../_shared/sentry.ts';
+import { needsTwoStep } from '../_shared/two-step.ts';
 
 // Every bucket a user owns objects in, EXCEPT `evidence` (legal retention).
 const USER_BUCKETS = ['media', 'media-staging', 'avatars', 'exports', 'proof', 'feedback'];
@@ -74,6 +75,7 @@ Deno.serve(
       if (!token) return json({ error: 'unauthorized' }, 401);
       const { data, error } = await svc.auth.getUser(token);
       if (error || !data.user) return json({ error: 'unauthorized' }, 401);
+      if (needsTwoStep(token, data.user)) return json({ error: 'two_step_required' }, 403);
       uid = data.user.id;
     }
     if (!uid) return json({ error: 'no_target' }, 400);
