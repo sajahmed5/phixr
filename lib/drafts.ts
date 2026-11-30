@@ -18,6 +18,9 @@ export type DraftMedia = {
   moderation_status?: string;
 };
 
+/** `known`: Phixr has this place, so it can be linked when the post publishes by itself. */
+export type DraftPlace = { provider: string; provider_place_id: string; known?: boolean };
+
 export type DraftPayload = {
   caption: string;
   alt_text: string;
@@ -28,7 +31,7 @@ export type DraftPayload = {
   location_cell: string | null;
   location_label?: string | null;
   /** The picked place, so a post published later still shows as that place. */
-  place?: { provider: string; provider_place_id: string } | null;
+  place?: DraftPlace | null;
   partner_brand?: string | null;
   overlays?: unknown[];
   audience?: 'default' | 'groups'; // stories
@@ -136,7 +139,46 @@ export async function deleteDraft(id: string): Promise<void> {
   if (error) throw error;
 }
 
+/**
+ * Look a picked place up and add it to Phixr if it's new, exactly as posting now does. It has
+ * to happen here: a scheduled post is published by the database, which can't ask Google or
+ * Apple. Null means it isn't a place to pin (a city or street); the post keeps its name.
+ */
+export async function knownPlace(place: DraftPlace | null | undefined): Promise<DraftPlace | null> {
+  if (!place) return null;
+  if (place.known || place.provider === 'phixr') return { ...place, known: true };
+  const { data, error } = await supabase.functions.invoke('places', {
+    body: { action: 'resolve', provider: place.provider, provider_place_id: place.provider_place_id },
+  });
+  const status = (error as { context?: Response } | null)?.context?.status;
+  // Gone, or an area rather than a place.
+  if (status === 404 || status === 422) return null;
+  const v = (data as { venue?: { provider?: string; provider_place_id?: string } } | null)?.venue;
+  if (error || !v?.provider || !v.provider_place_id) {
+    throw new Error(
+      status === 429
+        ? 'You’ve looked up a lot of places this hour. Try again a little later, or remove the place.'
+        : 'Couldn’t check the place. Check your connection and try again.',
+    );
+  }
+  return { provider: v.provider, provider_place_id: v.provider_place_id, known: true };
+}
+
+/** A saved draft about to publish by itself: settle its place first. */
+async function settlePlace(id: string): Promise<void> {
+  const { data, error } = await supabase.from('post_drafts').select('payload').eq('id', id).maybeSingle();
+  if (error) throw new Error('Couldn’t check the place. Check your connection and try again.');
+  const payload = (data as { payload: DraftPayload } | null)?.payload;
+  if (!payload?.place || payload.place.known || !payload.attach_location) return;
+  const { error: saveErr } = await supabase
+    .from('post_drafts')
+    .update({ payload: { ...payload, place: await knownPlace(payload.place) } })
+    .eq('id', id);
+  if (saveErr) throw new Error('Couldn’t save the place. Try again.');
+}
+
 export async function scheduleDraft(id: string, when: Date): Promise<void> {
+  await settlePlace(id);
   const { error } = await supabase.rpc('schedule_draft', {
     _draft_id: id,
     _when: when.toISOString(),
