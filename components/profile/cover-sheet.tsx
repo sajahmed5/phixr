@@ -29,6 +29,7 @@ import {
   setCoverPhoto,
   setCoverPosition,
 } from '@/lib/profile-cover';
+import { ProfilePhotoError } from '@/lib/profile-photo';
 
 type Current = { url: string | null; color: string | null; position: number };
 type Step =
@@ -82,8 +83,11 @@ export function CoverSheet({
       onChanged();
       setStep({ kind: 'menu' });
       onClose();
-    } catch {
-      notify('Couldn’t update your cover', 'Check your connection and try again.');
+    } catch (e) {
+      notify(
+        'Couldn’t update your cover',
+        e instanceof ProfilePhotoError ? e.message : 'Check your connection and try again.',
+      );
     } finally {
       setBusy(false);
     }

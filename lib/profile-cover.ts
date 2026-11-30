@@ -1,20 +1,17 @@
 import { File, Paths } from 'expo-file-system';
-import * as ImageManipulator from 'expo-image-manipulator';
 
 import { signMediaPaths } from '@/lib/media';
+import { uploadProfilePhoto } from '@/lib/profile-photo';
 import { supabase } from '@/lib/supabase';
 
 /**
  * Profile cover (report #106). A cover is a photo in the public avatars bucket
- * (<uid>/cover_<ts>.jpg — the database only accepts the owner's own folder), or a
+ * (<uid>/cover_<ts>.jpg — saved by the server once it passes the safety check), or a
  * plain colour, or nothing (Phixr orange). `position` is the vertical framing:
  * 0 shows the top of the photo, 100 the bottom.
  */
 /** First one is Phixr orange (BRAND.accent), the default when no cover is set. */
 export const COVER_COLORS = ['#FF7A18', '#D4537E', '#7F77DD', '#378ADD', '#1D9E75', '#2C2C2A'] as const;
-
-/** Wide enough for the biggest phones at @3x without being heavy. */
-const COVER_WIDTH = 1500;
 
 async function myId(): Promise<string> {
   const { data } = await supabase.auth.getUser();
@@ -34,21 +31,9 @@ async function removeOld(oldUrl: string | null | undefined) {
   if (m) await supabase.storage.from('avatars').remove([decodeURIComponent(m[1])]).then(() => undefined, () => undefined);
 }
 
-/** Resize a local image and make it the cover. */
+/** Check a local image and make it the cover. */
 export async function setCoverPhoto(localUri: string, position: number, oldUrl?: string | null): Promise<string> {
-  const id = await myId();
-  const ctx = ImageManipulator.ImageManipulator.manipulate(localUri);
-  ctx.resize({ width: COVER_WIDTH });
-  const ref = await ctx.renderAsync();
-  const out = await ref.saveAsync({ compress: 0.8, format: ImageManipulator.SaveFormat.JPEG });
-  const bytes = await (await fetch(out.uri)).arrayBuffer();
-  const path = `${id}/cover_${Date.now()}.jpg`;
-  // Unique name per upload, so it can be cached for a year (same as avatars).
-  const { error } = await supabase.storage
-    .from('avatars')
-    .upload(path, bytes, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
-  if (error) throw error;
-  const url = supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+  const url = await uploadProfilePhoto('cover', localUri);
   await update({ cover_url: url, cover_color: null, cover_position: Math.round(position) });
   void removeOld(oldUrl);
   return url;

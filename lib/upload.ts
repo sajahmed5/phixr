@@ -73,6 +73,8 @@ export type PickedMedia = {
   jobId?: string;
   /** Only this part of the video is sent. */
   trim?: Trim;
+  /** A profile photo or cover, not a post (lib/profile-photo). */
+  purpose?: 'avatar' | 'cover';
 };
 
 function fileSize(uri: string): number | null {
@@ -219,6 +221,8 @@ export function uploadToPipeline(
         type: prepared.mime,
       } as unknown as Blob);
     }
+
+    if (media.purpose) form.append('purpose', media.purpose);
 
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${SUPABASE_URL}/functions/v1/media-pipeline`);

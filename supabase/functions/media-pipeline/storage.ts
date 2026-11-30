@@ -11,6 +11,8 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.4
 
 export const STAGING_BUCKET = 'media-staging';
 export const SERVING_BUCKET = 'media';
+/** Public: profile photos and covers. Written by profile-photo.ts only. */
+export const AVATARS_BUCKET = 'avatars';
 
 export function serviceClient(): SupabaseClient {
   return createClient(
@@ -33,7 +35,7 @@ export async function putObject(
 ): Promise<void> {
   // Serving keys are unique per upload and never rewritten in place, so they can be
   // cached for a year (the default is 1 hour). Staging objects are transient — leave them.
-  const cacheControl = bucket === SERVING_BUCKET ? '31536000' : undefined;
+  const cacheControl = bucket === SERVING_BUCKET || bucket === AVATARS_BUCKET ? '31536000' : undefined;
   const { error } = await svc.storage.from(bucket).upload(path, bytes, { contentType, upsert: true, cacheControl });
   if (error) throw new Error(`storage upload ${bucket}/${path}: ${error.message}`);
 }

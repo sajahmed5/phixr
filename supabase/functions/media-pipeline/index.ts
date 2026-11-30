@@ -15,6 +15,7 @@
 // ============================================================================
 import { config } from './config.ts';
 import { processUpload } from './process.ts';
+import { isProfilePhotoKind, processProfilePhoto } from './profile-photo.ts';
 import { serviceClient, userClient } from './storage.ts';
 
 import { withSentry } from '../_shared/sentry.ts';
@@ -71,15 +72,24 @@ Deno.serve(withSentry('media-pipeline', async (req) => {
 
   // ---- Read the file from multipart form-data. ----
   let bytes: Uint8Array;
+  let purpose: FormDataEntryValue | null;
   try {
     const form = await req.formData();
     const file = form.get('file');
     if (!(file instanceof File)) return json({ error: 'no_file' }, 400);
     bytes = new Uint8Array(await file.arrayBuffer());
+    purpose = form.get('purpose');
   } catch {
     return json({ error: 'bad_request', message: 'Expected multipart/form-data with a "file" field.' }, 400);
   }
   if (bytes.length === 0) return json({ error: 'empty_file' }, 400);
+
+  // A profile photo or cover: checked the same way, kept in the public avatars bucket.
+  if (purpose !== null) {
+    if (!isProfilePhotoKind(purpose)) return json({ error: 'bad_request', message: 'Unknown purpose.' }, 400);
+    const photo = await processProfilePhoto(serviceClient(), user.id, purpose, bytes);
+    return json(photo.body, photo.status);
+  }
 
   // Steps 1–7 live in process.ts (shared with the Publishing API).
   const result = await processUpload(serviceClient(), user.id, bytes);
