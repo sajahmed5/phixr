@@ -7,7 +7,6 @@ import {
   Image as SkiaImage,
   Path as SkiaPath,
   Skia,
-  useImage,
   type SkImage,
 } from '@shopify/react-native-skia';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
@@ -54,6 +53,7 @@ import { ThemedText } from '@/components/themed-text';
 import type { Gif } from '@/lib/giphy';
 import { useKeyboardHeight } from '@/lib/use-keyboard-height';
 import { exportEditedImage, type ExportedMedia } from '@/lib/media-editor';
+import { useEditableImage } from '@/lib/use-editable-image';
 import { useTrimmedLoop } from '@/lib/use-trimmed-loop';
 import type { Trim } from '@/lib/video-trim';
 import { toVideoOverlays, type VideoOverlay } from '@/lib/video-overlays';
@@ -147,7 +147,7 @@ export function MediaEditor({
   const insets = useSafeAreaInsets();
   const { width: winW, height: winH } = useWindowDimensions();
   const isVideo = mediaType === 'video';
-  const image = useImage(isVideo ? null : uri);
+  const { image, failed } = useEditableImage(isVideo ? null : uri);
   // Muted looping preview. Only created for video (hook is cheap when source is null).
   const player = useVideoPlayer(isVideo ? uri : null, (p) => {
     p.loop = true;
@@ -392,7 +392,11 @@ export function MediaEditor({
 
       {/* Canvas area */}
       <View style={styles.canvasArea}>
-        {!image && !isVideo ? (
+        {failed ? (
+          <ThemedText style={{ color: '#fff', textAlign: 'center', padding: 24 }}>
+            This photo can&apos;t be opened. Pick another.
+          </ThemedText>
+        ) : !image && !isVideo ? (
           <ActivityIndicator color="#fff" />
         ) : (
           <View
