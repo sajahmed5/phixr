@@ -137,17 +137,32 @@ export async function getMapPinsInView(
   category: SearchCategory,
   since: string | null = null,
 ): Promise<MapPin[]> {
-  const { data, error } = await supabase.rpc('get_map_pins_in_view', {
-    _north: bounds.north,
-    _south: bounds.south,
-    _east: bounds.east,
-    _west: bounds.west,
-    _q: q.trim() || null,
-    _category: category,
-    _since: since,
-  });
-  if (error) throw error;
-  return (data ?? []) as MapPin[];
+  const box = { _north: bounds.north, _south: bounds.south, _east: bounds.east, _west: bounds.west };
+  const filters = { _q: q.trim() || null, _category: category };
+  const [photos, businesses] = await Promise.all([
+    supabase.rpc('get_map_pins_in_view', { ...box, ...filters, _since: since }),
+    // Approved businesses, so one with no photos yet still has a plain pin. "This week"
+    // is about photos. A failure here must not lose the photo pins.
+    since ? null : supabase.rpc('get_business_pins', { ...box, ...filters }),
+  ]);
+  if (photos.error) throw photos.error;
+  const pins = (photos.data ?? []) as MapPin[];
+  const onMap = new Set(pins.filter((p) => p.kind === 'venue').map((p) => p.id));
+  const plain = ((businesses?.data ?? []) as Pick<MapPin, 'id' | 'name' | 'category_group' | 'lat' | 'lon'>[])
+    .filter((b) => !onMap.has(b.id))
+    .map(
+      (b): MapPin => ({
+        ...b,
+        kind: 'venue',
+        post_count: 0,
+        is_business: true,
+        like_rate: null,
+        distance_m: null,
+        cell: null,
+        last_post_at: null,
+      }),
+    );
+  return [...pins, ...plain];
 }
 
 /**

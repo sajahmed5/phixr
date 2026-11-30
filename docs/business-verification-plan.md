@@ -102,6 +102,9 @@ Also needed:
 
 Build order: screens 1, 2, 3, 7, 9 with the portal review page; then 4 to 6; then 8 (documents and email, then live video).
 The portal page is live. Screens 1, 2, 3, 7 and 9 are built, with messages to the Phixr team kept on the application.
+Screens 4 to 6 are built too: find, "Add my place", your places, plain pins, the photo picker, and the portal's similar-place list.
+Still to build: screen 8 (proof, then live video), joining an added place to a Google or Apple listing, name-change reviews,
+the CQC check, and applications and places in the data export.
 
 ## Verified tick
 

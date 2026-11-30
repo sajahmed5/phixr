@@ -14,7 +14,7 @@ import { ReportFab } from '@/components/report-issue';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useTheme } from '@/hooks/use-theme';
-import { nearbyPlaces, type NearbyPlace } from '@/lib/location';
+import { nearbyPlaces, phixrPlaces, type NearbyPlace } from '@/lib/location';
 import { AppTextInput } from '@/components/ui/app-text';
 
 function distanceLabel(m: number | null): string | null {
@@ -52,8 +52,11 @@ export function LocationPicker({
     const q = query.trim();
     const t = setTimeout(
       () => {
-        void nearbyPlaces(origin.lat, origin.lon, q || undefined).then((r) => {
-          if (active) setResults(r);
+        void Promise.all([
+          phixrPlaces(origin.lat, origin.lon, q || undefined),
+          nearbyPlaces(origin.lat, origin.lon, q || undefined),
+        ]).then(([ours, listed]) => {
+          if (active) setResults([...ours, ...listed]);
         });
       },
       q ? 350 : 0,

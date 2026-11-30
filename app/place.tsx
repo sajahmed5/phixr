@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { NameWithTick } from '@/components/ui/tick';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
+import { KIND_LINE, type PlaceKind } from '@/lib/business-places';
 import { getVenueBusiness, recordBusinessInsight, type VenueBusiness } from '@/lib/business';
 import { confirm, notify } from '@/lib/confirm';
 import { decodeCell } from '@/lib/location';
@@ -33,7 +34,7 @@ import { supabase } from '@/lib/supabase';
 /** Enough for any place today; the filters count what's loaded. */
 const PAGE_LIMIT = 200;
 
-type Spot = { lat: number; lon: number; exact: boolean; isBusiness: boolean; category: string | null };
+type Spot = { lat: number; lon: number; exact: boolean; isBusiness: boolean; category: string | null; kind?: PlaceKind | null };
 type Filter = 'all' | 'business' | 'customers';
 
 function prettyCategory(c: string | null): string | null {
@@ -85,7 +86,7 @@ export default function PlacePage() {
           // venues are readable by any signed-in user (public places).
           const { data } = await supabase
             .from('venues')
-            .select('lat, lon, category')
+            .select('lat, lon, category, place_kind')
             .eq('id', venue)
             .maybeSingle();
           const { count } = await supabase
@@ -93,12 +94,17 @@ export default function PlacePage() {
             .select('venue_id', { count: 'exact', head: true })
             .eq('venue_id', venue)
             .eq('verified', true);
-          const v = data as { lat: number | null; lon: number | null; category: string | null } | null;
+          const v = data as {
+            lat: number | null;
+            lon: number | null;
+            category: string | null;
+            place_kind: PlaceKind | null;
+          } | null;
           if (live && v?.lat != null && v?.lon != null) {
             // A part of a venue (Stage 3: venue + fine cell) — directions go to
             // that part of the park, not the park's single point.
             const part = cell ? decodeCell(cell) : null;
-            setSpot({ ...(part ?? { lat: v.lat, lon: v.lon }), exact: true, isBusiness: (count ?? 0) > 0, category: v.category });
+            setSpot({ ...(part ?? { lat: v.lat, lon: v.lon }), exact: true, isBusiness: (count ?? 0) > 0, category: v.category, kind: v.place_kind });
           }
           // The verified business behind this place, if any (whole venue only —
           // a part of a park isn't a business page).
@@ -247,6 +253,11 @@ export default function PlacePage() {
             </ThemedText>
           </Pressable>
         </NameWithTick>
+        {spot?.kind && KIND_LINE[spot.kind] ? (
+          <ThemedText type="smallBold" style={styles.center}>
+            {KIND_LINE[spot.kind]}
+          </ThemedText>
+        ) : null}
 
         {posts ? (
           <View style={styles.stats}>
