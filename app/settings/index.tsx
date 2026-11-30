@@ -188,9 +188,10 @@ export default function SettingsScreen() {
     setBusy('delete');
     try {
       await deleteAccount();
-    } catch {
+    } catch (e) {
       // signs out → root guard routes to login
-      Alert.alert('Delete failed', 'Could not delete your account. Try again.');
+      const staff = e instanceof Error && e.message.startsWith('This account works');
+      Alert.alert('Delete failed', staff ? e.message : 'Could not delete your account. Try again.');
       setBusy(null);
     }
   }

@@ -42,7 +42,7 @@ export default function EditPostScreen() {
   const [loadError, setLoadError] = useState(false);
   const [caption, setCaption] = useState('');
   const [altText, setAltText] = useState('');
-  const [visibility, setVisibility] = useState<'public' | 'private'>('public');
+  const [visibility, setVisibility] = useState<'public' | 'private' | 'groups'>('public');
   const [tags, setTags] = useState<SelectedTag[]>([]);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -147,16 +147,22 @@ export default function EditPostScreen() {
 
           <View style={[styles.toggleRow, { borderColor: theme.border }]}>
             <View style={styles.toggleText}>
-              <ThemedText type="smallBold">Private post</ThemedText>
+              <ThemedText type="smallBold">
+                {visibility === 'groups' ? 'Shared with your groups' : 'Private post'}
+              </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                Only your accepted followers can see it. Changes take effect immediately.
+                {visibility === 'groups'
+                  ? 'Only followers in the groups you chose can see it. This can’t be changed after posting.'
+                  : 'Only your accepted followers can see it. Changes take effect immediately.'}
               </ThemedText>
             </View>
-            <Switch
-              value={visibility === 'private'}
-              onValueChange={(v) => setVisibility(v ? 'private' : 'public')}
-              trackColor={{ true: BRAND.accent }}
-            />
+            {visibility === 'groups' ? null : (
+              <Switch
+                value={visibility === 'private'}
+                onValueChange={(v) => setVisibility(v ? 'private' : 'public')}
+                trackColor={{ true: BRAND.accent }}
+              />
+            )}
           </View>
 
           <TagPicker

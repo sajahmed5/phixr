@@ -116,10 +116,24 @@ export async function unregisterPushToken(): Promise<void> {
     const { data: token } = await Notifications.getExpoPushTokenAsync(
       projectId ? { projectId } : undefined,
     );
+    // Forget "registered recently" first, or signing back in would skip registering.
+    const { data: s } = await supabase.auth.getSession();
+    if (s.session) await AsyncStorage.removeItem(registeredKey(s.session.user.id)).catch(() => {});
     await supabase.from('push_tokens').delete().eq('token', token);
   } catch {
     // best effort
   }
+}
+
+/** After signing out other devices: stop their notifications too. This one is registered again. */
+export async function dropOtherDevices(): Promise<void> {
+  const { data: s } = await supabase.auth.getSession();
+  const userId = s.session?.user.id;
+  if (!userId) return;
+  const { error } = await supabase.from('push_tokens').delete().eq('user_id', userId);
+  if (error) throw error;
+  await AsyncStorage.removeItem(registeredKey(userId)).catch(() => {});
+  await registerPushToken();
 }
 
 export async function getNotifications(before?: string): Promise<InboxNotification[]> {

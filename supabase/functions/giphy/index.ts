@@ -92,8 +92,9 @@ Deno.serve(withSentry('giphy', async (req) => {
   if (!key) return json({ error: 'giphy_not_configured' }, 501);
 
   // Under-18 accounts only ever see G-rated GIFs.
-  const { data: prof } = await uclient.from('profiles').select('age_band').eq('id', uid).maybeSingle();
-  const rating = (prof as { age_band?: string } | null)?.age_band === 'minor' ? 'g' : 'pg';
+  // Own row only; age isn't readable from the table. If it can't be read, stay G-rated.
+  const { data: prof } = await uclient.rpc('get_my_profile');
+  const rating = (prof as { age_band?: string } | null)?.age_band === 'adult' ? 'pg' : 'g';
 
   const cacheKey = `${rating}|${q.toLowerCase()}|${offset}`;
   const hit = cache.get(cacheKey);
