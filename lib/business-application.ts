@@ -49,7 +49,7 @@ export const WORKS_OPTIONS: { key: Works; label: string; hint: string }[] = [
   { key: 'office', label: 'We have an office', hint: 'Staff work there. Customers don’t usually visit.' },
   { key: 'customers_visit', label: 'Customers visit us', hint: 'A shop, restaurant, salon or similar.' },
   { key: 'goes_to_customers', label: 'We go to customers', hint: 'Care, trades, deliveries or events.' },
-  { key: 'online', label: 'Online only', hint: 'You sell or work online.' },
+  { key: 'online', label: 'We work online', hint: 'You sell to or serve customers online.' },
 ];
 
 /** The one-line status used on the settings card and at the top of the application. */

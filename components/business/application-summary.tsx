@@ -17,7 +17,7 @@ export function ApplicationSummary({ fields }: { fields: ApplicationFields }) {
       'How you work',
       WORKS_OPTIONS.filter((o) => fields.works.includes(o.key))
         .map((o) => o.label)
-        .join(', '),
+        .join(' · '),
     ],
   ];
   if (fields.works.includes('goes_to_customers')) rows.push(['Areas', fields.areas.join(', ')]);

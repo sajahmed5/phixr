@@ -43,17 +43,16 @@ export function ApplicationStatusView({
   application: a,
   onEdit,
   onExit,
-  exitLabel,
   atSignup,
 }: {
   application: BusinessApplication;
   onEdit: () => void;
   onExit: () => void;
-  exitLabel: string;
   atSignup: boolean;
 }) {
   const theme = useTheme();
   const decided = a.status !== 'submitted' && a.status !== 'draft';
+  const editable = isEditable(a.status);
   const good = a.status === 'approved' || a.status === 'submitted';
   return (
     <AuthScreen
@@ -61,14 +60,14 @@ export function ApplicationStatusView({
       subtitle={a.trading_name}
       onBack={atSignup ? undefined : onExit}
       footer={
-        <>
-          {isEditable(a.status) ? <Button title={EDIT_LABEL[a.status] ?? 'Continue'} onPress={onEdit} /> : null}
-          {atSignup ? (
-            <Button title="Continue" variant={isEditable(a.status) ? 'secondary' : 'primary'} onPress={onExit} />
-          ) : (
-            <Button title={exitLabel} variant="secondary" onPress={onExit} />
-          )}
-        </>
+        editable || atSignup ? (
+          <>
+            {editable ? <Button title={EDIT_LABEL[a.status] ?? 'Continue'} onPress={onEdit} /> : null}
+            {atSignup ? (
+              <Button title="Continue" variant={editable ? 'secondary' : 'primary'} onPress={onExit} />
+            ) : null}
+          </>
+        ) : undefined
       }>
       <View style={[styles.card, { borderColor: good ? BRAND.accent : theme.border }]}>
         <ThemedText type="default" style={styles.bold}>
@@ -90,10 +89,10 @@ export function ApplicationStatusView({
         </View>
       ) : null}
 
-      <ApplicationSummary fields={a} />
-
       {/* Not at sign-up: the application has only just been sent. */}
       {a.submitted_at && !atSignup ? <Messages /> : null}
+
+      <ApplicationSummary fields={a} />
     </AuthScreen>
   );
 }

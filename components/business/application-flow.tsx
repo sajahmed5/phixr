@@ -63,11 +63,14 @@ const pick = (a: BusinessApplication): ApplicationFields => ({
 export function ApplicationFlow({
   onExit,
   exitLabel,
+  onBack = onExit,
   atSignup = false,
 }: {
   /** Leave the flow: finished, or put off for later. */
   onExit: () => void;
   exitLabel: string;
+  /** Back from the first step, if that's not the same as leaving. */
+  onBack?: () => void;
   atSignup?: boolean;
 }) {
   const theme = useTheme();
@@ -112,7 +115,7 @@ export function ApplicationFlow({
     setError(null);
     if (index > 0) setStep(steps[index - 1]);
     else if (app && app.status !== 'draft') setStep(null);
-    else onExit();
+    else onBack();
   };
 
   // Android's back button moves back a step (only while this screen is in front).
@@ -121,7 +124,7 @@ export function ApplicationFlow({
 
   if (loading || loadError) {
     return (
-      <AuthScreen title="Your business" onBack={atSignup ? undefined : onExit}>
+      <AuthScreen title="Your business" onBack={onBack}>
         {loadError ? (
           <>
             <FormMessage tone="error">{loadError}</FormMessage>
@@ -151,7 +154,6 @@ export function ApplicationFlow({
           setStep('company');
         }}
         onExit={onExit}
-        exitLabel={exitLabel}
         atSignup={atSignup}
       />
     );
@@ -213,8 +215,13 @@ export function ApplicationFlow({
     }
   };
 
-  const toggleWorks = (w: Works) =>
-    set({ works: form.works.includes(w) ? form.works.filter((x) => x !== w) : [...form.works, w] });
+  const toggleWorks = (w: Works) => {
+    setError(null);
+    setForm((f) => ({
+      ...f,
+      works: f.works.includes(w) ? f.works.filter((x) => x !== w) : [...f.works, w],
+    }));
+  };
 
   const addArea = () => {
     const nextAreas = areasWith(form.areas, area);
@@ -245,7 +252,7 @@ export function ApplicationFlow({
       key={at}
       title={heading[at].title}
       subtitle={heading[at].subtitle}
-      onBack={atSignup && index === 0 ? undefined : back}
+      onBack={back}
       footer={
         <>
           {error ? <FormMessage tone="error">{error}</FormMessage> : null}
@@ -275,17 +282,21 @@ export function ApplicationFlow({
         <>
           <TextField
             label="Name people know you by"
-            placeholder="e.g. Aunty Ji's"
+            placeholder="e.g. Corner Café"
             value={form.trading_name}
             onChangeText={(v) => set({ trading_name: v })}
+            autoCapitalize="words"
+            autoCorrect={false}
             maxLength={80}
           />
           <TextField
             label="Registered name"
-            placeholder="e.g. Aunty Ji's Manchester Ltd"
+            placeholder="e.g. Corner Café Manchester Ltd"
             hint="The legal name. If you’re a sole trader, your own name."
             value={form.registered_name}
             onChangeText={(v) => set({ registered_name: v })}
+            autoCapitalize="words"
+            autoCorrect={false}
             maxLength={120}
           />
           <View style={styles.gap}>
@@ -369,6 +380,8 @@ export function ApplicationFlow({
             onSubmitEditing={addArea}
             submitBehavior="submit"
             returnKeyType="done"
+            autoCapitalize="words"
+            autoCorrect={false}
             maxLength={MAX_AREA_LENGTH}
             accessoryRight={
               area.trim() ? (

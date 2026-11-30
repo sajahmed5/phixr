@@ -6,6 +6,11 @@ import { ApplicationFlow } from '@/components/business/application-flow';
 export default function OnboardingBusinessScreen() {
   const router = useRouter();
   return (
-    <ApplicationFlow atSignup onExit={() => router.push('/(onboarding)/tags')} exitLabel="Do this later" />
+    <ApplicationFlow
+      atSignup
+      onBack={() => (router.canGoBack() ? router.back() : router.replace('/(onboarding)/use'))}
+      onExit={() => router.push('/(onboarding)/tags')}
+      exitLabel="Do this later"
+    />
   );
 }

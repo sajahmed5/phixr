@@ -28,12 +28,20 @@ export function ApplicationCard() {
   );
 
   const todo = app === null || (!!app && app.status !== 'submitted' && app.status !== 'approved');
+  const title =
+    app?.status === 'approved'
+      ? 'Your business is approved'
+      : app && app.status !== 'draft'
+        ? 'Your business application'
+        : 'Get your business approved';
   const hint =
     app === undefined
       ? 'See where your application is'
       : app === null || app.status === 'draft'
         ? 'Tell us about your business so we can check it'
-        : STATUS_TITLE[app.status];
+        : app.status === 'approved'
+          ? 'See your details'
+          : STATUS_TITLE[app.status];
 
   return (
     <Pressable
@@ -50,7 +58,7 @@ export function ApplicationCard() {
         color={BRAND.accent}
       />
       <View style={styles.text}>
-        <ThemedText type="smallBold">Get your business approved</ThemedText>
+        <ThemedText type="smallBold">{title}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           {hint}
         </ThemedText>
