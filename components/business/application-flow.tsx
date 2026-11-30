@@ -25,6 +25,7 @@ import {
   MAX_AREAS,
   saveApplication,
   submitApplication,
+  updateApproved,
   websiteOk,
   WORKS_OPTIONS,
   type ApplicationFields,
@@ -98,7 +99,8 @@ export function ApplicationFlow({
         if (a) setForm(pick(a));
         // A new or half-finished application opens on the form; one that's been sent
         // (or decided) opens on its status.
-        setStep(!a || a.status === 'draft' ? 'company' : null);
+        // One that was sent before opens on its status, so its messages can be read.
+        setStep(!a || (a.status === 'draft' && !a.submitted_at) ? 'company' : null);
         setLoading(false);
       })
       .catch((e) => {
@@ -112,14 +114,22 @@ export function ApplicationFlow({
   }, [attempt]);
 
   const goes = form.works.includes('goes_to_customers');
-  const steps: Step[] = goes ? ['company', 'works', 'areas', 'review'] : ['company', 'works', 'review'];
+  // An approved company can change how it works, its areas and website; not who it is.
+  const approved = app?.status === 'approved';
+  const steps: Step[] = approved
+    ? goes
+      ? ['works', 'areas']
+      : ['works']
+    : goes
+      ? ['company', 'works', 'areas', 'review']
+      : ['company', 'works', 'review'];
   const at = step ?? 'company';
   const index = Math.max(0, steps.indexOf(at));
 
   const back = () => {
     setError(null);
     if (index > 0) setStep(steps[index - 1]);
-    else if (app && app.status !== 'draft') setStep(null);
+    else if (app && (app.status !== 'draft' || app.submitted_at)) setStep(null);
     else onBack();
   };
 
@@ -156,7 +166,8 @@ export function ApplicationFlow({
         application={app}
         onEdit={() => {
           setError(null);
-          setStep('company');
+          if (app) setForm(pick(app));
+          setStep(app.status === 'approved' ? 'works' : 'company');
         }}
         onExit={onExit}
         atSignup={atSignup}
@@ -179,6 +190,7 @@ export function ApplicationFlow({
       if (isCare(form.business_type) && !cqcOk(form.cqc_id ?? '')) return 'Check the CQC number. It looks like 1-101234567.';
     }
     if (at === 'works' && form.works.length === 0) return 'Choose at least one.';
+    if (at === 'works' && approved && !websiteOk(form.website)) return 'Check the website address.';
     if (at === 'areas') {
       const n = areasWith(form.areas, area).length;
       if (n === 0) return 'Add at least one area.';
@@ -205,6 +217,20 @@ export function ApplicationFlow({
     setBusy(true);
     setError(null);
     try {
+      if (approved) {
+        // Saved only at the end, so a business that goes to customers always has areas.
+        if (index < steps.length - 1) {
+          setStep(steps[index + 1]);
+          return;
+        }
+        const { works, areas, website } = toSave();
+        const changed = await updateApproved({ works, areas, website });
+        setApp(changed);
+        setForm(pick(changed));
+        setArea('');
+        setStep(null);
+        return;
+      }
       const saved = await saveApplication(toSave());
       setApp(saved);
       setForm(pick(saved));
@@ -263,7 +289,7 @@ export function ApplicationFlow({
       footer={
         <>
           {error ? <FormMessage tone="error">{error}</FormMessage> : null}
-          <Button title={at === 'review' ? 'Send for checking' : 'Continue'} onPress={next} loading={busy} />
+          <Button title={approved && index === steps.length - 1 ? 'Save' : at === 'review' ? 'Send for checking' : 'Continue'} onPress={next} loading={busy} />
           {index === 0 && (!app || app.status === 'draft') ? (
             <Button title={exitLabel} variant="secondary" onPress={onExit} disabled={busy} />
           ) : null}
@@ -385,6 +411,17 @@ export function ApplicationFlow({
             );
           })
         : null}
+      {at === 'works' && approved ? (
+        <TextField
+          label="Website (optional)"
+          value={form.website}
+          onChangeText={(v) => set({ website: v })}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          maxLength={200}
+        />
+      ) : null}
 
       {at === 'areas' ? (
         <>

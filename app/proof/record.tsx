@@ -14,6 +14,7 @@ import { confirm, notify } from '@/lib/confirm';
 import { getCurrentCoords } from '@/lib/location';
 import {
   beginVideo,
+  prepareVideo,
   proofError,
   uploadVideo,
   videoRecorded,
@@ -62,7 +63,8 @@ export default function RecordProofScreen() {
   const [error, setError] = useState<string | null>(null);
   const [camReady, setCamReady] = useState(false);
   const camera = useRef<CameraView>(null);
-  const take = useRef<{ started: Started; uri: string } | null>(null);
+  // `mp4` is kept once made, so trying again doesn't compress it again.
+  const take = useRef<{ started: Started; uri: string; mp4?: string } | null>(null);
   const cancelled = useRef(false);
   const focused = useIsFocused();
 
@@ -89,7 +91,9 @@ export default function RecordProofScreen() {
     setError(null);
     setProgress(0);
     try {
-      await uploadVideo(take.current.started, take.current.uri, setProgress);
+      const t = take.current;
+      t.mp4 ??= await prepareVideo(t.uri, setProgress);
+      await uploadVideo(t.started, t.mp4);
       take.current = null;
       notify('Video sent', 'The Phixr team will look at it with the rest of your request.');
       router.back();

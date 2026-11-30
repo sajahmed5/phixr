@@ -85,6 +85,15 @@ export async function submitApplication(): Promise<BusinessApplication> {
   return data as BusinessApplication;
 }
 
+/** Approved companies: how they work, areas and website. Names need a fresh check. */
+export async function updateApproved(
+  fields: Pick<ApplicationFields, 'works' | 'areas' | 'website'>,
+): Promise<BusinessApplication> {
+  const { data, error } = await supabase.rpc('update_approved_business', { _fields: fields });
+  if (error) throw error;
+  return data as BusinessApplication;
+}
+
 export async function getApplicationMessages(): Promise<ApplicationMessage[]> {
   const { data, error } = await supabase.rpc('get_my_business_application_messages');
   if (error) throw error;

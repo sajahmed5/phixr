@@ -25,7 +25,7 @@ import {
 import { formatRelative } from '@/lib/relative-time';
 
 const EXPLAIN: Record<ApplicationStatus, string> = {
-  draft: 'Finish your details and send them to us.',
+  draft: 'Finish your details and send them to us again.',
   submitted: 'We reply within 2 working days. You can post while you wait.',
   more_info: 'Change what’s needed below and send it again. You can keep posting.',
   approved: 'Your orange tick shows next to your name. Your places are approved separately.',
@@ -63,8 +63,11 @@ export function ApplicationStatusView({
       subtitle={a.trading_name}
       onBack={atSignup ? undefined : onExit}
       footer={
-        editable || atSignup ? (
+        editable || atSignup || a.status === 'approved' ? (
           <>
+            {a.status === 'approved' && !atSignup ? (
+              <Button title="Change areas, website or how you work" variant="secondary" onPress={onEdit} />
+            ) : null}
             {editable ? <Button title={EDIT_LABEL[a.status] ?? 'Continue'} onPress={onEdit} /> : null}
             {atSignup ? (
               <Button title="Continue" variant={editable ? 'secondary' : 'primary'} onPress={onExit} />

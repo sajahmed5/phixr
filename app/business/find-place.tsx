@@ -13,7 +13,7 @@ import { TextField } from '@/components/ui/text-field';
 import { useTheme } from '@/hooks/use-theme';
 import { claimPlace } from '@/lib/business';
 import { notify } from '@/lib/confirm';
-import { getCurrentCoords, hasLocationPermission, nearbyPlaces, type NearbyPlace } from '@/lib/location';
+import { findPlaces, getCurrentCoords, hasLocationPermission, type NearbyPlace } from '@/lib/location';
 
 const SEARCH_DEBOUNCE_MS = 400;
 /** Where searches lean when we don't know where they are. Any town can be typed. */
@@ -35,7 +35,8 @@ function FindPlace() {
   const theme = useTheme();
   const router = useRouter();
   const [query, setQuery] = useState('');
-  const [found, setFound] = useState<{ q: string; places: NearbyPlace[] } | null>(null);
+  const [found, setFound] = useState<{ q: string; places: NearbyPlace[]; failed?: boolean } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [picked, setPicked] = useState<NearbyPlace | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -55,16 +56,17 @@ function FindPlace() {
     if (q.length < 2) return;
     let alive = true;
     const t = setTimeout(() => {
-      void nearbyPlaces(centre.current.lat, centre.current.lon, q).then((r) => {
-        if (alive) setFound({ q, places: r.filter((p) => p.provider_place_id) });
-      });
+      findPlaces(centre.current.lat, centre.current.lon, q)
+        .then((r) => alive && setFound({ q, places: r.filter((p) => p.provider_place_id) }))
+        .catch(() => alive && setFound({ q, places: [], failed: true }));
     }, SEARCH_DEBOUNCE_MS);
     return () => {
       alive = false;
       clearTimeout(t);
     };
-  }, [q]);
+  }, [q, attempt]);
 
+  const failed = q.length >= 2 && found?.q === q && !!found.failed;
   const places = q.length >= 2 && found?.q === q ? found.places : null;
   const searching = q.length >= 2 && !places;
 
@@ -160,7 +162,20 @@ function FindPlace() {
             <Ionicons name="chevron-forward" size={18} color={theme.textSecondary} />
           </Pressable>
         ))}
-        {places?.length === 0 ? (
+        {failed ? (
+          <>
+            <FormMessage tone="error">Couldn’t search. Check your connection and try again.</FormMessage>
+            <Button
+              title="Try again"
+              variant="secondary"
+              onPress={() => {
+                setFound(null);
+                setAttempt((n) => n + 1);
+              }}
+            />
+          </>
+        ) : null}
+        {places?.length === 0 && !failed ? (
           <ThemedText type="small" themeColor="textSecondary">
             Nothing found for “{q}”.
           </ThemedText>

@@ -155,10 +155,15 @@ export type NearbyPlace = {
  * country), biased toward the origin — this powers the picker's search box.
  */
 export async function nearbyPlaces(lat: number, lon: number, query?: string): Promise<NearbyPlace[]> {
+  return findPlaces(lat, lon, query).catch(() => []);
+}
+
+/** The same, but a failed search throws, for screens that must not call it "nothing found". */
+export async function findPlaces(lat: number, lon: number, query?: string): Promise<NearbyPlace[]> {
   const { data, error } = await supabase.functions.invoke('places', {
     body: { action: 'nearby', lat, lon, ...(query ? { query } : {}), limit: 15 },
   });
-  if (error) return [];
+  if (error) throw error;
   const venues = ((data as { venues?: unknown[] })?.venues ?? []) as {
     name?: string;
     address?: string | null;
