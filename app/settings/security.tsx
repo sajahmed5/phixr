@@ -7,12 +7,14 @@ import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
 import { useTheme } from '@/hooks/use-theme';
+import { signOutOtherSessions } from '@/lib/profile';
 import {
   confirmEnrol,
   generateBackupCodes,
   getMySecurity,
   recoverWithBackupCode,
   startEnrol,
+  turnOffTwoStep,
   type SecurityStatus,
 } from '@/lib/security';
 
@@ -31,12 +33,16 @@ export default function SecurityScreen() {
   const [codes, setCodes] = useState<string[] | null>(null);
   const [recoverCode, setRecoverCode] = useState('');
   const [showRecover, setShowRecover] = useState(false);
+  const [showOff, setShowOff] = useState(false);
+  const [offCode, setOffCode] = useState('');
+  const [failed, setFailed] = useState(false);
 
   const load = useCallback(async () => {
     try {
       setStatus(await getMySecurity());
+      setFailed(false);
     } catch {
-      setStatus({ mfa_enrolled: false, backup_codes_left: 0, mfa_required: false });
+      setFailed(true); // never shown as "off"
     }
   }, []);
   useEffect(() => {
@@ -65,6 +71,8 @@ export default function SecurityScreen() {
       const fresh = await generateBackupCodes();
       setCodes(fresh);
       void load();
+      // Phones signed in with the password alone must give a code too.
+      void signOutOtherSessions().catch(() => {});
     } catch (e) {
       Alert.alert('That code didn’t match', e instanceof Error ? e.message : 'Check your authenticator app and try again.');
     } finally {
@@ -88,6 +96,21 @@ export default function SecurityScreen() {
     }
   };
 
+  const turnOff = async () => {
+    setBusy(true);
+    try {
+      await turnOffTwoStep(offCode);
+      setShowOff(false);
+      setOffCode('');
+      Alert.alert('Two-step login is off', 'Your password alone signs you in again.');
+      void load();
+    } catch {
+      Alert.alert('That code didn’t match', 'Use the newest code in your authenticator app.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const recover = async () => {
     setBusy(true);
     try {
@@ -107,7 +130,16 @@ export default function SecurityScreen() {
     return (
       <ThemedView style={styles.center}>
         <Stack.Screen options={{ headerShown: true, title: 'Security' }} />
-        <ActivityIndicator color={theme.textSecondary} />
+        {failed ? (
+          <>
+            <ThemedText type="small" themeColor="textSecondary">
+              Couldn’t load your security settings.
+            </ThemedText>
+            <Button title="Try again" variant="secondary" onPress={() => void load()} />
+          </>
+        ) : (
+          <ActivityIndicator color={theme.textSecondary} />
+        )}
       </ThemedView>
     );
   }
@@ -140,6 +172,9 @@ export default function SecurityScreen() {
               variant="secondary"
               onPress={() => setShowRecover((v) => !v)}
             />
+            {status.mfa_required ? null : (
+              <Button title="Turn off two-step login" variant="secondary" onPress={() => setShowOff((v) => !v)} />
+            )}
           </>
         ) : enrol ? (
           <>
@@ -186,6 +221,23 @@ export default function SecurityScreen() {
           </View>
         ) : null}
 
+        {showOff && status.mfa_enrolled ? (
+          <View style={[styles.codesBox, { borderColor: theme.border }]}>
+            <ThemedText type="small" themeColor="textSecondary">
+              Enter a code from your authenticator app to turn it off.
+            </ThemedText>
+            <TextField
+              label="Code"
+              placeholder="123456"
+              value={offCode}
+              onChangeText={(v) => setOffCode(v.replace(/\D/g, '').slice(0, 6))}
+              keyboardType="number-pad"
+              textContentType="oneTimeCode"
+            />
+            <Button title={busy ? 'Checking…' : 'Turn off'} onPress={() => void turnOff()} disabled={busy || offCode.length !== 6} />
+          </View>
+        ) : null}
+
         {showRecover ? (
           <View style={[styles.codesBox, { borderColor: theme.border }]}>
             <ThemedText type="small" themeColor="textSecondary">
@@ -210,7 +262,7 @@ export default function SecurityScreen() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   content: { padding: 20, gap: 10, paddingBottom: 48 },
   subhead: { marginTop: 16 },
   okLine: { color: '#2E7D46' },

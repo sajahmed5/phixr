@@ -42,6 +42,26 @@ export async function confirmEnrol(factorId: string, code: string): Promise<void
   if (verify.error) throw verify.error;
 }
 
+/** The 6-digit code at sign-in (or before a change that needs it). */
+export async function enterCode(code: string): Promise<void> {
+  const { data, error } = await supabase.auth.mfa.listFactors();
+  if (error) throw error;
+  const factor = data.totp.find((f) => f.status === 'verified');
+  if (!factor) throw new Error('no_factor');
+  await confirmEnrol(factor.id, code);
+}
+
+/** Turn two-step off. Asks for a code first, so an unlocked phone isn't enough. */
+export async function turnOffTwoStep(code: string): Promise<void> {
+  await enterCode(code);
+  const { data, error } = await supabase.auth.mfa.listFactors();
+  if (error) throw error;
+  for (const f of data.all) {
+    const { error: offErr } = await supabase.auth.mfa.unenroll({ factorId: f.id });
+    if (offErr) throw offErr;
+  }
+}
+
 /** Fresh set of 10 one-time backup codes — shown exactly once. */
 export async function generateBackupCodes(): Promise<string[]> {
   const { data, error } = await supabase.rpc('generate_backup_codes');

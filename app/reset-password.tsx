@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
 import { AuthScreen } from '@/components/ui/auth-screen';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { drainBeforeSwitch } from '@/lib/accounts';
 import { useAuth } from '@/lib/auth-context';
 import { latestIncomingUrl } from '@/lib/incoming-link';
+import { enterCode } from '@/lib/security';
 import { supabase } from '@/lib/supabase';
 import { validatePassword, validatePasswordConfirm } from '@/lib/validation';
 
@@ -30,7 +31,7 @@ import { validatePassword, validatePasswordConfirm } from '@/lib/validation';
  * recovery session starts) while they're mid-reset.
  */
 
-type Phase = 'checking' | 'ready' | 'invalid' | 'saving';
+type Phase = 'checking' | 'ready' | 'invalid' | 'saving' | 'done';
 
 function hasResetParams(p: Record<string, string>): boolean {
   return !!(p.access_token || p.code || p.token_hash || p.error || p.error_description);
@@ -72,6 +73,9 @@ export default function ResetPasswordScreen() {
   const [confirm, setConfirm] = useState('');
   const [touched, setTouched] = useState({ password: false, confirm: false });
   const [error, setError] = useState<string | null>(null);
+  // Two-step login is on: the change needs a code too.
+  const [needsCode, setNeedsCode] = useState(false);
+  const [code, setCode] = useState('');
 
   async function startRecovery(p: Record<string, string>) {
     if (p.error || p.error_description) {
@@ -141,9 +145,23 @@ export default function ResetPasswordScreen() {
     setError(null);
     if (validatePassword(password) || validatePasswordConfirm(password, confirm)) return;
     setPhase('saving');
+    if (needsCode) {
+      try {
+        await enterCode(code);
+      } catch {
+        setPhase('ready');
+        setError('That code didn’t match. Use the newest one in your authenticator app.');
+        return;
+      }
+    }
     const { error: updateError } = await supabase.auth.updateUser({ password });
     if (updateError) {
       setPhase('ready');
+      if (updateError.code === 'insufficient_aal') {
+        setNeedsCode(true);
+        setError('Two-step login is on. Enter a code from your authenticator app too.');
+        return;
+      }
       setError(
         /different from the old|same password/i.test(updateError.message)
           ? 'Your new password must be different from your old one.'
@@ -151,9 +169,8 @@ export default function ResetPasswordScreen() {
       );
       return;
     }
-    Alert.alert('Password updated', 'You’re signed in with your new password.', [
-      { text: 'OK', onPress: () => (overApp ? router.dismissTo('/') : router.replace('/(tabs)')) },
-    ]);
+    // Shown on the page: alerts don't appear in a browser.
+    setPhase('done');
   }
 
   if (phase === 'checking') {
@@ -162,6 +179,22 @@ export default function ResetPasswordScreen() {
         <View style={{ paddingVertical: 24 }}>
           <ActivityIndicator color={theme.textSecondary} />
         </View>
+      </AuthScreen>
+    );
+  }
+
+  if (phase === 'done') {
+    return (
+      <AuthScreen
+        title="Password updated"
+        subtitle="You’re signed in with your new password."
+        footer={
+          <Button
+            title="Continue"
+            onPress={() => (overApp ? router.dismissTo('/') : router.replace('/(tabs)'))}
+          />
+        }>
+        {null}
       </AuthScreen>
     );
   }
@@ -221,6 +254,18 @@ export default function ResetPasswordScreen() {
         returnKeyType="go"
         onSubmitEditing={onSave}
       />
+      {needsCode ? (
+        <TextField
+          label="Code"
+          placeholder="123456"
+          value={code}
+          onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))}
+          keyboardType="number-pad"
+          textContentType="oneTimeCode"
+          returnKeyType="go"
+          onSubmitEditing={onSave}
+        />
+      ) : null}
     </AuthScreen>
   );
 }
