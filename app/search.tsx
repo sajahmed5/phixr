@@ -72,6 +72,8 @@ const RADII = [1, 5, 10, 25, 50];
 /** #110: photo grid — square tiles with soft corners, a small gap and side margin. */
 const TILE_GAP = 4;
 const GRID_PAD = 4;
+/** How many posts Trending shows; Local tops up to this with popular ones. */
+const TRENDING_COUNT = 30;
 
 /** Horizontal row for the interest bubbles. */
 function ScrollViewH({ children }: { children: React.ReactNode }) {
@@ -1197,9 +1199,11 @@ function DiscoverGrid({
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const cell = Math.floor((width - GRID_PAD * 2) / 3);
-  const [items, setItems] = useState<DeckCard[] | null>(null);
-  // Local with nothing nearby falls back to the app-wide list (and says so).
-  const [nearby, setNearby] = useState(false);
+  // Local: nearby posts first, then popular ones from everywhere so the page is never
+  // nearly empty. Worldwide: `near` stays empty and everything is in `popular`.
+  const [near, setNear] = useState<DeckCard[]>([]);
+  const [popular, setPopular] = useState<DeckCard[] | null>(null);
+  const [nearFailed, setNearFailed] = useState(false);
   // #110: interest bubbles above Trending.
   const [interests, setInterests] = useState<ExploreInterest[]>([]);
   useEffect(() => {
@@ -1215,43 +1219,74 @@ function DiscoverGrid({
   useEffect(() => {
     let active = true;
     (async () => {
-      try {
-        if (local) {
-          const near = await getLocalTrending(30).catch(() => [] as SearchPost[]);
-          if (near.length > 0) {
-            if (active) {
-              setNearby(true);
-              setItems(near);
-            }
-            return;
-          }
+      let nearRows: DeckCard[] = [];
+      let failed = false;
+      if (local) {
+        try {
+          nearRows = await getLocalTrending(TRENDING_COUNT);
+        } catch {
+          failed = true;
         }
-        // Thumbnail-only: the discover grid never renders full-bleed media or carousels.
-        const batch = await resolveThumbMedia(await fetchDiscover(30));
-        if (active) setItems(batch);
-      } catch {
-        if (active) setItems([]);
       }
+      let rest: DeckCard[] = [];
+      if (nearRows.length < TRENDING_COUNT) {
+        try {
+          const have = new Set(nearRows.map((p) => p.id));
+          const batch = (await fetchDiscover(TRENDING_COUNT))
+            .filter((p) => !have.has(p.id))
+            .slice(0, TRENDING_COUNT - nearRows.length);
+          // Thumbnail-only: the discover grid never renders full-bleed media or carousels.
+          rest = await resolveThumbMedia(batch);
+        } catch {
+          /* show whatever nearby returned */
+        }
+      }
+      if (!active) return;
+      setNear(nearRows);
+      setNearFailed(failed);
+      setPopular(rest);
     })();
     return () => {
       active = false;
     };
   }, [local]);
 
-  if (items === null) {
+  if (popular === null) {
     return (
       <View style={styles.discoverLoading}>
         <ActivityIndicator color={theme.textSecondary} />
       </View>
     );
   }
-  if (items.length === 0) {
+  if (near.length === 0 && popular.length === 0) {
     return <EmptyState icon="images-outline" text="Nothing to discover yet — be the first to post!" />;
   }
 
+  const tile = (item: DeckCard) => (
+    <Pressable
+      key={item.id}
+      onPress={() => router.push(`/post/${item.id}`)}
+      style={{ width: cell, height: cell, padding: TILE_GAP / 2 }}>
+      <Image source={mediaSource(item.thumbnail_url)} style={styles.gridImg} contentFit="cover" recyclingKey={item.id} />
+      {item.media_type === 'video' ? (
+        <View style={styles.playBadge}>
+          <Ionicons name="play" size={12} color="#fff" />
+        </View>
+      ) : null}
+    </Pressable>
+  );
+  const heading = (icon: 'trending-up' | 'flame-outline', text: string) => (
+    <View style={styles.trendHead}>
+      <Ionicons name={icon} size={18} color={BRAND.accent} />
+      <ThemedText type="smallBold" style={styles.trendTitle}>
+        {text}
+      </ThemedText>
+    </View>
+  );
+
   return (
     <FlatList
-      data={items}
+      data={popular}
       key="discover"
       numColumns={3}
       keyExtractor={(p) => p.id}
@@ -1282,29 +1317,24 @@ function DiscoverGrid({
               ))}
             </ScrollViewH>
           ) : null}
-          <View style={styles.trendHead}>
-            <Ionicons name="trending-up" size={18} color={BRAND.accent} />
-            <ThemedText type="smallBold" style={styles.trendTitle}>
-              {nearby ? 'Trending near you' : 'Trending on Phixr'}
-            </ThemedText>
-          </View>
-          {local && !nearby ? (
+          {near.length > 0 ? (
+            <>
+              {heading('trending-up', 'Trending near you')}
+              {/* At most TRENDING_COUNT tiles, so drawing them all at once is fine. */}
+              <View style={styles.nearGrid}>{near.map(tile)}</View>
+              {popular.length > 0 ? heading('flame-outline', 'Popular on Phixr') : null}
+            </>
+          ) : (
+            heading('trending-up', 'Trending on Phixr')
+          )}
+          {local && near.length === 0 && !nearFailed ? (
             <ThemedText type="small" themeColor="textSecondary" style={styles.trendNote}>
               Nothing posted near here yet, so here&apos;s what&apos;s popular everywhere.
             </ThemedText>
           ) : null}
         </View>
       }
-      renderItem={({ item }) => (
-        <Pressable onPress={() => router.push(`/post/${item.id}`)} style={{ width: cell, height: cell, padding: TILE_GAP / 2 }}>
-          <Image source={mediaSource(item.thumbnail_url)} style={styles.gridImg} contentFit="cover" recyclingKey={item.id} />
-          {item.media_type === 'video' ? (
-            <View style={styles.playBadge}>
-              <Ionicons name="play" size={12} color="#fff" />
-            </View>
-          ) : null}
-        </Pressable>
-      )}
+      renderItem={({ item }) => tile(item)}
     />
   );
 }
@@ -1343,6 +1373,7 @@ const styles = StyleSheet.create({
   bubbleLabel: { fontSize: 12, lineHeight: 16 },
   trendHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingTop: 14, paddingBottom: 8 },
   trendTitle: { fontSize: 16, lineHeight: 22 },
+  nearGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   trendNote: { paddingHorizontal: 10, paddingBottom: 8 },
   input: { flex: 1, fontSize: 15, paddingVertical: 0 },
   toggles: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, marginBottom: 8 },
