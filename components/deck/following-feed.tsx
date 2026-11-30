@@ -8,7 +8,9 @@ import { parseVideoOverlays } from '@/lib/video-overlays';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  AppState,
   FlatList,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -21,6 +23,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 
 import { CollectionPicker } from '@/components/collection-picker';
 import { CommentSheet } from '@/components/comments/comment-sheet';
+import { FollowingBoard } from '@/components/deck/following-board';
 import { FollowingEmpty } from '@/components/deck/following-empty';
 import { HeartBurst } from '@/components/heart-burst';
 import { StoriesRail } from '@/components/deck/stories-rail';
@@ -34,6 +37,15 @@ import { useTheme } from '@/hooks/use-theme';
 import { getBookmarkState } from '@/lib/bookmarks';
 import { fetchFollowingFeed, toggleFeedLike, type DeckCard } from '@/lib/deck';
 import { formatCount } from '@/lib/format';
+import {
+  addFollowingSeconds,
+  cachedFollowingLayout,
+  countFollowing,
+  fetchFollowingLayout,
+  flushFollowingCounts,
+  subscribeFollowingLayout,
+  type LayoutState,
+} from '@/lib/following-layout';
 import { mediaSource, resolveDeckMedia } from '@/lib/media';
 import { isOpenablePlace, placeHref } from '@/lib/places';
 import { formatRelative } from '@/lib/relative-time';
@@ -47,9 +59,17 @@ const PAGE = 15;
  * recent posts from accounts you follow, paginated, NOT consumed by swiping. The heart
  * (button or double tap) is a FEED like — its own counter, not a deck swipe, no points
  * (brief 2A); comment/share reuse the shared sheets.
+ *
+ * #103: two layouts — this List, or the Board (two-column mosaic; a tap pops the
+ * post up). Which one comes from lib/following-layout (your pick in Settings, else
+ * the split), and anonymous counts per layout let the two be compared.
  */
 export function FollowingFeed() {
   const theme = useTheme();
+  const [layout, setLayout] = useState<LayoutState | null>(cachedFollowingLayout);
+  useEffect(() => subscribeFollowingLayout(setLayout), []);
+  // Board: the post popped up over the mosaic.
+  const [openCard, setOpenCard] = useState<DeckCard | null>(null);
   const [cards, setCards] = useState<DeckCard[] | null>(null); // null = first load
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -83,6 +103,31 @@ export function FollowingFeed() {
   useFocusEffect(
     useCallback(() => {
       void load();
+      // Layout can change in Settings while away; counts start once it's known.
+      let since = Date.now();
+      let shown: LayoutState | null = cachedFollowingLayout();
+      void fetchFollowingLayout()
+        .then((s) => {
+          shown = s;
+          countFollowing('tab_opens', s);
+        })
+        .catch(() => {
+          shown = shown ?? { layout: 'list', source: 'assigned' };
+          setLayout(shown);
+        });
+      // Time on the tab, paused while the app is in the background.
+      const sub = AppState.addEventListener('change', (st) => {
+        if (st === 'active') since = Date.now();
+        else if (st === 'background') {
+          addFollowingSeconds((Date.now() - since) / 1000, shown);
+          since = Date.now();
+        }
+      });
+      return () => {
+        sub.remove();
+        addFollowingSeconds((Date.now() - since) / 1000, shown);
+        void flushFollowingCounts();
+      };
     }, [load]),
   );
 
@@ -108,16 +153,98 @@ export function FollowingFeed() {
   }, [cards, loadingMore, atEnd]);
 
   const bumpComments = useCallback((id: string, d: number) => {
+    if (d > 0) countFollowing('comments');
     setCards((prev) =>
       prev?.map((c) => (c.id === id ? { ...c, comment_count: Math.max(0, c.comment_count + d) } : c)) ?? prev,
     );
+    setOpenCard((c) => (c?.id === id ? { ...c, comment_count: Math.max(0, c.comment_count + d) } : c));
   }, []);
 
-  if (cards === null) {
+  // Keep the list in step with a like made in the pop-up (and count it).
+  const onLiked = useCallback((id: string, liked: boolean) => {
+    if (liked) countFollowing('likes');
+    const patch = (c: DeckCard) =>
+      c.id === id
+        ? {
+            ...c,
+            my_feed_like: liked,
+            feed_like_count: Math.max(0, (c.feed_like_count ?? 0) + (liked ? 1 : -1)),
+          }
+        : c;
+    setCards((prev) => prev?.map(patch) ?? prev);
+  }, []);
+
+  const openShare = useCallback((card: DeckCard) => {
+    countFollowing('shares');
+    setShareFor(card);
+  }, []);
+
+  if (cards === null || layout === null) {
     return (
       <View style={styles.center}>
         <ActivityIndicator color={theme.textSecondary} />
       </View>
+    );
+  }
+
+  const footer = loadingMore ? (
+    <ActivityIndicator style={{ padding: 16 }} color={theme.textSecondary} />
+  ) : atEnd && cards.length > 0 ? (
+    <View style={styles.caughtUp} accessibilityRole="text">
+      <Ionicons name="checkmark-circle-outline" size={28} color={theme.textSecondary} />
+      <ThemedText type="smallBold" themeColor="textSecondary">
+        You&apos;re all caught up
+      </ThemedText>
+    </View>
+  ) : null;
+
+  const sheets = (
+    <>
+      {commentsFor ? (
+        <CommentSheet
+          postId={commentsFor.id}
+          postOwnerId={commentsFor.user_id}
+          onClose={() => setCommentsFor(null)}
+          onCountDelta={(d) => bumpComments(commentsFor.id, d)}
+        />
+      ) : null}
+      {shareFor ? (
+        <ShareSheet
+          post={{ id: shareFor.id, caption: shareFor.caption }}
+          allowExternal
+          onClose={() => setShareFor(null)}
+        />
+      ) : null}
+    </>
+  );
+
+  if (layout.layout === 'board') {
+    return (
+      <>
+        <FollowingBoard
+          cards={cards}
+          header={<StoriesRail />}
+          footer={footer}
+          empty={<FollowingEmpty onReload={refresh} />}
+          refreshing={refreshing}
+          onRefresh={refresh}
+          onEndReached={loadMore}
+          onOpen={(c) => {
+            countFollowing('post_opens');
+            setOpenCard(c);
+          }}
+        />
+        <PostPopup
+          card={openCard}
+          onClose={() => setOpenCard(null)}
+          onOpenComments={setCommentsFor}
+          onOpenShare={openShare}
+          onLiked={onLiked}>
+          {/* The sheets live inside the pop-up's window while it's open, so they draw on top. */}
+          {openCard ? sheets : null}
+        </PostPopup>
+        {openCard ? null : sheets}
+      </>
     );
   }
 
@@ -145,39 +272,71 @@ export function FollowingFeed() {
             card={item}
             active={visibleIds.has(item.id)}
             onOpenComments={() => setCommentsFor(item)}
-            onOpenShare={() => setShareFor(item)}
+            onOpenShare={() => openShare(item)}
+            onLiked={(liked) => onLiked(item.id, liked)}
           />
         )}
-        ListFooterComponent={
-          loadingMore ? (
-            <ActivityIndicator style={{ padding: 16 }} color={theme.textSecondary} />
-          ) : atEnd && cards.length > 0 ? (
-            <View style={styles.caughtUp} accessibilityRole="text">
-              <Ionicons name="checkmark-circle-outline" size={28} color={theme.textSecondary} />
-              <ThemedText type="smallBold" themeColor="textSecondary">
-                You&apos;re all caught up
-              </ThemedText>
-            </View>
-          ) : null
-        }
+        ListFooterComponent={footer}
       />
-
-      {commentsFor ? (
-        <CommentSheet
-          postId={commentsFor.id}
-          postOwnerId={commentsFor.user_id}
-          onClose={() => setCommentsFor(null)}
-          onCountDelta={(d) => bumpComments(commentsFor.id, d)}
-        />
-      ) : null}
-      {shareFor ? (
-        <ShareSheet
-          post={{ id: shareFor.id, caption: shareFor.caption }}
-          allowExternal
-          onClose={() => setShareFor(null)}
-        />
-      ) : null}
+      {sheets}
     </>
+  );
+}
+
+/**
+ * Board: the tapped post, popped up over the mosaic — the same card as the List
+ * (like, comment, share, save, caption, place, tags; double-tap likes). Swipe down
+ * (iOS) or tap X / back to return to the board where you were.
+ */
+function PostPopup({
+  card,
+  onClose,
+  onOpenComments,
+  onOpenShare,
+  onLiked,
+  children,
+}: {
+  card: DeckCard | null;
+  onClose: () => void;
+  onOpenComments: (c: DeckCard) => void;
+  onOpenShare: (c: DeckCard) => void;
+  onLiked: (id: string, liked: boolean) => void;
+  children?: React.ReactNode;
+}) {
+  const theme = useTheme();
+  return (
+    <Modal
+      visible={!!card}
+      animationType="slide"
+      presentationStyle="pageSheet"
+      onRequestClose={onClose}>
+      <View style={[styles.popup, { backgroundColor: theme.background }]}>
+        <View style={styles.popupBar}>
+          <View style={[styles.popupGrip, { backgroundColor: theme.textSecondary }]} />
+          <Pressable
+            onPress={onClose}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Close post"
+            style={styles.popupClose}>
+            <Ionicons name="close" size={24} color={theme.text} />
+          </Pressable>
+        </View>
+        {card ? (
+          <ScrollView contentContainerStyle={{ paddingBottom: 32 }}>
+            <FeedCard
+              key={card.id}
+              card={card}
+              active
+              onOpenComments={() => onOpenComments(card)}
+              onOpenShare={() => onOpenShare(card)}
+              onLiked={(liked) => onLiked(card.id, liked)}
+            />
+          </ScrollView>
+        ) : null}
+      </View>
+      {children}
+    </Modal>
   );
 }
 
@@ -186,12 +345,15 @@ const FeedCard = memo(function FeedCard({
   active,
   onOpenComments,
   onOpenShare,
+  onLiked,
 }: {
   card: DeckCard;
   /** On screen right now — only then does its video play. */
   active: boolean;
   onOpenComments: () => void;
   onOpenShare: () => void;
+  /** Told after a heart toggle succeeds (keeps the Board in step; counts likes). */
+  onLiked?: (liked: boolean) => void;
 }) {
   // Carousel pages beyond the cover. resolveDeckMedia already fetched and signed these
   // (card.carousel, cover first) — the feed used to run the same post_media query and
@@ -225,10 +387,12 @@ const FeedCard = memo(function FeedCard({
     const next = !liked;
     setLiked(next);
     setLikeCount((n) => Math.max(0, n + (next ? 1 : -1)));
-    toggleFeedLike(card.id).catch(() => {
-      setLiked(!next);
-      setLikeCount((n) => Math.max(0, n + (next ? -1 : 1)));
-    });
+    toggleFeedLike(card.id)
+      .then(() => onLiked?.(next))
+      .catch(() => {
+        setLiked(!next);
+        setLikeCount((n) => Math.max(0, n + (next ? -1 : 1)));
+      });
   };
 
   // Double-tapping the media likes (never unlikes), like Instagram. The heart
@@ -463,6 +627,10 @@ const styles = StyleSheet.create({
   actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   caption: { paddingHorizontal: 14, paddingTop: 8 },
   caughtUp: { alignItems: 'center', gap: 6, paddingVertical: 28 },
+  popup: { flex: 1 },
+  popupBar: { height: 44, alignItems: 'center', justifyContent: 'center' },
+  popupGrip: { width: 38, height: 5, borderRadius: 3, opacity: 0.4 },
+  popupClose: { position: 'absolute', right: 14, top: 10 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingHorizontal: 14, paddingTop: 6 },
   locationRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 14, paddingTop: 6 },
 });
