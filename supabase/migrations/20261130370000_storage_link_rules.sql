@@ -6,6 +6,10 @@
 -- ============================================================================
 
 -- Small edits to long functions: refuses if the text isn't there exactly once.
+-- A pg_temp.patch from an earlier migration may survive when migrations run in
+-- one session (the Supabase CLI does); drop it so this create cannot collide.
+drop function if exists pg_temp.patch(regprocedure, text, text);
+drop function if exists pg_temp.patch(regprocedure, text, text, integer);
 create function pg_temp.patch(_fn regprocedure, _was text, _now text) returns void
 language plpgsql as $$
 declare _def text := pg_get_functiondef(_fn);

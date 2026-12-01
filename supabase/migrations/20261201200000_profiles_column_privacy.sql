@@ -1,5 +1,10 @@
 -- Part 10 (security review, step 2 of 2): profiles column privacy.
 --
+-- Was 20261125400000; renumbered to the end of the sequence because it grants
+-- on profiles.category, which 20261125440000 creates — a fresh database could
+-- not replay it in its old slot. Running last also matches how it will reach
+-- production: applied only after everything above, once staging ends.
+--
 -- ⚠ STAGED — DO NOT APPLY until every distributed client uses
 --   get_my_profile() for own-row reads (the Part 10 build). Clients that
 --   still `select('*')` from profiles get permission-denied after this.

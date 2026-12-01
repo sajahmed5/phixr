@@ -40,7 +40,7 @@ Seeded 10,000 approved public posts (+10k tags, 10k quality rows, 10k daily-stat
 Checked: Supabase security advisors, every function's EXECUTE ACL, RLS policies on the sensitive tables, column grants, plus live probes. **Two real findings, both fixed:**
 
 1. **Function grants (fixed, `20261125380000`)** — ~117 definer functions were executable by `anon`, and internal helpers — including `_award_to`, the uncapped points writer — by any authenticated user via PostgREST. Now: anon keeps exactly 6 deliberate pre-auth functions (anonymous feedback, signup handle check, public share pages); internals/trigger functions revoked from all client roles; default privileges changed so future functions start with **no** client EXECUTE. Verified live: `_award_to` refused for a signed-in user, capped award RPCs still work, aclexplode audit clean.
-2. **Profiles column leak (fix staged, `20261125390000` + `20261125400000`)** — any signed-in user could SELECT any profile's `date_of_birth`, `search_location` (exact coordinates), points, consent and terms data. Fix: column-level SELECT (public columns only) + `get_my_profile()` for own-row reads. The function half is applied and the app now uses it; **the revoke half (`…400000`) must be applied only after every distributed client has this build** — older clients `select('*')` and would break. UPDATE was already column-restricted (verified: DOB/consent/verified/points not client-writable).
+2. **Profiles column leak (fix staged, `20261125390000` + `20261201200000`)** — any signed-in user could SELECT any profile's `date_of_birth`, `search_location` (exact coordinates), points, consent and terms data. Fix: column-level SELECT (public columns only) + `get_my_profile()` for own-row reads. The function half is applied and the app now uses it; **the revoke half (`…200000`) must be applied only after every distributed client has this build** — older clients `select('*')` and would break. UPDATE was already column-restricted (verified: DOB/consent/verified/points not client-writable).
 
 Re-verified holding: left swipes readable only by their owner; group membership owner-only; post locations coarse cells only; minors never in advertiser/brand data; minors can't be featured/targeted/boosted-at.
 
@@ -69,7 +69,7 @@ Responsive pass done: below 800px the sidebar becomes a wrap-around top bar and 
 ## 9. Known gaps (launch blockers in bold)
 
 - **Legal text is placeholder** (Terms/Privacy/Guidelines/Ads/OSA) — Saj supplies before launch.
-- **Staged migration `20261125400000`** (profiles column privacy) — apply once the Part 10 build is the only client in use.
+- **Staged migration `20261201200000`** (profiles column privacy) — apply once the Part 10 build is the only client in use.
 - **One more native build** needed after Part 10 merges (IAP module changed the runtime fingerprint again).
 - IAP activation checklist above (products, keys, sandbox test).
 - Pre-ticked ads-consent at signup: Saj's call, flagged twice — ICO treats pre-ticked consent as invalid; one-word change to flip before public launch.

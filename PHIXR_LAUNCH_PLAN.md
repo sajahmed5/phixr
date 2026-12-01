@@ -87,7 +87,7 @@ From `docs/launch-readiness.md` section 9: the 1,000-user seed was never run, an
 Don't change code in this phase. Read `docs/launch-readiness.md` and give me a plain-English checklist of everything still left before launch, split into:
 
 - **things I (Saj) must do**, such as real legal text (Terms, Privacy, Guidelines, Ads, Online Safety Act) reviewed by someone qualified, App Store and Play Console steps, IAP products, Stripe keys, and Sentry alert rules and PostHog funnels in their dashboards;
-- **things you can do**, such as confirming staged migration `20261125400000` is ready to apply, and preparing the next native build after the IAP change.
+- **things you can do**, such as confirming staged migration `20261201200000` (renamed from `20261125400000` in Phase 1) is ready to apply, and preparing the next native build after the IAP change.
 
 For each item, say why it matters and roughly how long it takes.
 

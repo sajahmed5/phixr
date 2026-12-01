@@ -66,7 +66,7 @@ screens including the full 2FA enrol → backup codes → recover loop.
 - Pre-ticked ads consent at signup: ICO-invalid consent risk (Saj's call, flagged).
 - Stripe keys (advertiser top-ups, creator payouts), Play service-account JSON,
   legal text, Sentry alert rules: Saj-side.
-- Staged migration `20261125400000` (profiles column privacy): apply once the
+- Staged migration `20261201200000` (was `20261125400000`) (profiles column privacy): apply once the
   new build is the only client.
 - SMS 2FA backup waits on Twilio; auto video captions wait on a transcription
   service (hooks in place for both).
