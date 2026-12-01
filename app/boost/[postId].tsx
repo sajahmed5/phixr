@@ -17,6 +17,7 @@ import {
   estimateBoostReach,
   type BoostEstimate,
 } from '@/lib/boosts';
+import { useConfirmEmail } from '@/lib/confirm-email';
 import { getClientSettings, settingNumber } from '@/lib/settings';
 
 /**
@@ -46,6 +47,7 @@ function BoostComposerScreenInner() {
   const theme = useTheme();
   const router = useRouter();
   const { profile, refreshProfile } = useAuth();
+  const { ask } = useConfirmEmail();
 
   const [impressions, setImpressions] = useState(PACKAGES[0]);
   const [bands, setBands] = useState<string[]>([]);
@@ -92,6 +94,7 @@ function BoostComposerScreenInner() {
   const isMinor = profile?.age_band === 'minor';
 
   const buy = async () => {
+    if (ask('over')) return;
     if (busy) return;
     setBusy(true);
     try {

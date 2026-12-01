@@ -249,8 +249,13 @@ export default function SignupIdentityScreen() {
         return;
       }
       track('signup_started');
-      if (data.session) {
-        // Email confirmation is off → we're already signed in. Clear the in-memory
+      // Confirmed or not, let them in if the sign-in setting allows it; the banner and the
+      // server hold back what needs a confirmed email. If it doesn't, they wait for the link.
+      const signedIn =
+        data.session ??
+        (await supabase.auth.signInWithPassword({ email: draft.email, password: draft.password })).data.session;
+      if (signedIn) {
+        // Already signed in. Clear the in-memory
         // signup draft and let the root guard carry us on (profile → onboarding →
         // deck). A verify-email banner nudges them to confirm later.
         reset();

@@ -19,6 +19,7 @@ import { FormMessage } from '@/components/ui/form-message';
 import { TextField } from '@/components/ui/text-field';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
+import { useConfirmEmail } from '@/lib/confirm-email';
 import { changeHandle, isHandleAvailable, updateOwnProfile } from '@/lib/profile';
 import { removeOldPhoto, uploadProfilePhoto } from '@/lib/profile-photo';
 import { validateHandleFormat } from '@/lib/validation';
@@ -30,6 +31,7 @@ export default function EditProfileScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { profile, reload } = useAuth();
+  const { ask } = useConfirmEmail();
 
   const [displayName, setDisplayName] = useState(profile?.display_name ?? '');
   const [bio, setBio] = useState(profile?.bio ?? '');
@@ -68,6 +70,7 @@ export default function EditProfileScreen() {
   }
 
   async function pickAvatar() {
+    if (ask('over')) return;
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
     const res = await ImagePicker.launchImageLibraryAsync({

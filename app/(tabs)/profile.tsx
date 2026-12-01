@@ -28,6 +28,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { isBusinessProfile } from '@/lib/account-type';
 import { useAuth } from '@/lib/auth-context';
 import { getBookmarks, getCollections, type Collection, type SavedPost } from '@/lib/bookmarks';
+import { useConfirmEmail } from '@/lib/confirm-email';
 import { getMySwipeCounts, getMySwipes, undoSwipe, type SwipedPost } from '@/lib/deck';
 import { mediaSource } from '@/lib/media';
 import {
@@ -70,6 +71,7 @@ export default function ProfileScreen() {
   const [headError, setHeadError] = useState(false);
   // #106: the cover replaces the screen header, so the page sits under the status bar.
   const insets = useSafeAreaInsets();
+  const { needed: unconfirmed } = useConfirmEmail();
   const focused = useIsFocused();
   const [coverOpen, setCoverOpen] = useState(false);
 
@@ -217,7 +219,7 @@ export default function ProfileScreen() {
 
   const listHeader = (
     <>
-      <VerifyEmailBanner />
+      <VerifyEmailBanner topInset={insets.top} />
       <ProfileHeader
         profile={overview}
         points={authProfile?.points_balance ?? 0}
@@ -226,7 +228,7 @@ export default function ProfileScreen() {
         category={(authProfile as { category?: string | null } | null)?.category ?? null}
         onPressFollowers={() => goConnections('followers')}
         onPressFollowing={() => goConnections('following')}
-        topInset={insets.top}
+        topInset={unconfirmed ? 0 : insets.top}
         topBar={
           <>
             <NotificationBellButton

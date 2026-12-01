@@ -113,6 +113,7 @@ export async function sendApplicationMessage(message: string): Promise<void> {
 /** Server refusals, in words for the person applying. */
 export function applicationError(e: unknown): string {
   const raw = e && typeof e === 'object' && 'message' in e ? String(e.message) : '';
+  if (raw.includes('confirm_email')) return 'Confirm your email first. The link is in your inbox.';
   if (raw.includes('not a business account')) return 'This is for business accounts. Switch in Settings → Business account.';
   if (raw.includes('can\'t be changed')) return 'Your application has already been sent, so it can’t be changed right now.';
   if (raw.includes('area too long')) return `Keep each area under ${MAX_AREA_LENGTH} letters.`;

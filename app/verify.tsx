@@ -11,6 +11,7 @@ import { TextField } from '@/components/ui/text-field';
 import { useTheme } from '@/hooks/use-theme';
 import { asLink, getTickRequest, saveTickRequest, submitTickRequest, tickError, type TickRequest } from '@/lib/account-review';
 import { useAuth } from '@/lib/auth-context';
+import { useConfirmEmail } from '@/lib/confirm-email';
 import type { Proof } from '@/lib/proof';
 
 const SAY: Record<TickRequest['status'], { title: string; body: string }> = {
@@ -27,6 +28,7 @@ export default function VerifyScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { profile } = useAuth();
+  const { ask } = useConfirmEmail();
   const minor = profile?.age_band === 'minor';
 
   const [req, setReq] = useState<TickRequest | null>(null);
@@ -89,6 +91,7 @@ export default function VerifyScreen() {
 
   const submit = async () => {
     if (!hasVideo) return setError('Record your video first.');
+    if (ask('over')) return;
     setBusy(true);
     setError(null);
     try {

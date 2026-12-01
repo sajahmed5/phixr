@@ -29,6 +29,7 @@ import { loadThemePreference } from '@/lib/theme-preference';
 import { awardActiveDay } from '@/lib/points';
 import { noteMyCountry } from '@/lib/country';
 import { AuthProvider, useAuth, type AuthStatus } from '@/lib/auth-context';
+import { ConfirmEmailProvider } from '@/lib/confirm-email';
 import { NotificationsProvider } from '@/lib/notifications-provider';
 import { initSentry, Sentry } from '@/lib/sentry';
 import { OutboxProvider } from '@/lib/outbox-provider';
@@ -365,6 +366,7 @@ function RootLayout() {
       <SafeAreaProvider>
         <ThemeProvider value={colorScheme === 'dark' ? NAV_THEME_DARK : NAV_THEME_LIGHT}>
           <AuthProvider>
+            <ConfirmEmailProvider>
             <NotificationsProvider>
               <OutboxProvider>
                 <UploadManagerProvider>
@@ -378,6 +380,7 @@ function RootLayout() {
                 </UploadManagerProvider>
               </OutboxProvider>
             </NotificationsProvider>
+            </ConfirmEmailProvider>
           </AuthProvider>
           <StatusBar style="auto" />
         </ThemeProvider>

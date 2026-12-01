@@ -23,6 +23,7 @@ import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { getVenueBusiness, recordBusinessInsight, type VenueBusiness } from '@/lib/business';
 import { notify } from '@/lib/confirm';
+import { useConfirmEmail } from '@/lib/confirm-email';
 import { decodeCell, getCurrentCoords, hasLocationPermission } from '@/lib/location';
 import { mediaSource, signMediaPaths } from '@/lib/media';
 import { setPendingPlace } from '@/lib/pending-place';
@@ -286,6 +287,7 @@ export function LocalMap({
   /** #91: "find me" also makes where you are the search location (bar, grid, map agree). */
   onLocated?: (coords: { lat: number; lon: number }) => Promise<unknown>;
 }) {
+  const { ask } = useConfirmEmail();
   const theme = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -695,6 +697,7 @@ export function LocalMap({
   };
 
   const beTheFirst = (place: PlaceSuggestion) => {
+    if (ask()) return;
     setPendingPlace({
       name: place.name,
       lat: place.lat,

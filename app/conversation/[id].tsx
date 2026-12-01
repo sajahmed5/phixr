@@ -49,6 +49,7 @@ import {
 import { ownWords } from '@/lib/stories';
 import { AppTextInput } from '@/components/ui/app-text';
 import { NameWithTick } from '@/components/ui/tick';
+import { useConfirmEmail } from '@/lib/confirm-email';
 
 const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '💯'];
 
@@ -79,6 +80,7 @@ export default function ConversationScreen() {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
   const { user } = useAuth();
+  const { ask } = useConfirmEmail();
   const meId = user?.id;
   const acting = typeof asBusiness === 'string' && asBusiness.length > 0 && asBusiness !== meId;
   const bubbleMeId = acting ? asBusiness : meId;
@@ -323,21 +325,22 @@ export default function ConversationScreen() {
 
   const onSendText = useCallback(async () => {
     const body = text.trim();
-    if (!body || sending) return;
+    if (!body || sending || ask('over')) return;
     setSending(true);
     const replyToId = reply?.id;
     setText('');
     setReply(null);
     await doSend({ body, replyToId });
     setSending(false);
-  }, [text, sending, reply, doSend]);
+  }, [text, sending, reply, doSend, ask]);
 
   const onAttach = useCallback(async () => {
+    if (ask('over')) return;
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9 });
     if (res.canceled || !res.assets[0]) return;
     await doSend({ mediaUri: res.assets[0].uri, replyToId: reply?.id });
     setReply(null);
-  }, [doSend, reply]);
+  }, [doSend, reply, ask]);
 
   // safety + conversation actions (…)
   const menuOptions = useCallback((): ActionOption[] => {

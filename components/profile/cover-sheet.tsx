@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { notify } from '@/lib/confirm';
+import { useConfirmEmail } from '@/lib/confirm-email';
 import { mediaSource } from '@/lib/media';
 import type { GridPost } from '@/lib/profile';
 import {
@@ -59,6 +60,7 @@ export function CoverSheet({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const { ask } = useConfirmEmail();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
@@ -94,6 +96,7 @@ export function CoverSheet({
   };
 
   const fromPhone = async () => {
+    if (ask('over')) return;
     const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!perm.granted) return;
     const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 1 });

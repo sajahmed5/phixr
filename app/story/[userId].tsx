@@ -45,6 +45,7 @@ import {
 import { supabase } from '@/lib/supabase';
 import { AppTextInput } from '@/components/ui/app-text';
 import { NameWithTick } from '@/components/ui/tick';
+import { useConfirmEmail } from '@/lib/confirm-email';
 
 const { width: W, height: H } = Dimensions.get('window');
 const IMAGE_MS = 5000;
@@ -60,6 +61,7 @@ function BarFill({ state, progress }: { state: 'done' | 'now' | 'next'; progress
 }
 
 export default function StoryViewerScreen() {
+  const { ask } = useConfirmEmail();
   const { userId, ids } = useLocalSearchParams<{ userId: string; ids?: string }>();
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -224,7 +226,7 @@ export default function StoryViewerScreen() {
 
   const onReplySend = async () => {
     const t = replyText.trim();
-    if (!t || !replyTo) return;
+    if (!t || !replyTo || ask('over')) return;
     const to = replyTo;
     setReplyText('');
     setReplyTo(null);

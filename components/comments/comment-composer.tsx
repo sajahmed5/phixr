@@ -11,6 +11,7 @@ import { COMMENT_MAX_LENGTH } from '@/lib/comments';
 import { insertMention, mentionAtCursor } from '@/lib/mentions';
 import { useTheme } from '@/hooks/use-theme';
 import { AppTextInput } from '@/components/ui/app-text';
+import { useConfirmEmail } from '@/lib/confirm-email';
 
 type ComposerProps = {
   onSubmit: (text: string) => void | Promise<void>;
@@ -70,13 +71,14 @@ export function CommentComposer({
   }, []);
   const [submitting, setSubmitting] = useState(false);
 
+  const { ask } = useConfirmEmail();
   const trimmed = text.trim();
   const overLimit = text.length > COMMENT_MAX_LENGTH;
   const canSend = trimmed.length > 0 && !overLimit && !submitting;
 
   // A Phixr sticker or GIF goes out on its own, straight away (reports #104/#105).
   async function sendCode(code: string) {
-    if (submitting) return;
+    if (submitting || ask('over')) return;
     setSubmitting(true);
     try {
       await onSubmit(code);
@@ -86,7 +88,7 @@ export function CommentComposer({
   }
 
   async function send() {
-    if (!canSend) return;
+    if (!canSend || ask('over')) return;
     setSubmitting(true);
     try {
       await onSubmit(text);
