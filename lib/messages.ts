@@ -323,21 +323,32 @@ export async function setConversationPinned(cid: string, pinned: boolean): Promi
   if (error) throw error;
 }
 
-export function subscribeToInbox(onChange: () => void): () => void {
+/** What happened: a message arrived, or one was deleted (which may leave nothing unread). */
+export type InboxNews = 'message' | 'deleted';
+
+export function subscribeToInbox(onChange: (news: InboxNews) => void): () => void {
   // Trailing debounce: the handler refetches the whole inbox, and a busy group chat
   // delivers one INSERT per message — collapse a burst into a single refetch.
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let arrived = false;
+  const soon = (news: InboxNews) => {
+    arrived ||= news === 'message';
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      const what: InboxNews = arrived ? 'message' : 'deleted';
+      arrived = false;
+      onChange(what);
+    }, 2500);
+  };
   const channel = supabase
     .channel(uniqueChannel('inbox'))
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = null;
-        onChange();
-      }, 2500);
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => soon('message'))
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages' }, (change) => {
+      if ((change.new as { deleted_at?: string | null }).deleted_at) soon('deleted');
     })
     // Back after a dropped connection: anything that landed meanwhile was missed.
-    .subscribe(rejoinWatcher(onChange));
+    .subscribe(rejoinWatcher(() => onChange('message')));
   return () => {
     if (timer) clearTimeout(timer);
     void supabase.removeChannel(channel);

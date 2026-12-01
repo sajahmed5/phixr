@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { SuggestedAccountCard } from '@/components/suggested-account-card';
 import { ThemedText } from '@/components/themed-text';
@@ -234,7 +234,9 @@ function FindPeople({
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.findContent}>
+    // Not a scroll view: this sits inside the feed's own list, and one inside the other
+    // left both unable to scroll.
+    <View style={styles.findContent}>
       <View style={styles.findHeader}>
         <Ionicons name="people-outline" size={40} color={theme.textSecondary} />
         <ThemedText type="subtitle" style={styles.center}>
@@ -266,7 +268,7 @@ function FindPeople({
           ))}
         </View>
       ) : null}
-    </ScrollView>
+    </View>
   );
 }
 
