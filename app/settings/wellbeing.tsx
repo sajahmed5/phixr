@@ -159,7 +159,7 @@ export default function WellbeingScreen() {
           <View style={styles.switchLabel}>
             <ThemedText type="smallBold">Hide like counts on other posts</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              You still like and skip as normal — you just don't see the numbers.
+              You still like and skip as normal — you just don&apos;t see the numbers.
             </ThemedText>
           </View>
           <Switch value={hideOthers} onValueChange={setHideOthers} trackColor={{ true: BRAND.accent }} />
@@ -168,7 +168,7 @@ export default function WellbeingScreen() {
           <View style={styles.switchLabel}>
             <ThemedText type="smallBold">Hide like counts on my posts</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              Viewers won't see your counts; your own analytics still do.
+              Viewers won&apos;t see your counts; your own analytics still do.
             </ThemedText>
           </View>
           <Switch value={hideMine} onValueChange={setHideMine} trackColor={{ true: BRAND.accent }} />

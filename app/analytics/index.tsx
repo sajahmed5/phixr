@@ -49,6 +49,10 @@ function AnalyticsScreenInner() {
   const [thumbs, setThumbs] = useState<Map<string, string>>(new Map());
   const [error, setError] = useState(false);
 
+  // A plain variable rather than user?.id in the deps: the compiler reads an
+  // optional-chain dep as a dependency on the whole object and then refuses
+  // to keep the manual memoization.
+  const userId = user?.id ?? null;
   const load = useCallback(async () => {
     setError(false);
     try {
@@ -66,13 +70,13 @@ function AnalyticsScreenInner() {
         (p): p is string => !!p,
       );
       if (paths.length > 0) setThumbs(await signMediaPaths(paths));
-      if (isBusiness && user?.id) {
-        setInsights(await getBusinessInsights(user.id, 30).catch(() => null));
+      if (isBusiness && userId) {
+        setInsights(await getBusinessInsights(userId, 30).catch(() => null));
       }
     } catch {
       setError(true);
     }
-  }, [isBusiness, user?.id]);
+  }, [isBusiness, userId]);
 
   const stopBoost = async (b: MyBoost) => {
     if (!(await confirm('Stop this boost?', 'Unused whole days are refunded in points.', 'Stop'))) return;

@@ -257,7 +257,7 @@ export default function ConversationScreen() {
         sendTypingRef.current(meId, myHandle);
       }
     },
-    [meId, myHandle],
+    [acting, meId, myHandle],
   );
 
   // Every message goes through the outbox: saved on the phone first, then sent in order —

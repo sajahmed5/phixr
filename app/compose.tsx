@@ -83,7 +83,9 @@ export default function ComposeScreen() {
   const clearOnExit = useRef<number | null>(null);
   const checking = useRef(false);
   const [groups, setGroups] = useState<AudienceGroup[] | null>(null);
-  const [defaultApplied, setDefaultApplied] = useState(false);
+  // A run-once latch, not display state: a ref avoids the extra render (and
+  // the synchronous setState-in-effect) that useState caused here.
+  const defaultApplied = useRef(false);
   const [promoNudge, setPromoNudge] = useState(false);
   // Part 12A/12B: drafts + scheduling. Media must be pipeline-processed
   // (phase 'ready') before a draft can carry it.
@@ -313,8 +315,10 @@ export default function ComposeScreen() {
   const captionText = composition?.draft.caption ?? '';
   useEffect(() => {
     if (!captionText.trim() || profile?.age_band === 'minor') {
-      setPromoNudge(false);
-      return;
+      // Cleared on the next tick: same visible result, but no synchronous
+      // setState inside the effect (react-hooks/set-state-in-effect).
+      const t = setTimeout(() => setPromoNudge(false), 0);
+      return () => clearTimeout(t);
     }
     const t = setTimeout(() => {
       void looksPromotional(captionText)
@@ -333,8 +337,8 @@ export default function ComposeScreen() {
   // always start on Followers. Groups re-default to the last-picked set only
   // if every group still exists.
   useEffect(() => {
-    if (!composition || defaultApplied || !user?.id) return;
-    setDefaultApplied(true);
+    if (!composition || defaultApplied.current || !user?.id) return;
+    defaultApplied.current = true;
     // A continued saved post keeps the audience the user picked for it.
     if (composition.restored) {
       void listGroups()
@@ -363,19 +367,23 @@ export default function ComposeScreen() {
         // defaults are a convenience, never a blocker
       }
     })();
-  }, [composition, defaultApplied, user?.id, profile?.age_band, updateDraft]);
+  }, [composition, user?.id, profile?.age_band, updateDraft]);
 
+  // A plain variable rather than user?.id in the deps: the compiler reads an
+  // optional-chain dep as a dependency on the whole object and then refuses
+  // to keep the manual memoization.
+  const userId = user?.id ?? null;
   const chooseAudience = useCallback(
     (visibility: 'public' | 'private' | 'groups', groupIds: string[]) => {
       updateDraft({ visibility, groupIds });
-      if (user?.id) {
+      if (userId) {
         void AsyncStorage.setItem(
-          `compose:last-audience:${user.id}`,
+          `compose:last-audience:${userId}`,
           JSON.stringify({ visibility, groupIds }),
         ).catch(() => {});
       }
     },
-    [updateDraft, user?.id],
+    [updateDraft, userId],
   );
   // Once posted, leave for Home; the app-wide banner reports completion.
   useEffect(() => {

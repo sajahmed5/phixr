@@ -55,6 +55,7 @@ export default function DraftsScreen() {
   // the server (it moves from the "waiting" section into the main list).
   const savedOfflineDrafts = queued.filter((p) => p.intent === 'draft' && p.status === 'done').length;
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- mount/reload data-loader
     void load();
   }, [load, online, savedOfflineDrafts]);
 
