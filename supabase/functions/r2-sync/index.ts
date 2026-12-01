@@ -13,6 +13,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 import { r2CopyFromStorage, r2Delete } from '../_shared/r2.ts';
+import { secretMatches } from '../_shared/secret.ts';
 import { withSentry } from '../_shared/sentry.ts';
 
 const SECRET = Deno.env.get('PUSH_WEBHOOK_SECRET') ?? '';
@@ -21,7 +22,7 @@ const BUDGET_MS = 100_000; // stop starting new copies well before the function 
 
 Deno.serve(withSentry('r2-sync', async (req) => {
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-  if (!SECRET || req.headers.get('x-webhook-secret') !== SECRET) return json({ error: 'unauthorized' }, 401);
+  if (!secretMatches(SECRET, req.headers.get('x-webhook-secret'))) return json({ error: 'unauthorized' }, 401);
 
   const started = Date.now();
   const opts = (await req.json().catch(() => ({}))) as { copy?: number; trash?: number };

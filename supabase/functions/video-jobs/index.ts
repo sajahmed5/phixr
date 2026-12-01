@@ -14,6 +14,7 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 import { r2CopyFromStorage, r2Put } from '../_shared/r2.ts';
+import { secretMatches } from '../_shared/secret.ts';
 import { reportError, withSentry } from '../_shared/sentry.ts';
 import { config } from '../media-pipeline/config.ts';
 import { buildSuggestions, fromBase64 } from '../media-pipeline/process.ts';
@@ -57,11 +58,11 @@ Deno.serve(withSentry('video-jobs', async (req) => {
 
   switch (input.action) {
     case 'sweep':
-      if (!same(WEBHOOK_SECRET, req.headers.get('x-webhook-secret') ?? '')) return json({ error: 'unauthorized' }, 401);
+      if (!secretMatches(WEBHOOK_SECRET, req.headers.get('x-webhook-secret'))) return json({ error: 'unauthorized' }, 401);
       return await sweep(svc);
     case 'done':
     case 'failed':
-      if (!same(`Bearer ${WORKER_SECRET}`, auth) || !WORKER_SECRET) return json({ error: 'unauthorized' }, 401);
+      if (!WORKER_SECRET || !secretMatches(`Bearer ${WORKER_SECRET}`, auth)) return json({ error: 'unauthorized' }, 401);
       return await settle(svc, input);
   }
 
@@ -201,10 +202,3 @@ async function sweep(svc: SupabaseClient): Promise<Response> {
   return json({ started, expired: old.length });
 }
 
-/** Constant-time: how long a refusal takes says nothing about the secret. */
-function same(a: string, b: string): boolean {
-  if (!a || a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}

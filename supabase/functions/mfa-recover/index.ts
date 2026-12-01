@@ -2,8 +2,11 @@
 // mfa-recover — lost-authenticator escape hatch (Part 14C).
 // The signed-in user (password = first factor) presents ONE unused backup
 // code; a match consumes the code and removes their TOTP factors so they can
-// re-enrol. Codes are stored only as SHA-256; a wrong code burns ~1s so
-// brute-forcing 10^10 code space through this path is hopeless.
+// re-enrol. Codes are stored only as SHA-256; a wrong code burns ~1s, and
+// 5 failures within 15 minutes lock the user out for 1 hour (launch plan
+// Phase 3: the lockout lives in mfa_recover_attempts + the two definer
+// functions from migration 20261201220000, which also sends the user a
+// security notification when the lock engages).
 // ============================================================================
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
@@ -31,6 +34,16 @@ Deno.serve(withSentry('mfa-recover', async (req) => {
   if (userErr || !userData.user) return json({ error: 'unauthorized' }, 401);
   const uid = userData.user.id;
 
+  // Locked out? Refuse before touching any code.
+  const { data: lockedUntil, error: lockErr } = await svc.rpc('mfa_recover_locked_until', { _user: uid });
+  if (lockErr) {
+    reportError(lockErr, { fn: 'mfa-recover' });
+    return json({ error: 'recover_unavailable' }, 500);
+  }
+  if (lockedUntil && new Date(lockedUntil as string) > new Date()) {
+    return json({ error: 'too_many_attempts', try_again_at: lockedUntil }, 429);
+  }
+
   const hashBytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(code));
   const hash = [...new Uint8Array(hashBytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -43,10 +56,17 @@ Deno.serve(withSentry('mfa-recover', async (req) => {
     .maybeSingle();
 
   if (!match) {
+    // Record the failure; crossing 5-in-15-minutes locks for an hour and
+    // notifies the user. The RPC returns the lock expiry when it engaged.
+    const { data: lockedNow, error: noteErr } = await svc.rpc('mfa_recover_note_failure', { _user: uid });
+    if (noteErr) reportError(noteErr, { fn: 'mfa-recover' });
     await new Promise((r) => setTimeout(r, 1000)); // flat cost for wrong codes
+    if (lockedNow) return json({ error: 'too_many_attempts', try_again_at: lockedNow }, 429);
     return json({ error: 'invalid_code' }, 403);
   }
 
+  // Success wipes the failure history — the lockout starts fresh.
+  await svc.from('mfa_recover_attempts').delete().eq('user_id', uid);
   await svc.from('backup_codes').update({ used_at: new Date().toISOString() }).eq('id', match.id);
 
   // Remove the lost authenticator so the user can enrol a new one.
