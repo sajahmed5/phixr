@@ -122,6 +122,20 @@ export async function clearAutosave(kind: 'post' | 'story'): Promise<void> {
     .eq('status', 'draft');
 }
 
+/** Thrown away: drop the safety copy too, if it's of this post. */
+export async function discardAutosaveOf(mediaUrl: string): Promise<void> {
+  const { data: s } = await supabase.auth.getSession();
+  if (!s.session) return;
+  await supabase
+    .from('post_drafts')
+    .delete()
+    .eq('user_id', s.session.user.id)
+    .eq('kind', 'post')
+    .eq('autosave', true)
+    .eq('status', 'draft')
+    .eq('payload->media->0->>media_url', mediaUrl);
+}
+
 export async function listDrafts(): Promise<Draft[]> {
   const { data, error } = await supabase
     .from('post_drafts')

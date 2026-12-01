@@ -8,6 +8,7 @@ import { FormMessage } from '@/components/ui/form-message';
 import { track } from '@/lib/analytics';
 import { useAuth } from '@/lib/auth-context';
 import { signMediaPaths } from '@/lib/media';
+import { followUser } from '@/lib/profile';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/hooks/use-theme';
 import type { SuggestedAccount } from '@/types';
@@ -83,22 +84,15 @@ export default function OnboardingAccountsScreen() {
     if (!uid) return;
     setActionError(null);
     const following = account.follow_status !== null;
-    const nextStatus: SuggestedAccount['follow_status'] = following
-      ? null
-      : account.is_private
-        ? 'pending'
-        : 'accepted';
+    const show = (status: SuggestedAccount['follow_status']) =>
+      setAccounts((prev) => prev.map((a) => (a.id === account.id ? { ...a, follow_status: status } : a)));
 
     // optimistic update
-    setAccounts((prev) =>
-      prev.map((a) => (a.id === account.id ? { ...a, follow_status: nextStatus } : a)),
-    );
+    show(following ? null : account.is_private ? 'pending' : 'accepted');
     setBusyIds((prev) => new Set(prev).add(account.id));
 
     const revert = () => {
-      setAccounts((prev) =>
-        prev.map((a) => (a.id === account.id ? { ...a, follow_status: account.follow_status } : a)),
-      );
+      show(account.follow_status);
       setActionError('Could not update follow. Try again.');
     };
 
@@ -111,10 +105,11 @@ export default function OnboardingAccountsScreen() {
           .eq('followee_id', account.id);
         if (error) revert();
       } else {
-        const { error } = await supabase
-          .from('follows')
-          .insert({ follower_id: uid, followee_id: account.id, status: nextStatus });
-        if (error && error.code !== '23505') revert();
+        try {
+          show(await followUser(account)); // the server decides whether it waits for approval
+        } catch {
+          revert();
+        }
       }
     } finally {
       setBusyIds((prev) => {

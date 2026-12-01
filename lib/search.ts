@@ -341,13 +341,6 @@ export async function searchAccounts(q: string, offset = 0, limit = ACCOUNTS_PAG
   return (data ?? []) as AccountHit[];
 }
 
-export async function followAccount(id: string, isPrivate: boolean): Promise<'pending' | 'accepted'> {
-  const { data: u } = await supabase.auth.getUser();
-  const status = isPrivate ? 'pending' : 'accepted';
-  const { error } = await supabase.from('follows').insert({ follower_id: u.user!.id, followee_id: id, status });
-  if (error && error.code !== '23505') throw error;
-  return status;
-}
 export async function unfollowAccount(id: string): Promise<void> {
   const { data: u } = await supabase.auth.getUser();
   const { error } = await supabase.from('follows').delete().eq('follower_id', u.user!.id).eq('followee_id', id);

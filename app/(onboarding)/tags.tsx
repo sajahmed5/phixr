@@ -106,6 +106,7 @@ export default function OnboardingTagsScreen() {
         .from('tags')
         .select('id, name, usage_count')
         .ilike('name', `%${q}%`)
+        .gt('usage_count', 0)
         .order('usage_count', { ascending: false })
         .limit(POPULAR_LIMIT);
       if (cancelled) return;

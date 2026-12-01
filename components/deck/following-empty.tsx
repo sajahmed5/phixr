@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
 import { getFollowingSummary } from '@/lib/deck';
 import { signMediaPaths } from '@/lib/media';
+import { followUser } from '@/lib/profile';
 import { supabase } from '@/lib/supabase';
 import type { SuggestedAccount } from '@/types';
 
@@ -191,21 +192,14 @@ function FindPeople({
     if (!uid) return;
     setActionError(null);
     const following = account.follow_status !== null;
-    const nextStatus: SuggestedAccount['follow_status'] = following
-      ? null
-      : account.is_private
-        ? 'pending'
-        : 'accepted';
+    const show = (status: SuggestedAccount['follow_status']) =>
+      setAccounts((prev) => prev.map((a) => (a.id === account.id ? { ...a, follow_status: status } : a)));
 
-    setAccounts((prev) =>
-      prev.map((a) => (a.id === account.id ? { ...a, follow_status: nextStatus } : a)),
-    );
+    show(following ? null : account.is_private ? 'pending' : 'accepted');
     setBusyIds((prev) => new Set(prev).add(account.id));
 
     const revert = () => {
-      setAccounts((prev) =>
-        prev.map((a) => (a.id === account.id ? { ...a, follow_status: account.follow_status } : a)),
-      );
+      show(account.follow_status);
       setActionError('Could not update follow. Try again.');
     };
 
@@ -221,10 +215,9 @@ function FindPeople({
           return;
         }
       } else {
-        const { error } = await supabase
-          .from('follows')
-          .insert({ follower_id: uid, followee_id: account.id, status: nextStatus });
-        if (error && error.code !== '23505') {
+        try {
+          show(await followUser(account)); // the server decides whether it waits for approval
+        } catch {
           revert();
           return;
         }

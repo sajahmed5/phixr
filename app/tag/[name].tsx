@@ -25,6 +25,8 @@ export default function TagPage() {
 
   const [meta, setMeta] = useState<TagMeta | null>(null);
   const [posts, setPosts] = useState<SearchPost[]>([]);
+  // The tag's number counts public posts; this list can hold more (your own, a friend's).
+  const count = Math.max(meta?.post_count ?? 0, posts.length);
   // #33: ids of listed posts I've right-swiped — shown as a small heart badge. Tag pages
   // deliberately show EVERYTHING (they're a browse surface); the badge just tells you
   // which ones you've already liked.
@@ -100,7 +102,7 @@ export default function TagPage() {
             <View style={{ flex: 1 }}>
               <ThemedText type="subtitle">#{name}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                {(meta?.post_count ?? 0).toLocaleString()} {meta?.post_count === 1 ? 'post' : 'posts'} · tap a post to swipe
+                {count.toLocaleString()} {count === 1 ? 'post' : 'posts'} · tap a post to swipe
               </ThemedText>
             </View>
           </View>
