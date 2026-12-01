@@ -14,7 +14,7 @@ export type MyPost = {
 
 export type EditablePost = {
   id: string;
-  media_url: string; // signed for preview
+  preview_url: string; // signed still: the photo itself, or a video's cover frame
   media_type: 'image' | 'video';
   caption: string;
   alt_text: string;
@@ -43,7 +43,7 @@ export async function getPostForEdit(id: string): Promise<EditablePost> {
   const { data, error } = await supabase
     .from('posts')
     .select(
-      'id, media_url, media_type, caption, alt_text, visibility, post_tags(source, tags(name))',
+      'id, media_url, thumbnail_url, media_type, caption, alt_text, visibility, post_tags(source, tags(name))',
     )
     .eq('id', id)
     .single();
@@ -53,13 +53,16 @@ export async function getPostForEdit(id: string): Promise<EditablePost> {
   const row = data as unknown as {
     id: string;
     media_url: string;
+    thumbnail_url: string;
     media_type: 'image' | 'video';
     caption: string | null;
     alt_text: string | null;
     visibility: 'public' | 'private' | 'groups';
     post_tags: { source: 'user' | 'vision' | 'geo'; tags: TagRel }[];
   };
-  const signed = await signMediaPaths([row.media_url]);
+  // An <Image> can't draw a video file; it just stays black.
+  const still = row.media_type === 'video' ? row.thumbnail_url : row.media_url;
+  const signed = await signMediaPaths([still]);
   const tags = (row.post_tags ?? [])
     .map((pt) => {
       const t = Array.isArray(pt.tags) ? pt.tags[0] : pt.tags;
@@ -68,7 +71,7 @@ export async function getPostForEdit(id: string): Promise<EditablePost> {
     .filter((t): t is { name: string; source: 'user' | 'vision' | 'geo' } => t !== null);
   return {
     id: row.id,
-    media_url: signed.get(row.media_url) ?? row.media_url,
+    preview_url: signed.get(still) ?? still,
     media_type: row.media_type,
     caption: row.caption ?? '',
     alt_text: row.alt_text ?? '',
