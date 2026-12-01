@@ -78,6 +78,10 @@ export function CommentSheet({
 
   // --- sheet animation -------------------------------------------------------
   const translateY = useSharedValue(sheetHeight);
+  // Reanimated can lose where a finished animation ended if the phone stalls for a couple of
+  // seconds, and the next redraw goes back to the start: off-screen, with this window still on
+  // top swallowing every tap. So once it's open, React holds it open too.
+  const [opened, setOpened] = useState(false);
   // Plain state, not useAnimatedKeyboard: this sheet lives inside a react-native
   // <Modal> (its own native window), where the Reanimated keyboard hook doesn't track —
   // the composer sat hidden BEHIND the keyboard, which is #9's "I can't see what I'm
@@ -85,7 +89,7 @@ export function CommentSheet({
   const keyboard = useKeyboardHeight();
 
   useEffect(() => {
-    translateY.value = withTiming(0, { duration: 260 });
+    translateY.value = withTiming(0, { duration: 260 }, () => runOnJS(setOpened)(true));
   }, [translateY]);
 
   const dismiss = useCallback(() => {
@@ -234,7 +238,7 @@ export function CommentSheet({
     <Modal transparent visible animationType="none" onRequestClose={dismiss}>
       <GestureHandlerRootView style={styles.flex}>
         <View style={styles.overlay}>
-      <Animated.View style={[styles.backdropWrap, backdropStyle]}>
+      <Animated.View style={[styles.backdropWrap, backdropStyle, opened && styles.backdropOpen]}>
         <Pressable
           style={styles.backdropPress}
           onPress={dismiss}
@@ -248,6 +252,7 @@ export function CommentSheet({
           { height: sheetHeight, backgroundColor: theme.background },
           { paddingBottom: Math.max(keyboard, insets.bottom) },
           sheetStyle,
+          opened && styles.sheetOpen,
         ]}>
         <GestureDetector gesture={drag}>
           <View style={styles.header}>
@@ -377,6 +382,8 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 20 },
   backdropWrap: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
+  backdropOpen: { opacity: 1 },
+  sheetOpen: { transform: [{ translateY: 0 }] },
   backdropPress: { flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' },
   sheet: {
     position: 'absolute',
