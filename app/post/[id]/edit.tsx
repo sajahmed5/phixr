@@ -108,7 +108,7 @@ export default function EditPostScreen() {
           contentContainerStyle={[styles.content, { paddingBottom: 24 }]}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="interactive">
-          <Image source={mediaSource(post.media_url)} style={styles.preview} contentFit="cover" />
+          <Image source={mediaSource(post.preview_url)} style={styles.preview} contentFit="cover" />
           <ThemedText type="small" themeColor="textSecondary">
             The media can&apos;t be changed — edit the details below.
           </ThemedText>
