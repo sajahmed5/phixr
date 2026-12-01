@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useIsFocused } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 
 import { ApplicationStatusView } from '@/components/business/application-status';
 import { ApplicationSummary } from '@/components/business/application-summary';
@@ -11,6 +11,7 @@ import { AuthScreen } from '@/components/ui/auth-screen';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { FormMessage } from '@/components/ui/form-message';
+import { Reveal } from '@/components/ui/reveal';
 import { TextField } from '@/components/ui/text-field';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
@@ -90,6 +91,11 @@ export function ApplicationFlow({
   const [area, setArea] = useState('');
   // The company number they've said is theirs.
   const [ours, setOurs] = useState('');
+  // The legal name we filled in for that number, and what was there before.
+  const [filled, setFilled] = useState<{ name: string; before: string } | null>(null);
+  // Only a number they've just typed scrolls its answer into sight, not one already saved.
+  const [typedNumber, setTypedNumber] = useState(false);
+  const inNumber = useRef(false);
   const company = useCompanyLookup(step === 'company' ? form.company_number : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +203,27 @@ export function ApplicationFlow({
     setError(null);
     setForm((f) => ({ ...f, ...patch }));
   };
+
+  /** A different number isn't confirmed, and a name filled in for the old one goes. */
+  const setNumber = (v: string) => {
+    if (cleanCompanyNumber(v) === cleanCompanyNumber(form.company_number)) {
+      set({ company_number: v });
+      return;
+    }
+    const undo = filled && form.registered_name === filled.name ? { registered_name: filled.before } : {};
+    setOurs('');
+    setFilled(null);
+    set({ company_number: v, ...undo });
+  };
+
+  // What's showing under the number, so each new answer scrolls into sight.
+  const numberNews = !typedNumber
+    ? null
+    : company.checking
+      ? 'checking'
+      : company.answer
+        ? `${cleanCompanyNumber(form.company_number)} ${company.answer.status}`
+        : null;
 
   const problem = (): string | null => {
     if (at === 'company') {
@@ -405,28 +432,41 @@ export function ApplicationFlow({
             placeholder="e.g. 01234567"
             hint="From Companies House. Leave it blank if you don’t have one."
             value={form.company_number}
-            onChangeText={(v) => set({ company_number: v })}
+            onChangeText={(v) => {
+              setTypedNumber(true);
+              setNumber(v);
+            }}
+            onFocus={() => {
+              inNumber.current = true;
+            }}
+            onBlur={() => {
+              inNumber.current = false;
+            }}
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={14}
           />
-          <CompanyMatch
-            checking={company.checking}
-            answer={company.answer}
-            confirmed={ours !== '' && ours === cleanCompanyNumber(form.company_number)}
-            onYes={() => {
-              const said = company.answer;
-              if (said?.status !== 'found') return;
-              setOurs(cleanCompanyNumber(form.company_number));
-              // Their legal name, unless they typed the same one.
-              if (!sameCompanyName(form.registered_name, said.name)) set({ registered_name: said.name });
-              else setError(null);
-            }}
-            onNo={() => {
-              set({ company_number: '' });
-              setError('Check the number and type it again, or leave it blank.');
-            }}
-          />
+          <Reveal on={numberNews} when={() => inNumber.current || !Keyboard.isVisible()}>
+            <CompanyMatch
+              checking={company.checking}
+              answer={company.answer}
+              confirmed={ours !== '' && ours === cleanCompanyNumber(form.company_number)}
+              onYes={() => {
+                const said = company.answer;
+                if (said?.status !== 'found') return;
+                setOurs(cleanCompanyNumber(form.company_number));
+                // Their legal name, unless they typed the same one.
+                if (!sameCompanyName(form.registered_name, said.name)) {
+                  setFilled({ name: said.name, before: form.registered_name });
+                  set({ registered_name: said.name });
+                } else setError(null);
+              }}
+              onNo={() => {
+                setNumber('');
+                setError('Check the number and type it again, or leave it blank.');
+              }}
+            />
+          </Reveal>
         </>
       ) : null}
 

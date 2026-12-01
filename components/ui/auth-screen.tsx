@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PhixrLockup } from '@/components/brand/phixr-logo';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { RevealContext } from '@/components/ui/reveal';
 import { useTheme } from '@/hooks/use-theme';
 
 type AuthScreenProps = {
@@ -56,45 +57,70 @@ export function AuthScreen({ title, subtitle, children, onBack, brand, footer }:
   const keyboardUp = useKeyboardVisible();
   const footerInline = !!footer && keyboardUp;
 
+  // Anything that turns up below the fold can ask to be scrolled into sight.
+  const scroller = useRef<ScrollView>(null);
+  const frame = useRef<View>(null);
+  const offset = useRef(0);
+  const reveal = useCallback((node: View) => {
+    frame.current?.measureInWindow((_fx, fy, _fw, fh) => {
+      node.measureInWindow((_x, y, _w, h) => {
+        if (!fh || !h) return;
+        // The keyboard can cover the bottom of the form where it isn't pushed up for it.
+        const floor = Math.min(fy + fh, Keyboard.metrics()?.screenY ?? Infinity);
+        // Enough to show its bottom edge, but never so far that its top goes out of sight.
+        const by = Math.min(y + h + 16 - floor, y - fy - 16);
+        if (by > 0) scroller.current?.scrollTo({ y: offset.current + by, animated: true });
+      });
+    });
+  }, []);
+
   return (
     <ThemedView style={styles.root}>
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
-          // Below the status bar, so the form never scrolls up behind the clock.
-          style={{ marginTop: insets.top }}
-          contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 24 }]}
-          keyboardShouldPersistTaps="handled">
-          {onBack ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Go back"
-              onPress={onBack}
-              hitSlop={10}
-              style={styles.back}>
-              <Ionicons name="chevron-back" size={26} color={theme.text} />
-            </Pressable>
-          ) : null}
-
-          {brand ? (
-            <View style={styles.brand}>
-              <PhixrLockup height={36} />
-            </View>
-          ) : null}
-
-          <View style={styles.header}>
-            <ThemedText type="subtitle">{title}</ThemedText>
-            {subtitle ? (
-              <ThemedText type="default" themeColor="textSecondary">
-                {subtitle}
-              </ThemedText>
+        {/* Below the status bar, so the form never scrolls up behind the clock. */}
+        <View ref={frame} collapsable={false} style={[styles.flex, { marginTop: insets.top }]}>
+          <ScrollView
+            ref={scroller}
+            onScroll={(e) => {
+              offset.current = e.nativeEvent.contentOffset.y;
+            }}
+            scrollEventThrottle={16}
+            contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 24 }]}
+            keyboardShouldPersistTaps="handled">
+            {onBack ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Go back"
+                onPress={onBack}
+                hitSlop={10}
+                style={styles.back}>
+                <Ionicons name="chevron-back" size={26} color={theme.text} />
+              </Pressable>
             ) : null}
-          </View>
 
-          <View style={styles.body}>{children}</View>
-          {footerInline ? <View style={styles.footerInline}>{footer}</View> : null}
-        </ScrollView>
+            {brand ? (
+              <View style={styles.brand}>
+                <PhixrLockup height={36} />
+              </View>
+            ) : null}
+
+            <View style={styles.header}>
+              <ThemedText type="subtitle">{title}</ThemedText>
+              {subtitle ? (
+                <ThemedText type="default" themeColor="textSecondary">
+                  {subtitle}
+                </ThemedText>
+              ) : null}
+            </View>
+
+            <View style={styles.body}>
+              <RevealContext.Provider value={reveal}>{children}</RevealContext.Provider>
+            </View>
+            {footerInline ? <View style={styles.footerInline}>{footer}</View> : null}
+          </ScrollView>
+        </View>
 
         {footer && !footerInline ? (
           <View style={[styles.footer, { paddingBottom: insets.bottom + 12 }]}>{footer}</View>
