@@ -79,7 +79,7 @@ function AnalyticsScreenInner() {
   }, [isBusiness, userId]);
 
   const stopBoost = async (b: MyBoost) => {
-    if (!(await confirm('Stop this boost?', 'Unused whole days are refunded in points.', 'Stop'))) return;
+    if (!(await confirm('Stop this boost?', 'Unserved impressions are refunded in points.', 'Stop'))) return;
     try {
       await cancelBoost(b.id);
       void load();
@@ -162,7 +162,10 @@ function AnalyticsScreenInner() {
                   <ThemedText type="smallBold">
                     {b.status === 'active' ? '● Running' : b.status === 'ended' ? 'Finished' : 'Stopped'}
                     {' · '}
-                    {b.days} day{b.days === 1 ? '' : 's'} · {b.points_cost.toLocaleString()} pts
+                    {b.target_impressions != null
+                      ? `${b.served_impressions.toLocaleString()} / ${b.target_impressions.toLocaleString()} impressions`
+                      : `${b.days} day${b.days === 1 ? '' : 's'}`}
+                    {b.points_cost > 0 ? ` · ${b.points_cost.toLocaleString()} pts` : ''}
                   </ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
                     {Number(b.window_views).toLocaleString()} views ·{' '}

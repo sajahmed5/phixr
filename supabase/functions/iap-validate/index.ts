@@ -7,7 +7,8 @@
 // answers 503 iap_not_configured and the app keeps the purchase UI hidden
 // via the iap_enabled setting.
 //
-// Products (consumables): phixr.boost.1day / phixr.boost.3day / phixr.boost.7day
+// Products (consumables, build 8): six impression packages, same IDs in both
+// stores — phixr.boost.{mini,basic,standard,premium,business,maximum}.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 import { withSentry } from '../_shared/sentry.ts';
@@ -22,10 +23,13 @@ function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'content-type': 'application/json' } });
 }
 
-const PRODUCT_DAYS: Record<string, number> = {
-  'phixr.boost.1day': 1,
-  'phixr.boost.3day': 3,
-  'phixr.boost.7day': 7,
+const PRODUCT_IMPRESSIONS: Record<string, number> = {
+  'phixr.boost.mini': 1000,
+  'phixr.boost.basic': 2000,
+  'phixr.boost.standard': 5000,
+  'phixr.boost.premium': 10000,
+  'phixr.boost.business': 25000,
+  'phixr.boost.maximum': 50000,
 };
 
 type Body = {
@@ -138,8 +142,8 @@ Deno.serve(
     const uid = userData.user.id;
 
     const body = (await req.json().catch(() => null)) as Body | null;
-    const days = body ? PRODUCT_DAYS[body.productId] : undefined;
-    if (!body || !body.receipt || !body.boost?.post_id || !days || !['apple', 'google'].includes(body.platform)) {
+    const impressions = body ? PRODUCT_IMPRESSIONS[body.productId] : undefined;
+    if (!body || !body.receipt || !body.boost?.post_id || !impressions || !['apple', 'google'].includes(body.platform)) {
       return json({ error: 'bad_request' }, 400);
     }
 
@@ -153,7 +157,7 @@ Deno.serve(
     const { data: boostId, error } = await svc.rpc('create_boost_from_iap', {
       _user_id: uid,
       _post_id: body.boost.post_id,
-      _days: days,
+      _impressions: impressions,
       _age_bands: body.boost.age_bands ?? [],
       _region_label: body.boost.region_label ?? null,
       _tag_ids: body.boost.tag_ids ?? [],

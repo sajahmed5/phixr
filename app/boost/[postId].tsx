@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { BusinessOnly } from '@/components/business-only';
@@ -9,9 +9,10 @@ import { Button } from '@/components/ui/button';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
-import { buyBoost, getBoostProducts, iapAvailable, type BoostProduct } from '@/lib/iap';
+import { BOOST_PRODUCTS, buyBoost, getBoostProducts, iapAvailable, type BoostProduct } from '@/lib/iap';
 import {
   ADULT_BANDS,
+  boostPointsCost,
   createBoost,
   estimateBoostReach,
   type BoostEstimate,
@@ -19,12 +20,16 @@ import {
 import { getClientSettings, settingNumber } from '@/lib/settings';
 
 /**
- * Boost composer (Part 5B, points phase): days + audience (adult age bands,
- * area, "my post's interests"), a labelled reach ESTIMATE before paying, and
- * a points-only confirm. Money (Apple/Google) joins in the IAP build.
+ * Boost composer (build 8: impression packages): pick a package + audience
+ * (adult age bands), see a labelled reach ESTIMATE, then pay with points or
+ * through the store (when iap_enabled). The boost serves until it reaches
+ * the bought impressions — every deck card shown is one impression.
  * Boosts can't target under-18s — the server only ever serves adults, and
  * the band choices here are adult bands only.
  */
+
+/** The six packages, smallest first — the same sizes the stores sell. */
+const PACKAGES = Object.values(BOOST_PRODUCTS).sort((a, b) => a - b);
 export default function BoostComposerScreen() {
   return (
     <>
@@ -42,11 +47,10 @@ function BoostComposerScreenInner() {
   const router = useRouter();
   const { profile } = useAuth();
 
-  const [days, setDays] = useState(1);
+  const [impressions, setImpressions] = useState(PACKAGES[0]);
   const [bands, setBands] = useState<string[]>([]);
   const [estimate, setEstimate] = useState<BoostEstimate | null>(null);
-  const [perDay, setPerDay] = useState(100);
-  const [maxDays, setMaxDays] = useState(7);
+  const [per1k, setPer1k] = useState(100);
   const [busy, setBusy] = useState(false);
   // IAP (Part 10): money products, present only when the server flag is on
   // AND the native module exists (never in Expo Go).
@@ -54,8 +58,7 @@ function BoostComposerScreenInner() {
 
   useEffect(() => {
     void getClientSettings().then((s) => {
-      setPerDay(settingNumber(s, 'boost_points_per_day', 100));
-      setMaxDays(settingNumber(s, 'boost_max_days', 7));
+      setPer1k(settingNumber(s, 'boost_points_per_1k', 100));
     });
     void (async () => {
       try {
@@ -78,21 +81,16 @@ function BoostComposerScreenInner() {
     void refreshEstimate();
   }, [refreshEstimate]);
 
-  const cost = days * perDay;
+  const cost = boostPointsCost(impressions, per1k);
   const balance = Number(profile?.points_balance ?? 0);
   const canAfford = balance >= cost;
   const isMinor = profile?.age_band === 'minor';
-
-  const dayOptions = useMemo(
-    () => Array.from({ length: maxDays }, (_, i) => i + 1),
-    [maxDays],
-  );
 
   const buy = async () => {
     if (busy) return;
     setBusy(true);
     try {
-      await createBoost(postId, days, bands, null, []);
+      await createBoost(postId, impressions, bands, null, []);
       Alert.alert('Boost running', 'Your post will start appearing more often in the deck.');
       router.back();
     } catch (e) {
@@ -128,15 +126,21 @@ function BoostComposerScreenInner() {
       <Stack.Screen options={{ headerShown: true, title: 'Boost this post' }} />
       <ScrollView contentContainerStyle={styles.content}>
         <ThemedText type="small" themeColor="textSecondary">
-          A boost shows this post more often in the deck for the time you choose. It&apos;s always
-          labelled &quot;Boosted&quot;, only ever shown to adults, and quality still matters — a post
-          people skip quickly loses reach, boosted or not.
+          A boost shows this post more often in the deck until it reaches the impressions you
+          choose — every card shown to someone is one impression. It&apos;s always labelled
+          &quot;Boosted&quot;, only ever shown to adults, and quality still matters — a post people
+          skip quickly loses reach, boosted or not.
         </ThemedText>
 
-        <Section title="How long?">
+        <Section title="How many impressions?">
           <View style={styles.chips}>
-            {dayOptions.map((d) => (
-              <Chip key={d} label={`${d} day${d === 1 ? '' : 's'}`} on={days === d} onPress={() => setDays(d)} />
+            {PACKAGES.map((n) => (
+              <Chip
+                key={n}
+                label={n.toLocaleString()}
+                on={impressions === n}
+                onPress={() => setImpressions(n)}
+              />
             ))}
           </View>
         </Section>
@@ -199,7 +203,7 @@ function BoostComposerScreenInner() {
             disabled={!canAfford || busy}
           />
           {(() => {
-            const product = iapProducts?.find((p) => p.days === days);
+            const product = iapProducts?.find((p) => p.impressions === impressions);
             return product ? (
               <Button
                 title={busy ? 'Starting…' : `Or pay ${product.displayPrice}`}
@@ -229,7 +233,8 @@ function BoostComposerScreenInner() {
             ) : null;
           })()}
           <ThemedText type="small" themeColor="textSecondary">
-            Cancel any time — unused whole days are refunded.
+            Cancel any time — a points boost refunds its unserved impressions. Impressions are a
+            target: a boost that hasn&apos;t reached it winds down after 30 days.
           </ThemedText>
         </View>
       </ScrollView>
