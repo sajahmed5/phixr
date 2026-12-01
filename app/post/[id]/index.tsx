@@ -125,6 +125,8 @@ export default function PostViewScreen() {
         .catch(() => {});
     }
   }, [post?.id, post?.media_type]);
+  // Part 12C: pin state, mirrored from the loaded post.
+  const [pinned, setPinned] = useState(false);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mirror of loaded post
     setPinned(!!(post as unknown as { pinned_at?: string | null })?.pinned_at);
@@ -318,8 +320,7 @@ export default function PostViewScreen() {
     }, [id]),
   );
 
-  // Part 12C/12D: pin state + collaborators.
-  const [pinned, setPinned] = useState(false);
+  // Part 12D: collaborators.
   const [collabs, setCollabs] = useState<Collaborator[]>([]);
   const myCollab = collabs.find((c) => c.user_id === user?.id);
   const loadCollabs = useCallback(() => {
@@ -1027,15 +1028,3 @@ const styles = StyleSheet.create({
   },
 });
 
-const stylesCollab = StyleSheet.create({
-  sheet: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    bottom: 24,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 14,
-    gap: 10,
-  },
-});

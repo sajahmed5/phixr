@@ -52,10 +52,11 @@ break Rule 1. Receiving-side points must stay non-attributable.
 
 **Claim: the ledger cannot be mutated and balances cannot be forged.**
 
-- `points_ledger` has only `ledger_select_own` (SELECT) and `ledger_insert_own`
-  (INSERT). There is **no UPDATE and no DELETE policy**, so RLS denies both for
-  `authenticated`. As defense in depth, `revoke update, delete on
-  public.points_ledger from anon, authenticated` removes the privilege outright.
+- `points_ledger` has only `ledger_select_own` (SELECT). The old
+  `ledger_insert_own` policy was removed with the award gateway (see
+  "Resolved" below): INSERT, UPDATE and DELETE are all revoked from
+  `anon`/`authenticated`, and only the `SECURITY DEFINER` award path and the
+  trigger ever write the ledger.
 - `profiles.points_balance` / `points_lifetime` are written **only** by the
   `SECURITY DEFINER` trigger `tg_ledger_apply` (INSERT-only on the ledger). Client
   writes are blocked two ways:

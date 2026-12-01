@@ -29,12 +29,16 @@ export default function GroupMembersScreen() {
   const [members, setMembers] = useState<GroupMember[] | null>(null);
   const [followers, setFollowers] = useState<Connection[] | null>(null);
 
+  // A plain variable rather than user?.id in the deps: the compiler reads an
+  // optional-chain dep as a dependency on the whole object and then refuses
+  // to keep the manual memoization.
+  const userId = user?.id ?? null;
   const load = useCallback(async () => {
     try {
       const [gs, ms, fs] = await Promise.all([
         listGroups(),
         listGroupMembers(id),
-        user?.id ? getConnections(user.id, 'followers') : Promise.resolve([]),
+        userId ? getConnections(userId, 'followers') : Promise.resolve([]),
       ]);
       setName(gs.find((g) => g.id === id)?.name ?? '');
       setMembers(ms);
@@ -43,7 +47,7 @@ export default function GroupMembersScreen() {
       setMembers([]);
       setFollowers([]);
     }
-  }, [id, user?.id]);
+  }, [id, userId]);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mount data-loader
     void load();

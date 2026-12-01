@@ -9,7 +9,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BRAND } from '@/constants/config';
 import { ThemedText } from '@/components/themed-text';
-import { useTheme } from '@/hooks/use-theme';
 import { listGroups, type AudienceGroup } from '@/lib/groups';
 import { createStory } from '@/lib/stories';
 import { UploadFailed, UploadRejected, uploadToPipeline } from '@/lib/upload';
@@ -27,7 +26,6 @@ export default function StoryCreateScreen() {
     to?: string;
   }>();
   const trim = useMemo(() => trimFromParams(from, to), [from, to]);
-  const theme = useTheme();
   const insets = useSafeAreaInsets();
 
   const [overlay, setOverlay] = useState('');

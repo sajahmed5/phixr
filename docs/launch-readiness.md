@@ -72,7 +72,7 @@ Responsive pass done: below 800px the sidebar becomes a wrap-around top bar and 
 - **Staged migration `20261201200000`** (profiles column privacy) — apply once the Part 10 build is the only client in use.
 - **One more native build** needed after Part 10 merges (IAP module changed the runtime fingerprint again).
 - IAP activation checklist above (products, keys, sandbox test).
-- Pre-ticked ads-consent at signup: Saj's call, flagged twice — ICO treats pre-ticked consent as invalid; one-word change to flip before public launch.
+- ~~Pre-ticked ads-consent at signup~~ **RESOLVED**: the signup screen now starts the personalised-ads choice OFF (`app/(auth)/signup/identity.tsx`); consent is an explicit opt-in, in line with ICO guidance.
 - Stripe: advertiser top-ups and creator payouts both wait on keys (manual credits / flag-off meanwhile).
 - Perf: 1,000-user seed not run (email rate limit); deck candidate-pool cap recommended before public scale.
 - Google Business Profile OAuth for venue claims still manual (API access pending).
@@ -117,8 +117,8 @@ Declare / confirm in App Store Connect → App Privacy:
   "Why am I seeing this" text now covers engaged/similar honestly.
 - **Weekly digest + login-alert pushes (14C/15):** Apple requires opt-out for
   marketing-ish pushes — the digest has an in-app toggle and a daily push cap; fine.
-- ⚠ Pre-ticked ads-consent at signup (Part 9 decision) remains the one flagged
-  compliance risk (ICO, not Apple).
+- ~~Pre-ticked ads-consent at signup~~ **RESOLVED**: signup now defaults the
+  personalised-ads choice to OFF (explicit opt-in), closing the flagged ICO risk.
 
 ## 12. Brief 2 security review (Part 17) — outcome
 

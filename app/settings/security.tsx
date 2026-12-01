@@ -205,7 +205,7 @@ export default function SecurityScreen() {
           <View style={[styles.codesBox, { borderColor: theme.border }]}>
             <ThemedText type="smallBold">Your backup codes — save them now</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              This is the only time they're shown. Each works once.
+              This is the only time they&apos;re shown. Each works once.
             </ThemedText>
             {codes.map((c) => (
               <ThemedText key={c} type="small" selectable style={styles.mono}>
@@ -252,8 +252,8 @@ export default function SecurityScreen() {
         <ThemedText type="smallBold" style={styles.subhead}>Login alerts</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
           We tell you whenever your account signs in on a new device — even during quiet
-          hours. If it wasn't you, the alert has a one-tap "This wasn't me" that signs out
-          every device and emails you a password reset.
+          hours. If it wasn&apos;t you, the alert has a one-tap &ldquo;This wasn&apos;t
+          me&rdquo; that signs out every device and emails you a password reset.
         </ThemedText>
       </ScrollView>
     </ThemedView>
