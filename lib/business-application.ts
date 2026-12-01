@@ -23,8 +23,6 @@ export type BusinessApplication = {
   business_type: string;
   website: string;
   company_number: string;
-  /** Care companies: their CQC provider or location number. */
-  cqc_id?: string;
   works: Works[];
   areas: string[];
   decision_reason: string | null;
@@ -34,7 +32,7 @@ export type BusinessApplication = {
 
 export type ApplicationFields = Pick<
   BusinessApplication,
-  'trading_name' | 'registered_name' | 'business_type' | 'website' | 'company_number' | 'cqc_id' | 'works' | 'areas'
+  'trading_name' | 'registered_name' | 'business_type' | 'website' | 'company_number' | 'works' | 'areas'
 >;
 
 export type ApplicationMessage = {
@@ -118,7 +116,6 @@ export function applicationError(e: unknown): string {
   if (raw.includes('missing areas')) return 'Add at least one area you cover.';
   if (raw.includes('nothing to submit')) return 'This application has already been sent.';
   if (raw.includes('too many messages')) return 'You’ve sent several messages today. Try again tomorrow.';
-  if (raw.includes('cqc_id')) return 'Check the CQC number. It looks like 1-101234567.';
   if (raw.includes('company_number')) return 'Check the company number. It’s usually 8 letters and numbers.';
   return 'Something went wrong. Check your connection and try again.';
 }
@@ -131,14 +128,6 @@ export const companyNumberOk = (raw: string) => {
   const n = cleanCompanyNumber(raw);
   return n === '' || /^[A-Z0-9]{6,10}$/.test(n);
 };
-
-/** CQC numbers look like 1-101234567. Blank is fine. */
-export const cleanCqc = (raw: string) => raw.replace(/\s/g, '').toUpperCase();
-export const cqcOk = (raw: string) => {
-  const n = cleanCqc(raw);
-  return n === '' || /^[0-9]-[0-9A-Z]{6,14}$/.test(n);
-};
-export const isCare = (businessType: string) => /\bcare\b|\bnursing\b|domiciliary/i.test(businessType);
 
 /** Blank is fine; otherwise it must look like a web address. */
 export const websiteOk = (raw: string) => {

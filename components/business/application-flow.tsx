@@ -16,11 +16,8 @@ import { useTheme } from '@/hooks/use-theme';
 import {
   applicationError,
   cleanCompanyNumber,
-  cleanCqc,
   companyNumberOk,
-  cqcOk,
   getMyApplication,
-  isCare,
   MAX_AREA_LENGTH,
   MAX_AREAS,
   saveApplication,
@@ -50,7 +47,6 @@ const EMPTY: ApplicationFields = {
   business_type: '',
   website: '',
   company_number: '',
-  cqc_id: '',
   works: [],
   areas: [],
 };
@@ -61,7 +57,6 @@ const pick = (a: BusinessApplication): ApplicationFields => ({
   business_type: a.business_type,
   website: a.website,
   company_number: a.company_number,
-  cqc_id: a.cqc_id ?? '',
   works: a.works,
   areas: a.areas,
 });
@@ -187,7 +182,6 @@ export function ApplicationFlow({
       if (!form.business_type.trim()) return 'Say what kind of business you are.';
       if (!websiteOk(form.website)) return 'Check the website address.';
       if (!companyNumberOk(form.company_number)) return 'Check the company number. It’s usually 8 letters and numbers.';
-      if (isCare(form.business_type) && !cqcOk(form.cqc_id ?? '')) return 'Check the CQC number. It looks like 1-101234567.';
     }
     if (at === 'works' && form.works.length === 0) return 'Choose at least one.';
     if (at === 'works' && approved && !websiteOk(form.website)) return 'Check the website address.';
@@ -203,7 +197,6 @@ export function ApplicationFlow({
   const toSave = (): ApplicationFields => ({
     ...form,
     company_number: cleanCompanyNumber(form.company_number),
-    cqc_id: isCare(form.business_type) ? cleanCqc(form.cqc_id ?? '') : '',
     areas: goes ? areasWith(form.areas, at === 'areas' ? area : '') : [],
   });
 
@@ -371,18 +364,6 @@ export function ApplicationFlow({
             autoCorrect={false}
             maxLength={14}
           />
-          {isCare(form.business_type) ? (
-            <TextField
-              label="CQC number (optional)"
-              placeholder="e.g. 1-101234567"
-              hint="From your Care Quality Commission registration. It helps us check."
-              value={form.cqc_id ?? ''}
-              onChangeText={(v) => set({ cqc_id: v })}
-              autoCapitalize="characters"
-              autoCorrect={false}
-              maxLength={20}
-            />
-          ) : null}
         </>
       ) : null}
 
