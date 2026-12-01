@@ -74,7 +74,7 @@ export function DeckView({
   useEffect(() => {
     void getMyWellbeing().then((w) => setHideCounts(w.hide_like_counts_others)).catch(() => {});
   }, []);
-  useWellbeingTimers();
+  const onUse = useWellbeingTimers();
 
   // Swipe-up opens the in-app share sheet (deck posts are always public → external allowed).
   const onShare = useCallback((card: DeckCard) => setShareCardState(card), []);
@@ -125,7 +125,7 @@ export function DeckView({
   }
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onTouchStart={onUse}>
       {header}
       <View style={[styles.body, cards.length === 0 && { paddingTop: topInset }]}>{body}</View>
       {topBar?.({ onMedia: cards.length > 0 })}
