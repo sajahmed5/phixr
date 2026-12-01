@@ -11,6 +11,7 @@ export function ApplicationSummary({ fields }: { fields: ApplicationFields }) {
     ['Name people know', fields.trading_name],
     ['Registered name', fields.registered_name],
     ['Type', fields.business_type],
+    ...(fields.about ? ([['What you do', fields.about]] as [string, string][]) : []),
     ['Website', fields.website || 'None'],
     ['Company number', fields.company_number || 'None'],
     [

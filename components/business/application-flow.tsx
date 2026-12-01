@@ -5,6 +5,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ApplicationStatusView } from '@/components/business/application-status';
 import { ApplicationSummary } from '@/components/business/application-summary';
+import { CompanyMatch } from '@/components/business/company-match';
 import { ThemedText } from '@/components/themed-text';
 import { AuthScreen } from '@/components/ui/auth-screen';
 import { Button } from '@/components/ui/button';
@@ -24,11 +25,13 @@ import {
   submitApplication,
   updateApproved,
   websiteOk,
+  MAX_ABOUT,
   WORKS_OPTIONS,
   type ApplicationFields,
   type BusinessApplication,
   type Works,
 } from '@/lib/business-application';
+import { companyProblem, sameCompanyName, useCompanyLookup } from '@/lib/company-lookup';
 import { useAndroidBack } from '@/lib/use-android-back';
 
 /**
@@ -45,6 +48,7 @@ const EMPTY: ApplicationFields = {
   trading_name: '',
   registered_name: '',
   business_type: '',
+  about: '',
   website: '',
   company_number: '',
   works: [],
@@ -55,6 +59,7 @@ const pick = (a: BusinessApplication): ApplicationFields => ({
   trading_name: a.trading_name,
   registered_name: a.registered_name,
   business_type: a.business_type,
+  about: a.about ?? '',
   website: a.website,
   company_number: a.company_number,
   works: a.works,
@@ -82,6 +87,9 @@ export function ApplicationFlow({
   const [step, setStep] = useState<Step | null>(null);
   const [form, setForm] = useState<ApplicationFields>(EMPTY);
   const [area, setArea] = useState('');
+  // The company number they've said is theirs.
+  const [ours, setOurs] = useState('');
+  const company = useCompanyLookup(step === 'company' ? form.company_number : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -91,7 +99,10 @@ export function ApplicationFlow({
       .then((a) => {
         if (!alive) return;
         setApp(a);
-        if (a) setForm(pick(a));
+        if (a) {
+          setForm(pick(a));
+          setOurs(a.company_number);
+        }
         // A new or half-finished application opens on the form; one that's been sent
         // (or decided) opens on its status.
         // One that was sent before opens on its status, so its messages can be read.
@@ -161,7 +172,10 @@ export function ApplicationFlow({
         application={app}
         onEdit={() => {
           setError(null);
-          if (app) setForm(pick(app));
+          if (app) {
+            setForm(pick(app));
+            setOurs(app.company_number);
+          }
           setStep(app.status === 'approved' ? 'works' : 'company');
         }}
         onExit={onExit}
@@ -180,8 +194,17 @@ export function ApplicationFlow({
       if (!form.trading_name.trim()) return 'Add the name people know you by.';
       if (!form.registered_name.trim()) return 'Add your registered name.';
       if (!form.business_type.trim()) return 'Say what kind of business you are.';
+      if (!form.about?.trim()) return 'Say what you do.';
       if (!websiteOk(form.website)) return 'Check the website address.';
       if (!companyNumberOk(form.company_number)) return 'Check the company number. It’s usually 8 letters and numbers.';
+      const said = company.answer;
+      if (said) {
+        const wrong = companyProblem(said);
+        if (wrong) return wrong;
+        if (said.status === 'found' && ours !== cleanCompanyNumber(form.company_number)) {
+          return 'Say whether that’s your company first.';
+        }
+      }
     }
     if (at === 'works' && form.works.length === 0) return 'Choose at least one.';
     if (at === 'works' && approved && !websiteOk(form.website)) return 'Check the website address.';
@@ -205,6 +228,11 @@ export function ApplicationFlow({
     const p = problem();
     if (p) {
       setError(p);
+      return;
+    }
+    // Pressed before Companies House answered: wait, so a wrong number isn't waved through.
+    if (at === 'company' && company.checking) {
+      setError('Still checking your company number. Try again in a moment.');
       return;
     }
     setBusy(true);
@@ -345,6 +373,15 @@ export function ApplicationFlow({
             </View>
           </View>
           <TextField
+            label="What you do"
+            placeholder="e.g. Home care for adults and children"
+            hint="Only the Phixr team sees this."
+            value={form.about ?? ''}
+            onChangeText={(v) => set({ about: v })}
+            multiline
+            maxLength={MAX_ABOUT}
+          />
+          <TextField
             label="Website (optional)"
             placeholder="e.g. yourbusiness.co.uk"
             value={form.website}
@@ -363,6 +400,23 @@ export function ApplicationFlow({
             autoCapitalize="characters"
             autoCorrect={false}
             maxLength={14}
+          />
+          <CompanyMatch
+            checking={company.checking}
+            answer={company.answer}
+            confirmed={ours !== '' && ours === cleanCompanyNumber(form.company_number)}
+            onYes={() => {
+              const said = company.answer;
+              if (said?.status !== 'found') return;
+              setOurs(cleanCompanyNumber(form.company_number));
+              // Their legal name, unless they typed the same one.
+              if (!sameCompanyName(form.registered_name, said.name)) set({ registered_name: said.name });
+              else setError(null);
+            }}
+            onNo={() => {
+              set({ company_number: '' });
+              setError('Check the number and type it again, or leave it blank.');
+            }}
           />
         </>
       ) : null}
