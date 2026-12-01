@@ -21,6 +21,8 @@ export type BusinessApplication = {
   trading_name: string;
   registered_name: string;
   business_type: string;
+  /** What they do, in their words. Only the team sees it. */
+  about?: string;
   website: string;
   company_number: string;
   works: Works[];
@@ -32,8 +34,10 @@ export type BusinessApplication = {
 
 export type ApplicationFields = Pick<
   BusinessApplication,
-  'trading_name' | 'registered_name' | 'business_type' | 'website' | 'company_number' | 'works' | 'areas'
+  'trading_name' | 'registered_name' | 'business_type' | 'about' | 'website' | 'company_number' | 'works' | 'areas'
 >;
+
+export const MAX_ABOUT = 300;
 
 export type ApplicationMessage = {
   id: number;
@@ -116,6 +120,7 @@ export function applicationError(e: unknown): string {
   if (raw.includes('missing areas')) return 'Add at least one area you cover.';
   if (raw.includes('nothing to submit')) return 'This application has already been sent.';
   if (raw.includes('too many messages')) return 'You’ve sent several messages today. Try again tomorrow.';
+  if (raw.includes('about')) return `Keep what you do under ${MAX_ABOUT} letters.`;
   if (raw.includes('company_number')) return 'Check the company number. It’s usually 8 letters and numbers.';
   return 'Something went wrong. Check your connection and try again.';
 }
