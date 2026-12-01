@@ -91,10 +91,9 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     unreadRef.current = unread;
   }, [unread]);
   const clearAll = useCallback(async () => {
-    // Nothing unread → nothing to mark and no badge to refresh; skip both round trips.
-    if (unreadRef.current === 0) return;
+    // Always: the number counts only what needs you, and the rest would stay marked as new.
     await markRead();
-    await refreshUnread();
+    if (unreadRef.current > 0) await refreshUnread();
   }, [refreshUnread]);
 
   // Register the push token AFTER onboarding — status 'ready' means verified +

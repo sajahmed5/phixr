@@ -23,6 +23,7 @@ import {
   type BusinessApplication,
 } from '@/lib/business-application';
 import { formatRelative } from '@/lib/relative-time';
+import { useTeamNews } from '@/lib/use-team-news';
 
 const EXPLAIN: Record<ApplicationStatus, string> = {
   draft: 'Finish your details and send them to us again.',
@@ -154,6 +155,7 @@ function Messages() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mount data-loader
     void load();
   }, [load]);
+  useTeamNews(load);
 
   const send = async () => {
     if (busy || !text.trim()) return;

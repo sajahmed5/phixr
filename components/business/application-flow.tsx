@@ -32,6 +32,7 @@ import {
   type Works,
 } from '@/lib/business-application';
 import { companyProblem, sameCompanyName, useCompanyLookup } from '@/lib/company-lookup';
+import { useTeamNews } from '@/lib/use-team-news';
 import { useAndroidBack } from '@/lib/use-android-back';
 
 /**
@@ -118,6 +119,14 @@ export function ApplicationFlow({
       alive = false;
     };
   }, [attempt]);
+
+  // A decision while its status is open shows straight away.
+  useTeamNews(() => {
+    if (step !== null) return;
+    getMyApplication()
+      .then((a) => a && setApp(a))
+      .catch(() => {});
+  });
 
   const goes = form.works.includes('goes_to_customers');
   // An approved company can change how it works, its areas and website; not who it is.
