@@ -1,5 +1,5 @@
 -- ============================================================================
--- 20261201130000_following_hidden_likes
+-- 20261201150000_following_hidden_likes
 --
 -- "Hide like counts on my posts" (Wellbeing) was obeyed on Home (get_deck) but not in
 -- Following, which now also shows counts on Board tiles. Both counts come back null when
