@@ -13,17 +13,22 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL, supabase } from '@/lib/supabase';
  * iap-validate edge function, which verifies it with Apple/Google and
  * creates the boost server-side (replay-protected).
  *
- * Products (consumables, same IDs in both stores):
- *   phixr.boost.1day / phixr.boost.3day / phixr.boost.7day
+ * Products (consumables, same IDs in both stores — build 8): six impression
+ * packages. Every deck card is a real swipe decision, so impressions are the
+ * honest unit; the server serves the boost until it reaches the target.
  */
 
+/** Store product id → the impression target it buys. */
 export const BOOST_PRODUCTS: Record<string, number> = {
-  'phixr.boost.1day': 1,
-  'phixr.boost.3day': 3,
-  'phixr.boost.7day': 7,
+  'phixr.boost.mini': 1000,
+  'phixr.boost.basic': 2000,
+  'phixr.boost.standard': 5000,
+  'phixr.boost.premium': 10000,
+  'phixr.boost.business': 25000,
+  'phixr.boost.maximum': 50000,
 };
 
-export type BoostProduct = { id: string; days: number; displayPrice: string };
+export type BoostProduct = { id: string; impressions: number; displayPrice: string };
 
 type IapModule = typeof import('expo-iap');
 
@@ -52,14 +57,14 @@ async function iap(): Promise<IapModule> {
   return mod;
 }
 
-/** Store products with localised prices, in day order. */
+/** Store products with localised prices, smallest package first. */
 export async function getBoostProducts(): Promise<BoostProduct[]> {
   const m = await iap();
   const products = await m.fetchProducts({ skus: Object.keys(BOOST_PRODUCTS), type: 'in-app' });
   return (products as { id: string; displayPrice?: string }[])
     .filter((p) => BOOST_PRODUCTS[p.id])
-    .map((p) => ({ id: p.id, days: BOOST_PRODUCTS[p.id], displayPrice: p.displayPrice ?? '' }))
-    .sort((a, b) => a.days - b.days);
+    .map((p) => ({ id: p.id, impressions: BOOST_PRODUCTS[p.id], displayPrice: p.displayPrice ?? '' }))
+    .sort((a, b) => a.impressions - b.impressions);
 }
 
 export type BoostTargeting = {
