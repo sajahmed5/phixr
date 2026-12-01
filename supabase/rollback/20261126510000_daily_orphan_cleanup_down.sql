@@ -1,4 +1,5 @@
--- Rollback for 20261126500000_daily_orphan_cleanup.sql
+-- Rollback for 20261126510000_daily_orphan_cleanup.sql (was 20261126500000,
+-- renumbered: it shared that version with api_platform, which breaks replay).
 select cron.unschedule('media-orphan-sweep') where exists (select 1 from cron.job where jobname = 'media-orphan-sweep');
 drop function if exists public.queue_orphaned_media(interval);
 -- Restore the draft check as it was in 20261126400000_r2_media (uploader's own drafts only).

@@ -1,0 +1,56 @@
+# Runs on every pull request and every push to main.
+# Two independent jobs: the Expo app checks and the database (pgTAP) tests.
+# The workflow fails if any step fails.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Typecheck, lint and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Unit tests
+        run: npm test
+
+  db:
+    name: Database tests (pgTAP)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pinned: "latest" resolves the newest release through the GitHub API
+      # without a token, and the shared runners' rate limit makes that flaky.
+      # Keep in step with the CLI version used for local development.
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 2.110.0
+
+      - name: Start local Supabase (applies all migrations)
+        run: supabase start
+
+      - name: Run pgTAP tests
+        run: supabase test db

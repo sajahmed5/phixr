@@ -54,6 +54,10 @@ $$;
 revoke all on function public._pii_key(), public._enc(text), public._dec(bytea), public._search_point(bytea, bytea),
   public._age_group(date) from public, anon, authenticated, service_role;
 
+-- A pg_temp.patch from an earlier migration may survive when migrations run in
+-- one session (the Supabase CLI does); drop it so this create cannot collide.
+drop function if exists pg_temp.patch(regprocedure, text, text);
+drop function if exists pg_temp.patch(regprocedure, text, text, integer);
 create function pg_temp.patch(_fn regprocedure, _was text, _now text, _n integer default 1) returns void
 language plpgsql as $$
 declare _def text := pg_get_functiondef(_fn);
