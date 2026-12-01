@@ -14,6 +14,7 @@
 // ============================================================================
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
+import { secretMatches } from '../_shared/secret.ts';
 import { reportError, withSentry } from '../_shared/sentry.ts';
 
 const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
@@ -41,7 +42,11 @@ const CATEGORY: Record<string, string | null> = {
   moderation: null,
   video_update: null, // something you're waiting to hear
   new_login: null, // security: always delivered, even in quiet hours
+  backup_code_attempts: null, // security: always delivered, even in quiet hours
 };
+
+// Security alerts: no preference toggle, no quiet hours, no daily cap.
+const SECURITY_TYPES = new Set(['new_login', 'backup_code_attempts']);
 
 // Prefs are tri-state: 'on' | 'off' | 'follows' (legacy true/false = on/off).
 type PrefValue = boolean | string | undefined;
@@ -52,7 +57,7 @@ function prefMode(v: PrefValue): 'on' | 'off' | 'follows' {
 }
 
 // Types that NEVER count against (or get held by) the daily push cap.
-const CAP_EXEMPT = new Set(['message', 'new_login', 'moderation', 'video_update']);
+const CAP_EXEMPT = new Set(['message', 'new_login', 'backup_code_attempts', 'moderation', 'video_update']);
 
 type Notification = {
   id: string; user_id: string; type: string; actor_id: string | null;
@@ -64,7 +69,7 @@ Deno.serve(withSentry('send-push', async (req) => {
 
   // Only the DB dispatch trigger may call this.
   const secret = Deno.env.get('PUSH_WEBHOOK_SECRET') ?? '';
-  if (!secret || req.headers.get('x-webhook-secret') !== secret) {
+  if (!secretMatches(secret, req.headers.get('x-webhook-secret'))) {
     return new Response('unauthorized', { status: 401 });
   }
 
@@ -103,8 +108,8 @@ Deno.serve(withSentry('send-push', async (req) => {
   }
 
   // Part 14D: quiet mode — routine pushes hold during the user's quiet hours.
-  // Security alerts (new_login) always go out.
-  if (notif.type !== 'new_login') {
+  // Security alerts always go out.
+  if (!SECURITY_TYPES.has(notif.type)) {
     const { data: quiet } = await svc.rpc('_in_quiet_hours', { _uid: notif.user_id });
     if (quiet === true) return json({ skipped: 'quiet_hours' });
   }
@@ -218,6 +223,10 @@ function compose(n: Notification, actor: string): { title: string; body: string 
     case 'new_login': return {
       title: 'New login to your account',
       body: `Your account was just used on a new ${String(n.payload.platform ?? '')} device. Not you? Open Phixr to secure your account.`,
+    };
+    case 'backup_code_attempts': return {
+      title: 'Backup code attempts blocked',
+      body: 'Someone tried several wrong backup codes on your account, so recovery is paused for an hour. Not you? Open Phixr to secure your account.',
     };
     case 'video_update':
       switch (n.payload.outcome) {

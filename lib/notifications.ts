@@ -30,6 +30,7 @@ export type NotificationType =
   | 'collab_update'
   | 'team_invite'
   | 'new_login'
+  | 'backup_code_attempts'
   | 'creator_digest'
   | 'video_update';
 

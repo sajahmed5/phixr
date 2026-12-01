@@ -14,6 +14,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 import { r2DeleteFolder } from '../_shared/r2.ts';
+import { secretMatches } from '../_shared/secret.ts';
 import { reportError, withSentry } from '../_shared/sentry.ts';
 import { needsTwoStep } from '../_shared/two-step.ts';
 
@@ -66,7 +67,7 @@ Deno.serve(
     const providedSecret = req.headers.get('x-admin-secret');
     let isAdmin = false;
 
-    if (adminSecret && providedSecret && providedSecret === adminSecret) {
+    if (secretMatches(adminSecret, providedSecret)) {
       isAdmin = true;
       const body = await req.json().catch(() => ({}));
       uid = typeof body.target_user_id === 'string' ? body.target_user_id : null;

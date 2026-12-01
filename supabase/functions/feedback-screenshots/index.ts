@@ -11,6 +11,8 @@
 // ============================================================================
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
+import { secretMatches } from '../_shared/secret.ts';
+
 const EXPIRY_SECONDS = 600;
 
 function json(status: number, body: unknown): Response {
@@ -18,17 +20,6 @@ function json(status: number, body: unknown): Response {
     status,
     headers: { 'content-type': 'application/json' },
   });
-}
-
-/** Constant-time string compare (both already non-empty). */
-function sameSecret(a: string, b: string): boolean {
-  const enc = new TextEncoder();
-  const ab = enc.encode(a);
-  const bb = enc.encode(b);
-  if (ab.length !== bb.length) return false;
-  let diff = 0;
-  for (let i = 0; i < ab.length; i++) diff |= ab[i] ^ bb[i];
-  return diff === 0;
 }
 
 Deno.serve(async (req) => {
@@ -44,8 +35,7 @@ Deno.serve(async (req) => {
   // service role only (see migration 20261127100000).
   const { data: cfg } = await svc.rpc('feedback_screenshots_secret');
   const secret = typeof cfg === 'string' ? cfg : '';
-  const given = req.headers.get('x-admin-secret') ?? '';
-  if (!secret || !given || !sameSecret(given, secret)) {
+  if (!secretMatches(secret, req.headers.get('x-admin-secret'))) {
     return json(401, { error: 'unauthorized' });
   }
 

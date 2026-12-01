@@ -1,8 +1,21 @@
 {
   "version": "5",
   "specifiers": {
+    "jsr:@std/assert@1": "1.0.19",
+    "jsr:@std/internal@^1.0.12": "1.0.14",
     "npm:@sentry/deno@8.47.0": "8.47.0",
     "npm:@supabase/supabase-js@2.45.4": "2.45.4"
+  },
+  "jsr": {
+    "@std/assert@1.0.19": {
+      "integrity": "eaada96ee120cb980bc47e040f82814d786fe8162ecc53c91d8df60b8755991e",
+      "dependencies": [
+        "jsr:@std/internal"
+      ]
+    },
+    "@std/internal@1.0.14": {
+      "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
+    }
   },
   "npm": {
     "@sentry/core@8.47.0": {
@@ -112,6 +125,8 @@
         "npm:@sentry/react-native@7.11",
         "npm:@shopify/react-native-skia@2.6.2",
         "npm:@supabase/supabase-js@^2.110.9",
+        "npm:@testing-library/react-native@^14.1.1",
+        "npm:@types/jest@^29.5.14",
         "npm:@types/react@~19.2.2",
         "npm:eslint-config-expo@~57.0.1",
         "npm:eslint-config-prettier@^10.1.8",
@@ -140,6 +155,8 @@
         "npm:expo-updates@~57.0.29",
         "npm:expo-video@~57.0.5",
         "npm:expo@~57.0.34",
+        "npm:jest-expo@~57.0.6",
+        "npm:jest@29.7",
         "npm:patch-package@8.0.1",
         "npm:posthog-react-native@^4.61.1",
         "npm:prettier@^3.9.6",

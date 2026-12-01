@@ -101,11 +101,13 @@ export default function NotificationsScreen() {
       return router.push(`/post/${n.post_id}`);
     if (n.type === 'partnership_update' && n.post_id) return router.push(`/post/${n.post_id}`);
     if (n.type === 'creator_digest') return router.push('/analytics');
-    if (n.type === 'new_login') {
+    if (n.type === 'new_login' || n.type === 'backup_code_attempts') {
       // Part 14C: "This wasn't me" → sign out EVERYWHERE + password-reset email.
       Alert.alert(
-        'New login to your account',
-        `Your account was used on a new ${String(n.payload.platform ?? '')} device. If this was you (new phone, reinstall), you can ignore this.`,
+        n.type === 'new_login' ? 'New login to your account' : 'Backup code attempts blocked',
+        n.type === 'new_login'
+          ? `Your account was used on a new ${String(n.payload.platform ?? '')} device. If this was you (new phone, reinstall), you can ignore this.`
+          : 'Someone tried several wrong backup codes on your account, so recovery is paused for an hour. If this was you mistyping, you can ignore this.',
         [
           { text: 'It was me', style: 'cancel' },
           {
@@ -261,7 +263,8 @@ function Row({ n, onPress }: { n: InboxNotification; onPress: () => void }) {
 }
 
 function leading(n: InboxNotification, theme: ReturnType<typeof useTheme>) {
-  if (n.type === 'new_login') return <Badge icon="lock-closed" bg="#B3261E" />;
+  if (n.type === 'new_login' || n.type === 'backup_code_attempts')
+    return <Badge icon="lock-closed" bg="#B3261E" />;
   if (n.type === 'creator_digest') return <Badge icon="stats-chart" bg="#FF7A18" />;
   if (n.type === 'reach_milestone') return <Badge icon="rocket" bg="#2E7D46" />;
   if (n.type === 'video_update') return <Badge icon="videocam" bg="#FF7A18" />;
@@ -361,6 +364,8 @@ function message(n: InboxNotification): string {
       return `invited you to their team as ${String(n.payload.role ?? 'a member')} — tap to respond`;
     case 'new_login':
       return `New login on a ${String(n.payload.platform ?? 'new')} device — tap if this wasn't you`;
+    case 'backup_code_attempts':
+      return 'Several wrong backup codes were tried — recovery is paused for an hour. Tap if this wasn’t you';
     case 'creator_digest':
       return `Your week: ${Number(n.payload.views ?? 0).toLocaleString()} views${n.payload.like_pct != null ? `, ${n.payload.like_pct}% liked` : ''} — see your dashboard`;
     case 'partnership_update':
