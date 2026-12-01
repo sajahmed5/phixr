@@ -283,7 +283,14 @@ export default function SignupIdentityScreen() {
   // Too young for the country's own rules: the same kind full stop.
   if (countryBlock) {
     return (
-      <AuthScreen title="See you soon" subtitle=" ">
+      <AuthScreen
+        title="See you soon"
+        subtitle=" "
+        footer={
+          isResume ? undefined : (
+            <Button title="Close" variant="secondary" onPress={() => router.replace('/(auth)/login')} />
+          )
+        }>
         <ThemedText type="default">
           In {inSentence(countryBlock.country)} you need to be {countryBlock.age} to use Phixr, so we can&apos;t set up
           your account just yet.

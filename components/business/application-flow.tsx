@@ -469,7 +469,7 @@ export function ApplicationFlow({
             maxLength={200}
           />
           <TextField
-            label={`${register.label} (optional)`}
+            label={register.label.includes('(') ? `${register.label}, optional` : `${register.label} (optional)`}
             placeholder={country === 'GB' ? 'e.g. 01234567' : ''}
             hint={
               country === 'GB'
