@@ -11,9 +11,11 @@ import { AuthScreen } from '@/components/ui/auth-screen';
 import { Button } from '@/components/ui/button';
 import { Chip } from '@/components/ui/chip';
 import { FormMessage } from '@/components/ui/form-message';
+import { PickField } from '@/components/ui/pick-field';
 import { Reveal } from '@/components/ui/reveal';
 import { TextField } from '@/components/ui/text-field';
 import { BRAND } from '@/constants/config';
+import { COUNTRIES, US_STATES } from '@/constants/countries';
 import { useTheme } from '@/hooks/use-theme';
 import {
   applicationError,
@@ -32,7 +34,9 @@ import {
   type BusinessApplication,
   type Works,
 } from '@/lib/business-application';
+import { useAuth } from '@/lib/auth-context';
 import { companyProblem, sameCompanyName, useCompanyLookup } from '@/lib/company-lookup';
+import { registerFor } from '@/lib/company-register';
 import { useTeamNews } from '@/lib/use-team-news';
 import { useAndroidBack } from '@/lib/use-android-back';
 
@@ -52,6 +56,8 @@ const EMPTY: ApplicationFields = {
   business_type: '',
   about: '',
   website: '',
+  country: 'GB',
+  us_state: null,
   company_number: '',
   works: [],
   areas: [],
@@ -63,6 +69,8 @@ const pick = (a: BusinessApplication): ApplicationFields => ({
   business_type: a.business_type,
   about: a.about ?? '',
   website: a.website,
+  country: a.country ?? 'GB',
+  us_state: a.us_state ?? null,
   company_number: a.company_number,
   works: a.works,
   areas: a.areas,
@@ -87,7 +95,12 @@ export function ApplicationFlow({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [step, setStep] = useState<Step | null>(null);
-  const [form, setForm] = useState<ApplicationFields>(EMPTY);
+  const { profile } = useAuth();
+  const [form, setForm] = useState<ApplicationFields>(() => ({
+    ...EMPTY,
+    country: profile?.country ?? 'GB',
+    us_state: profile?.us_state ?? null,
+  }));
   const [area, setArea] = useState('');
   // The company number they've said is theirs.
   const [ours, setOurs] = useState('');
@@ -96,7 +109,9 @@ export function ApplicationFlow({
   // Only a number they've just typed scrolls its answer into sight, not one already saved.
   const [typedNumber, setTypedNumber] = useState(false);
   const inNumber = useRef(false);
-  const company = useCompanyLookup(step === 'company' ? form.company_number : '');
+  const country = form.country ?? 'GB';
+  const register = registerFor(country);
+  const company = useCompanyLookup(step === 'company' && country === 'GB' ? form.company_number : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -232,7 +247,12 @@ export function ApplicationFlow({
       if (!form.business_type.trim()) return 'Say what kind of business you are.';
       if (!form.about?.trim()) return 'Say what you do.';
       if (!websiteOk(form.website)) return 'Check the website address.';
-      if (!companyNumberOk(form.company_number)) return 'Check the company number. It’s usually 8 letters and numbers.';
+      if (country === 'US' && !form.us_state) return 'Choose the state it’s registered in.';
+      if (!companyNumberOk(form.company_number, country)) {
+        return country === 'GB'
+          ? 'Check the company number. It’s usually 8 letters and numbers.'
+          : `Check the ${register.label}.`;
+      }
       const said = company.answer;
       if (said) {
         const wrong = companyProblem(said);
@@ -370,6 +390,27 @@ export function ApplicationFlow({
 
       {at === 'company' ? (
         <>
+          <PickField
+            label="Country it’s registered in"
+            placeholder="Choose a country"
+            options={COUNTRIES}
+            value={country}
+            onPick={(c) => {
+              if (c === country) return;
+              // Another register's number means nothing there.
+              setNumber('');
+              set({ country: c, us_state: null });
+            }}
+          />
+          {country === 'US' ? (
+            <PickField
+              label="State"
+              placeholder="Choose a state"
+              options={US_STATES}
+              value={form.us_state ?? null}
+              onPick={(c) => set({ us_state: c })}
+            />
+          ) : null}
           <TextField
             label="Name people know you by"
             placeholder="e.g. Corner Café"
@@ -428,9 +469,13 @@ export function ApplicationFlow({
             maxLength={200}
           />
           <TextField
-            label="Company number (optional)"
-            placeholder="e.g. 01234567"
-            hint="From Companies House. Leave it blank if you don’t have one."
+            label={register.label.includes('(') ? `${register.label}, optional` : `${register.label} (optional)`}
+            placeholder={country === 'GB' ? 'e.g. 01234567' : ''}
+            hint={
+              country === 'GB'
+                ? 'From Companies House. Leave it blank if you don’t have one.'
+                : `Our team will check this with ${register.from}. Leave it blank if you don’t have one.`
+            }
             value={form.company_number}
             onChangeText={(v) => {
               setTypedNumber(true);
@@ -444,7 +489,7 @@ export function ApplicationFlow({
             }}
             autoCapitalize="characters"
             autoCorrect={false}
-            maxLength={14}
+            maxLength={country === 'GB' ? 14 : 32}
           />
           <Reveal on={numberNews} when={() => inNumber.current || !Keyboard.isVisible()}>
             <CompanyMatch

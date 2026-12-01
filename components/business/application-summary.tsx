@@ -1,8 +1,10 @@
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { countryName, US_STATES } from '@/constants/countries';
 import { useTheme } from '@/hooks/use-theme';
 import { WORKS_OPTIONS, type ApplicationFields } from '@/lib/business-application';
+import { registerFor } from '@/lib/company-register';
 
 /** What was filled in, as a plain list. */
 export function ApplicationSummary({ fields }: { fields: ApplicationFields }) {
@@ -13,7 +15,13 @@ export function ApplicationSummary({ fields }: { fields: ApplicationFields }) {
     ['Type', fields.business_type],
     ...(fields.about ? ([['What you do', fields.about]] as [string, string][]) : []),
     ['Website', fields.website || 'None'],
-    ['Company number', fields.company_number || 'None'],
+    [
+      'Registered in',
+      [US_STATES.find((s) => s.code === fields.us_state)?.name, countryName(fields.country ?? 'GB')]
+        .filter(Boolean)
+        .join(', '),
+    ],
+    [registerFor(fields.country ?? 'GB').label, fields.company_number || 'None'],
     [
       'How you work',
       WORKS_OPTIONS.filter((o) => fields.works.includes(o.key))

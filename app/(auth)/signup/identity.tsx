@@ -12,14 +12,17 @@ import { ThemedText } from '@/components/themed-text';
 import { AuthScreen } from '@/components/ui/auth-screen';
 import { Button } from '@/components/ui/button';
 import { FormMessage } from '@/components/ui/form-message';
+import { PickField } from '@/components/ui/pick-field';
 import { TextField } from '@/components/ui/text-field';
 import { BRAND } from '@/constants/config';
+import { COUNTRIES, inSentence, isCountry, US_STATES } from '@/constants/countries';
 import { TERMS_VERSION } from '@/constants/legal';
 import { useAuth } from '@/lib/auth-context';
+import { checkCountry, phoneCountry, type CountryCheck } from '@/lib/country';
 import { useSignup } from '@/lib/signup-context';
 import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/hooks/use-theme';
-import { dobStatus, toIsoDate, validateDisplayName, validateHandleFormat } from '@/lib/validation';
+import { ageInYears, dobStatus, toIsoDate, validateDisplayName, validateHandleFormat } from '@/lib/validation';
 import type { SignupIdentityMetadata } from '@/types';
 
 type Availability = 'idle' | 'invalid' | 'checking' | 'available' | 'taken' | 'error';
@@ -33,6 +36,9 @@ const TODAY = new Date();
  *  7 days mirrors the server's signup_age_retry_days setting (unreadable pre-auth). */
 const AGE_BLOCK_KEY = 'phixr-age-block-until';
 const AGE_BLOCK_DAYS = 7;
+/** The same, when it's the country's own lowest age: which country, and the age there. */
+const COUNTRY_BLOCK_KEY = 'phixr-age-block-country';
+type CountryBlock = { country: string; age: number; until: string };
 
 export default function SignupIdentityScreen() {
   const router = useRouter();
@@ -46,13 +52,26 @@ export default function SignupIdentityScreen() {
 
   const [displayName, setDisplayName] = useState(draft.displayName || metadata?.display_name || '');
   const [ageBlockedUntil, setAgeBlockedUntil] = useState<Date | null>(null);
+  const [countryBlock, setCountryBlock] = useState<CountryBlock | null>(null);
   useEffect(() => {
     void SecureStore.getItemAsync(AGE_BLOCK_KEY)
       .then((v) => {
         if (v && new Date(v) > new Date()) setAgeBlockedUntil(new Date(v));
       })
       .catch(() => {});
+    void SecureStore.getItemAsync(COUNTRY_BLOCK_KEY)
+      .then((v) => {
+        const b = v ? (JSON.parse(v) as CountryBlock) : null;
+        if (b && new Date(b.until) > new Date()) setCountryBlock(b);
+      })
+      .catch(() => {});
   }, []);
+  const [country, setCountry] = useState<string | null>(() =>
+    isCountry(metadata?.country) ? metadata.country : phoneCountry(),
+  );
+  const [usState, setUsState] = useState<string | null>(metadata?.us_state ?? null);
+  // The internet connection says somewhere else: asked once for each pair.
+  const [asking, setAsking] = useState<{ chosen: string; seen: string } | null>(null);
   const [handle, setHandle] = useState(draft.handle || metadata?.handle || '');
   const [dob, setDob] = useState<Date | null>(
     draft.dateOfBirth
@@ -62,7 +81,7 @@ export default function SignupIdentityScreen() {
         : null,
   );
 
-  const [touched, setTouched] = useState<{ name?: boolean; handle?: boolean; dob?: boolean }>({});
+  const [touched, setTouched] = useState<{ name?: boolean; handle?: boolean; dob?: boolean; country?: boolean }>({});
   const [checkResult, setCheckResult] = useState<CheckResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -126,8 +145,10 @@ export default function SignupIdentityScreen() {
     dobState !== 'under13' &&
     acceptedTerms;
 
-  async function onSubmit() {
-    setTouched({ name: true, handle: true, dob: true });
+  async function onSubmit(picked?: { country: string }) {
+    const lives = picked?.country ?? country;
+    const state = lives === 'US' ? usState : null;
+    setTouched({ name: true, handle: true, dob: true, country: true });
     setFormError(null);
     // Under-13 (brief 6A): refuse kindly, and remember the refusal on this
     // device so a different date can't be tried straight away.
@@ -138,7 +159,30 @@ export default function SignupIdentityScreen() {
       return;
     }
     if (ageBlockedUntil && ageBlockedUntil > new Date()) return;
-    if (!canSubmit || !dob) return;
+    if (!canSubmit || !dob || !lives || (lives === 'US' && !state)) return;
+
+    setSubmitting(true);
+    let check: CountryCheck | null = null;
+    try {
+      check = await checkCountry(lives, state);
+    } catch {
+      // The server checks the age again when the account is made.
+    }
+    setSubmitting(false);
+    if (check && ageInYears(dob) < check.min_age) {
+      const block: CountryBlock = {
+        country: check.seen && check.seen_min_age === check.min_age ? check.seen : lives,
+        age: check.min_age,
+        until: new Date(Date.now() + AGE_BLOCK_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+      };
+      setCountryBlock(block);
+      void SecureStore.setItemAsync(COUNTRY_BLOCK_KEY, JSON.stringify(block)).catch(() => {});
+      return;
+    }
+    if (!picked && check && isCountry(check.seen) && check.seen !== lives) {
+      setAsking({ chosen: lives, seen: check.seen });
+      return;
+    }
 
     const isoDob = toIsoDate(dob);
     const isPrivate = dobStatus(dob) === 'minor';
@@ -153,12 +197,16 @@ export default function SignupIdentityScreen() {
           display_name: displayName.trim(),
           date_of_birth: isoDob,
           is_private: isPrivate,
+          country: lives,
+          us_state: state,
           terms_version: TERMS_VERSION,
           terms_accepted_at: new Date().toISOString(),
         });
         if (error) {
-          if (error.code === '23505') setCheckResult({ handle, result: 'taken' });
-          else setFormError(error.message);
+          if (error.code === '23505') {
+            setCheckResult({ handle, result: 'taken' });
+            setAsking(null);
+          } else setFormError(error.message);
           return;
         }
         // Record the signup ads choice (best-effort; stays 'unset' → treated
@@ -184,6 +232,8 @@ export default function SignupIdentityScreen() {
             display_name: displayName.trim(),
             handle,
             date_of_birth: isoDob,
+            country: lives,
+            us_state: state,
             terms_version: TERMS_VERSION,
             terms_accepted_at: new Date().toISOString(),
             ads_personalised: adsChoice,
@@ -230,6 +280,63 @@ export default function SignupIdentityScreen() {
     );
   }
 
+  // Too young for the country's own rules: the same kind full stop.
+  if (countryBlock) {
+    return (
+      <AuthScreen
+        title="See you soon"
+        subtitle=" "
+        footer={
+          isResume ? undefined : (
+            <Button title="Close" variant="secondary" onPress={() => router.replace('/(auth)/login')} />
+          )
+        }>
+        <ThemedText type="default">
+          In {inSentence(countryBlock.country)} you need to be {countryBlock.age} to use Phixr, so we can&apos;t set up
+          your account just yet.
+        </ThemedText>
+        <ThemedText type="default" themeColor="textSecondary">
+          We&apos;d love to see you when you&apos;re old enough. This device can try again after{' '}
+          {new Date(countryBlock.until).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}.
+        </ThemedText>
+      </AuthScreen>
+    );
+  }
+
+  if (asking) {
+    return (
+      <AuthScreen
+        key="asking"
+        title={`Do you live in ${inSentence(asking.chosen)}?`}
+        subtitle={`You chose ${inSentence(asking.chosen)}, but you seem to be in ${inSentence(asking.seen)} right now. If you’re travelling, keep your choice.`}
+        onBack={() => setAsking(null)}
+        footer={
+          <>
+            {formError ? <FormMessage tone="error">{formError}</FormMessage> : null}
+            <Button
+              title={`Yes, I live in ${inSentence(asking.chosen)}`}
+              loading={submitting}
+              onPress={() => void onSubmit({ country: asking.chosen })}
+            />
+            <Button
+              title={`No, I live in ${inSentence(asking.seen)}`}
+              variant="secondary"
+              disabled={submitting}
+              onPress={() => {
+                const { seen } = asking;
+                setCountry(seen);
+                // A state to choose first.
+                if (seen === 'US' && !usState) setAsking(null);
+                else void onSubmit({ country: seen });
+              }}
+            />
+          </>
+        }>
+        <Ionicons name="location-outline" size={40} color={BRAND.accent} />
+      </AuthScreen>
+    );
+  }
+
   return (
     <AuthScreen
       title={isResume ? 'Finish setting up' : 'Tell us about you'}
@@ -238,7 +345,7 @@ export default function SignupIdentityScreen() {
       footer={
         <Button
           title={isResume ? 'Finish setup' : 'Create account'}
-          onPress={onSubmit}
+          onPress={() => void onSubmit()}
           loading={submitting}
         />
       }>
@@ -272,6 +379,26 @@ export default function SignupIdentityScreen() {
         maxLength={30}
         accessoryRight={<HandleStatus availability={availability} />}
       />
+
+      <PickField
+        label="Country you live in"
+        placeholder="Choose your country"
+        hint="Nobody else sees this. Some rules depend on it."
+        error={touched.country && !country ? 'Choose the country you live in.' : null}
+        options={COUNTRIES}
+        value={country}
+        onPick={setCountry}
+      />
+      {country === 'US' ? (
+        <PickField
+          label="State"
+          placeholder="Choose your state"
+          error={touched.country && !usState ? 'Choose your state.' : null}
+          options={US_STATES}
+          value={usState}
+          onPick={setUsState}
+        />
+      ) : null}
 
       <DateOfBirthField
         label="Date of birth"

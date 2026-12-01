@@ -18,6 +18,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ActionMenu } from '@/components/ui/action-menu';
 import { ThemedView } from '@/components/themed-view';
 import { BRAND, SUPPORT_EMAIL } from '@/constants/config';
+import { countryName } from '@/constants/countries';
 import { useTheme } from '@/hooks/use-theme';
 import { getAdsConsent, setAdsConsent } from '@/lib/ads';
 import { analytics } from '@/lib/analytics';
@@ -215,6 +216,14 @@ export default function SettingsScreen() {
             label="Change password"
             onPress={() => router.push('/settings/password')}
           />
+          {profile?.country ? (
+            <LinkRow
+              icon="earth-outline"
+              label="Country"
+              sublabel={countryName(profile.country)}
+              onPress={() => router.push('/country')}
+            />
+          ) : null}
         </Group>
 
         <Group title="Privacy">

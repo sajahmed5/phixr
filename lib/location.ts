@@ -139,6 +139,21 @@ export async function getCurrentCoords(): Promise<{ lat: number; lon: number } |
   }
 }
 
+/** Where this phone is right now, never where it last was. Null if denied or not found. */
+export async function getFreshCoords(): Promise<{ lat: number; lon: number } | null> {
+  try {
+    const { status } = await Location.requestForegroundPermissionsAsync();
+    if (status !== 'granted') return null;
+    const pos = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.High }),
+      new Promise<null>((r) => setTimeout(() => r(null), 15000)),
+    ]);
+    return pos ? { lat: pos.coords.latitude, lon: pos.coords.longitude } : null;
+  } catch {
+    return null;
+  }
+}
+
 export type NearbyPlace = {
   name: string;
   address: string | null;
