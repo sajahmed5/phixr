@@ -60,8 +60,8 @@ export function useInboxBadgeUpdater(userId: string | undefined) {
       }
     };
     void refresh();
-    const unsub = subscribeToInbox(() => {
-      dismissed.delete(userId); // a new message re-arms the badge
+    const unsub = subscribeToInbox((news) => {
+      if (news === 'message') dismissed.delete(userId); // a new message re-arms the badge
       void refresh();
     });
     return () => {
