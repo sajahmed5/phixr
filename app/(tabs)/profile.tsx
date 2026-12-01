@@ -335,7 +335,7 @@ export default function ProfileScreen() {
 
   return (
     <ThemedView style={styles.container}>
-      {focused ? <StatusBar style="light" /> : null}
+      {focused ? <StatusBar style={unconfirmed ? "auto" : "light"} /> : null}
       <CoverSheet
         visible={coverOpen}
         current={{
