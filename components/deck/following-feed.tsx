@@ -251,7 +251,6 @@ export function FollowingFeed() {
       {shareFor ? (
         <ShareSheet
           post={{ id: shareFor.id, caption: shareFor.caption }}
-          allowExternal
           onClose={() => setShareFor(null)}
         />
       ) : null}

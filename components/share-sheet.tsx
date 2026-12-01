@@ -36,7 +36,7 @@ import { getBookmarkState } from '@/lib/bookmarks';
 import { awardShare } from '@/lib/points';
 import { useAndroidBack } from '@/lib/use-android-back';
 import type { Conversation } from '@/lib/messages';
-import { reportPost } from '@/lib/posts';
+import { isPublicPost, reportPost } from '@/lib/posts';
 import { confirmReported, POST_REPORT_REASONS } from '@/lib/reports';
 import { getShareTargets, postLink, sharePost, type SharePerson } from '@/lib/share';
 import { AppTextInput } from '@/components/ui/app-text';
@@ -48,11 +48,12 @@ type Target =
 
 export function ShareSheet({
   post,
-  allowExternal,
+  allowExternal: known,
   onClose,
 }: {
   post: { id: string; caption: string | null };
-  allowExternal: boolean;
+  /** Left out when the screen doesn't know who can see the post: it's looked up. */
+  allowExternal?: boolean;
   onClose: () => void;
 }) {
   const theme = useTheme();
@@ -62,6 +63,20 @@ export function ShareSheet({
   const { height: winH } = useWindowDimensions();
   const { user } = useAuth();
   useAndroidBack(true, onClose); // hardware back closes the share sheet
+  const [isPublic, setIsPublic] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (known !== undefined) return;
+    let alive = true;
+    void isPublicPost(post.id)
+      .catch(() => null)
+      .then((v) => {
+        if (alive) setIsPublic(v);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [known, post.id]);
+  const allowExternal = known ?? isPublic;
   const [targets, setTargets] = useState<Target[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
@@ -263,7 +278,7 @@ export function ShareSheet({
                   <Ionicons name="share-outline" size={18} color={theme.text} />
                   <ThemedText type="small">Share externally…</ThemedText>
                 </Pressable>
-              ) : (
+              ) : allowExternal === null ? null : (
                 <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center', paddingVertical: 8 }}>
                   Private posts can only be shared in-app with accepted followers.
                 </ThemedText>

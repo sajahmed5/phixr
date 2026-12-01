@@ -364,7 +364,7 @@ function Player({ post, start, isOwn }: { post: PostDetail; start: number; isOwn
       {shareOpen ? (
         <ShareSheet
           post={{ id: post.id, caption: post.caption }}
-          allowExternal
+          allowExternal={post.visibility === 'public'}
           onClose={() => setShareOpen(false)}
         />
       ) : null}

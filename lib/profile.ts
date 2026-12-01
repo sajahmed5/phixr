@@ -131,7 +131,7 @@ async function carouselCounts(ids: string[]): Promise<Map<string, number>> {
 
 // ---- Relationships ---------------------------------------------------------
 
-export async function followUser(target: ProfileOverview): Promise<'pending' | 'accepted'> {
+export async function followUser(target: { id: string }): Promise<'pending' | 'accepted'> {
   const { data: u } = await supabase.auth.getUser();
   const uid = u.user!.id;
   // Always request; a DB trigger upgrades it to 'accepted' only when the target is

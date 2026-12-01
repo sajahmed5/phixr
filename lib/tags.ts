@@ -15,6 +15,7 @@ export async function searchTags(query: string, limit = 8): Promise<Tag[]> {
     .from('tags')
     .select('id, name, usage_count')
     .ilike('name', `%${q}%`)
+    .gt('usage_count', 0)
     .order('usage_count', { ascending: false })
     .limit(limit);
   if (error) return [];

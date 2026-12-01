@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { Stack, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -293,6 +293,30 @@ export default function PostViewScreen() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mount data-loader; sets loading/error state internally
     void load();
   }, [load]);
+
+  // Back from Edit post: show what was saved.
+  const loadedFor = useRef<string | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      if (!id) return;
+      if (loadedFor.current !== id) {
+        loadedFor.current = id; // first look: `load` above
+        return;
+      }
+      let alive = true;
+      void getPostDetail(id)
+        .then((d) => {
+          if (alive && d)
+            setPost((p) =>
+              p && p.id === d.id ? { ...p, caption: d.caption, tags: d.tags, visibility: d.visibility } : p,
+            );
+        })
+        .catch(() => {});
+      return () => {
+        alive = false;
+      };
+    }, [id]),
+  );
 
   // Part 12C/12D: pin state + collaborators.
   const [pinned, setPinned] = useState(false);

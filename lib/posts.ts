@@ -78,6 +78,13 @@ export async function getPostForEdit(id: string): Promise<EditablePost> {
 }
 
 /** A post shown in the read-only viewer (another user's post opened from their grid). */
+/** Only these may leave the app. */
+export async function isPublicPost(id: string): Promise<boolean> {
+  const { data, error } = await supabase.from('posts').select('visibility').eq('id', id).maybeSingle();
+  if (error) throw error;
+  return (data as { visibility?: string } | null)?.visibility === 'public';
+}
+
 export type PostDetail = {
   id: string;
   media_url: string; // signed

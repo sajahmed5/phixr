@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
+import { discardAutosaveOf } from '@/lib/drafts';
 import { useOutbox } from '@/lib/outbox-provider';
 import { useUpload } from '@/lib/upload-manager';
 import { useVideoJobs, videoJobText } from '@/lib/use-video-jobs';
@@ -128,7 +129,15 @@ export function UploadBanner() {
         ) : null}
         {/* Cancel an in-progress upload/post (aborts the transfer + drops the draft). */}
         {content.tone === 'info' ? (
-          <Pressable onPress={() => clear()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Cancel upload">
+          <Pressable
+            onPress={() => {
+              const sent = composition.result?.media_url;
+              if (sent) void discardAutosaveOf(sent).catch(() => {});
+              clear();
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Cancel upload">
             <Ionicons name="close" size={16} color={theme.textSecondary} />
           </Pressable>
         ) : null}

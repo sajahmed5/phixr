@@ -20,6 +20,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useTheme } from '@/hooks/use-theme';
 import { notify } from '@/lib/confirm';
+import { followUser } from '@/lib/profile';
 import { fetchDiscover, type DeckCard } from '@/lib/deck';
 import { mediaSource, resolveThumbMedia } from '@/lib/media';
 import {
@@ -28,7 +29,6 @@ import {
   addRecentSearch,
   recommendedAccounts,
   clearRecentSearches,
-  followAccount,
   geocodePlaces,
   getExploreInterests,
   getLocalTrending,
@@ -766,13 +766,14 @@ function AccountRow({ account, onOpen }: { account: AccountHit; onOpen: (a: Acco
     setBusy(true);
     const prev = status;
     try {
-      if (status === null) setStatus(await followAccount(account.id, account.is_private));
+      if (status === null) setStatus(await followUser(account));
       else {
         await unfollowAccount(account.id);
         setStatus(null);
       }
     } catch {
       setStatus(prev);
+      notify('Couldn’t update follow', 'Try again.');
     } finally {
       setBusy(false);
     }
