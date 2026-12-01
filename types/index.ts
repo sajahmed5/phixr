@@ -41,6 +41,9 @@ export type Profile = {
   /** Version of the Terms/Privacy the user last accepted (drives the re-accept gate). */
   terms_version: string | null;
   terms_accepted_at: string | null;
+  /** Where they live; null until they've been asked. Own-only. */
+  country?: string | null;
+  us_state?: string | null;
   /** Moderation state (client-read only; written by admins). */
   account_status: 'active' | 'suspended' | 'banned' | 'frozen';
   status_reason: string | null;
@@ -72,6 +75,9 @@ export type SignupIdentityMetadata = {
   display_name: string;
   handle: string;
   date_of_birth: string; // ISO `YYYY-MM-DD`
+  /** Where they live, and the state for the US. */
+  country?: string;
+  us_state?: string | null;
   terms_version: string;
   terms_accepted_at: string; // ISO timestamp
   /** Ads personalisation chosen at signup (adults only; minors always false).

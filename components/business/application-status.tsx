@@ -104,7 +104,9 @@ export function ApplicationStatusView({
         <View style={styles.messages}>
           <ThemedText type="smallBold">Proof</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            {a.company_number
+            {(a.country ?? 'GB') !== 'GB'
+              ? 'Add a photo of your registration certificate, or a live video, to help us check. An account email at your own web address helps too.'
+              : a.company_number
               ? 'Add a document or a live video to help us check. An account email at your own web address helps too.'
               : 'Without a company number we need a document or a live video. An account email at your own web address helps too.'}
           </ThemedText>

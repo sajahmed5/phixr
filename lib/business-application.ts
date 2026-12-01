@@ -24,6 +24,9 @@ export type BusinessApplication = {
   /** What they do, in their words. Only the team sees it. */
   about?: string;
   website: string;
+  /** Where it's registered. Absent from a server that doesn't ask yet: the UK. */
+  country?: string;
+  us_state?: string | null;
   company_number: string;
   works: Works[];
   areas: string[];
@@ -34,7 +37,7 @@ export type BusinessApplication = {
 
 export type ApplicationFields = Pick<
   BusinessApplication,
-  'trading_name' | 'registered_name' | 'business_type' | 'about' | 'website' | 'company_number' | 'works' | 'areas'
+  'trading_name' | 'registered_name' | 'business_type' | 'about' | 'website' | 'country' | 'us_state' | 'company_number' | 'works' | 'areas'
 >;
 
 export const MAX_ABOUT = 300;
@@ -116,12 +119,14 @@ export function applicationError(e: unknown): string {
   if (raw.includes('missing trading_name')) return 'Add the name people know you by.';
   if (raw.includes('missing registered_name')) return 'Add your registered name.';
   if (raw.includes('missing business_type')) return 'Say what kind of business you are.';
+  if (raw.includes('missing state') || raw.includes('unknown state')) return 'Choose the state it’s registered in.';
+  if (raw.includes('unknown country')) return 'Choose the country it’s registered in.';
   if (raw.includes('missing works')) return 'Choose how you work.';
   if (raw.includes('missing areas')) return 'Add at least one area you cover.';
   if (raw.includes('nothing to submit')) return 'This application has already been sent.';
   if (raw.includes('too many messages')) return 'You’ve sent several messages today. Try again tomorrow.';
   if (raw.includes('about')) return `Keep what you do under ${MAX_ABOUT} letters.`;
-  if (raw.includes('company_number')) return 'Check the company number. It’s usually 8 letters and numbers.';
+  if (raw.includes('company_number')) return 'Check the company number.';
   return 'Something went wrong. Check your connection and try again.';
 }
 
@@ -129,9 +134,10 @@ export function applicationError(e: unknown): string {
 export function cleanCompanyNumber(raw: string): string {
   return raw.replace(/\s/g, '').toUpperCase();
 }
-export const companyNumberOk = (raw: string) => {
+export const companyNumberOk = (raw: string, country = 'GB') => {
   const n = cleanCompanyNumber(raw);
-  return n === '' || /^[A-Z0-9]{6,10}$/.test(n);
+  if (n === '') return true;
+  return country === 'GB' ? /^[A-Z0-9]{6,10}$/.test(n) : /^[A-Z0-9][A-Z0-9./-]{1,29}$/.test(n);
 };
 
 /** Blank is fine; otherwise it must look like a web address. */

@@ -23,6 +23,8 @@ export type BusinessPlace = {
   category_group: CategoryGroup | null;
   status: PlaceStatus;
   reason: string | null;
+  /** When they last confirmed being there with this phone. */
+  here_at?: string | null;
 };
 
 export type PlaceFields = {
@@ -86,6 +88,18 @@ export async function reclaim(venueId: string): Promise<void> {
   if (error) throw error;
 }
 
+/** "I'm here now": true when this phone is at the place. Only that it was is kept. */
+export async function confirmHere(p: BusinessPlace, at: { lat: number; lon: number }): Promise<boolean> {
+  const { data, error } = await supabase.rpc('confirm_at_place', {
+    _subject: p.source === 'claim' ? 'claim' : 'place',
+    _id: p.id,
+    _lat: at.lat,
+    _lon: at.lon,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
 /** An "opening soon" place has opened. */
 export async function markOpen(venueId: string): Promise<void> {
   const { error } = await supabase.rpc('open_business_place', { _venue_id: venueId });
@@ -102,6 +116,9 @@ export function placeError(e: unknown): string {
   if (raw.includes('missing name')) return 'Add the place’s name.';
   if (raw.includes('missing address')) return 'Add the full address.';
   if (raw.includes('missing kind')) return 'Choose what this place is.';
+  if (raw.includes('presence: too many')) return 'You’ve tried this a lot today. Try again tomorrow.';
+  if (raw.includes('presence: not open')) return 'This place isn’t being checked right now.';
+  if (raw.includes('presence: no position')) return 'We don’t have a spot on the map for this place. Add proof instead.';
   if (raw.includes('missing pin')) return 'Put the pin on the map.';
   if (raw.includes('owned by a verified')) return 'A verified business already has this place.';
   if (raw.includes('can\'t be changed')) return 'This place can’t be changed right now.';

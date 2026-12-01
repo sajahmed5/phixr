@@ -27,6 +27,7 @@ import { loadMutePreference } from '@/lib/mute-preference';
 // Side-effect import: applies the light-by-default appearance before the first frame.
 import { loadThemePreference } from '@/lib/theme-preference';
 import { awardActiveDay } from '@/lib/points';
+import { noteMyCountry } from '@/lib/country';
 import { AuthProvider, useAuth, type AuthStatus } from '@/lib/auth-context';
 import { NotificationsProvider } from '@/lib/notifications-provider';
 import { initSentry, Sentry } from '@/lib/sentry';
@@ -191,6 +192,7 @@ function RootNavigator() {
   useAuthGuard(status, profile?.age_band === 'minor');
   const tutorialShown = useRef(false);
   const termsShown = useRef(false);
+  const countryShown = useRef<string | null>(null);
   const activeDayFired = useRef(false);
 
   // Award the once-per-day "active day" bonus the first time we reach a ready session
@@ -213,11 +215,19 @@ function RootNavigator() {
       router.push('/legal/accept');
       return;
     }
+    // Joined before the country was part of signing up: asked once. (Undefined is a saved
+    // profile from before it existed; the fresh one answers.)
+    if (status === 'ready' && profile && profile.country === null && countryShown.current !== profile.id) {
+      countryShown.current = profile.id;
+      router.push('/country');
+      return;
+    }
     // First-run tutorial: once onboarded (and terms are current), show it exactly once.
     if (
       status === 'ready' &&
       profile &&
       profile.terms_version === TERMS_VERSION &&
+      profile.country !== null &&
       !profile.tutorial_complete &&
       !tutorialShown.current
     ) {
@@ -225,6 +235,21 @@ function RootNavigator() {
       router.push('/tutorial');
     }
   }, [status, profile, router, resettingPassword]);
+
+  // Once a day, what the phone and the connection say about the country (lib/country.ts).
+  const profileId = profile?.id;
+  const hasCountry = !!profile?.country;
+  const adult = profile?.age_band === 'adult';
+  useEffect(() => {
+    if (status !== 'ready' || !profileId || !hasCountry || webAppClosed || resettingPassword) return;
+    let alive = true;
+    void noteMyCountry(profileId, adult).then((ask) => {
+      if (alive && ask) router.push({ pathname: '/country', params: { seen: ask } });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [status, profileId, hasCountry, adult, resettingPassword, router]);
 
   useEffect(() => {
     // Keep the splash up until we know where to send the user, so protected screens
@@ -303,6 +328,7 @@ function RootNavigator() {
         name="legal/accept"
         options={{ presentation: 'fullScreenModal', headerShown: false, gestureEnabled: false }}
       />
+      <Stack.Screen name="country" options={{ presentation: 'fullScreenModal', headerShown: false }} />
       <Stack.Screen name="reset-password" options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen
         name="appeal"
