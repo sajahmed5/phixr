@@ -31,6 +31,7 @@ import {
 } from '@/lib/following-layout';
 import { useAuth } from '@/lib/auth-context';
 import { isBusinessProfile } from '@/lib/account-type';
+import { getAutoplayPreference, setAutoplayPreference, type AutoplayPreference } from '@/lib/autoplay';
 import { confirm, notify } from '@/lib/confirm';
 import { askSignOutScope } from '@/lib/sign-out';
 import { isSimulatingOffline, setSimulatedOffline } from '@/lib/connectivity';
@@ -294,6 +295,7 @@ export default function SettingsScreen() {
         <Group title="Display">
           <AppearanceRow />
           <FollowingLayoutRow />
+          <AutoplayRow />
         </Group>
 
         <Group title="Notifications">
@@ -638,6 +640,47 @@ function FollowingLayoutRow() {
             </Pressable>
           );
         })}
+      </View>
+    </View>
+  );
+}
+
+// Muted videos on the Following Board.
+function AutoplayRow() {
+  const theme = useTheme();
+  const [pref, setPref] = useState<AutoplayPreference>(getAutoplayPreference());
+  const options: { v: AutoplayPreference; title: string }[] = [
+    { v: 'wifi', title: 'Wi-Fi' },
+    { v: 'always', title: 'Always' },
+    { v: 'never', title: 'Never' },
+  ];
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowText}>
+        <ThemedText type="default">Board videos</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          Play on mute in their tiles. Always uses mobile data too.
+        </ThemedText>
+      </View>
+      <View style={styles.triChips}>
+        {options.map((o) => (
+          <Pressable
+            key={o.v}
+            accessibilityRole="button"
+            accessibilityLabel={`Board videos: ${o.title}`}
+            accessibilityState={{ selected: pref === o.v }}
+            onPress={() => {
+              setPref(o.v);
+              setAutoplayPreference(o.v);
+            }}
+            style={[
+              styles.triChip,
+              { borderColor: pref === o.v ? BRAND.accent : theme.border },
+              pref === o.v ? styles.triChipOn : null,
+            ]}>
+            <ThemedText type="small">{o.title}</ThemedText>
+          </Pressable>
+        ))}
       </View>
     </View>
   );

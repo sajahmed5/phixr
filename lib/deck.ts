@@ -11,7 +11,8 @@ export type DeckCard = {
   media_type: 'image' | 'video';
   caption: string | null;
   alt_text: string | null;
-  like_count: number;
+  /** Null: the owner hides like counts on their posts (Wellbeing). */
+  like_count: number | null;
   skip_count: number;
   comment_count: number;
   created_at: string;
@@ -56,6 +57,11 @@ export type DeckCard = {
   ad_blocked_topics?: string[] | null;
   ad_blocked_creators?: string[] | null;
 };
+
+/** Deck likes and Following hearts together: a like is a like to viewers. Null if hidden. */
+export function totalLikes(card: Pick<DeckCard, 'like_count' | 'feed_like_count'>): number | null {
+  return card.like_count === null ? null : card.like_count + (card.feed_like_count ?? 0);
+}
 
 /**
  * Part 13D: client-side deck arrangement for the ad slot. An ad is NEVER
