@@ -97,11 +97,15 @@ export async function myActingBusinesses(roles?: TeamRole[]): Promise<ActingBusi
   return (data ?? []) as unknown as ActingBusiness[];
 }
 
+/** P0001 is the server's own wording ("Use their @handle, not their email."); the rest isn't for people. */
+const teamError = (e: { code?: string; message: string }) =>
+  new Error(e.code === 'P0001' ? e.message : 'Please try again.');
+
 export async function inviteTeamMember(businessId: string, who: string, role: TeamRole): Promise<void> {
   const { error } = await supabase.rpc('invite_team_member', {
     _business: businessId, _who: who, _role: role,
   });
-  if (error) throw error;
+  if (error) throw teamError(error);
 }
 
 export async function respondTeamInvite(businessId: string, accept: boolean): Promise<void> {
@@ -111,7 +115,7 @@ export async function respondTeamInvite(businessId: string, accept: boolean): Pr
 
 export async function removeTeamMember(businessId: string, memberId: string): Promise<void> {
   const { error } = await supabase.rpc('remove_team_member', { _business: businessId, _member: memberId });
-  if (error) throw error;
+  if (error) throw teamError(error);
 }
 
 // --- Hours + action links ---------------------------------------------------

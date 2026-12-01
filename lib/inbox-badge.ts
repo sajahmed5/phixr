@@ -9,12 +9,14 @@ import { getConversations, subscribeToInbox } from '@/lib/messages';
  * arrives over realtime. Requests are excluded (they have their own count).
  */
 let value = 0;
-let dismissed = false;
+// Whose badge this is. The app stays mounted across an account switch, so it's kept per account.
+let account: string | null = null;
+const dismissed = new Set<string>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
 function report(unread: number) {
-  const next = dismissed ? 0 : unread;
+  const next = account && dismissed.has(account) ? 0 : unread;
   if (next !== value) {
     value = next;
     emit();
@@ -23,7 +25,7 @@ function report(unread: number) {
 
 /** Called when the user opens the Messages tab — clears the badge until new activity. */
 export function markInboxSeen() {
-  dismissed = true;
+  if (account) dismissed.add(account);
   if (value !== 0) {
     value = 0;
     emit();
@@ -43,9 +45,12 @@ export function useInboxBadge(): number {
 }
 
 /** Mount once (in the tabs layout): keeps the badge synced to unread convos + realtime. */
-export function useInboxBadgeUpdater() {
+export function useInboxBadgeUpdater(userId: string | undefined) {
   useEffect(() => {
     let active = true;
+    account = userId ?? null;
+    report(0); // never the last account's number
+    if (!userId) return;
     const refresh = async () => {
       try {
         const convos = await getConversations();
@@ -56,12 +61,12 @@ export function useInboxBadgeUpdater() {
     };
     void refresh();
     const unsub = subscribeToInbox(() => {
-      dismissed = false; // a new message re-arms the badge
+      dismissed.delete(userId); // a new message re-arms the badge
       void refresh();
     });
     return () => {
       active = false;
       unsub();
     };
-  }, []);
+  }, [userId]);
 }

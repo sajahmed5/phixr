@@ -93,8 +93,14 @@ export async function createStory(
   return data as string;
 }
 
+const STORY_REPLY = '↩️ Replied to your story: ';
+
+/** A story reply is stored in the owner's words; its sender sees "their story". */
+export const ownWords = (body: string, mine: boolean) =>
+  mine && body.startsWith(STORY_REPLY) ? `↩️ Replied to their story: ${body.slice(STORY_REPLY.length)}` : body;
+
 /** Swipe-up reply: a direct message to the story's owner, referencing the story. */
 export async function replyToStory(ownerId: string, text: string): Promise<void> {
   const cid = await startDirect(ownerId);
-  await sendMessage(cid, { body: `↩️ Replied to your story: ${text}` });
+  await sendMessage(cid, { body: `${STORY_REPLY}${text}` });
 }

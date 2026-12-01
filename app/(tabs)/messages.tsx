@@ -22,6 +22,7 @@ import {
 } from '@/lib/messages';
 import { markInboxSeen } from '@/lib/inbox-badge';
 import { loadInbox, saveInbox } from '@/lib/message-cache';
+import { ownWords } from '@/lib/stories';
 import { useRefresh } from '@/lib/use-refresh';
 import { TAB_BAR_CLEARANCE, BRAND } from '@/constants/config';
 import { AppTextInput } from '@/components/ui/app-text';
@@ -296,8 +297,14 @@ function ConversationRow({
   const rowRef = useRef<Swipeable | null>(null);
   const title = c.type === 'group' ? c.name ?? 'Group' : c.other_display_name ?? c.other_handle ?? 'Unknown';
   const avatar = c.type === 'group' ? c.avatar_url : c.other_avatar_url;
-  const preview = c.last_shared ? '📷 Shared a post' : c.last_media ? '📷 Photo' : c.last_body ?? 'No messages yet';
   const mine = c.last_sender_id === meId;
+  const preview = c.last_shared
+    ? '📷 Shared a post'
+    : c.last_media
+      ? '📷 Photo'
+      : c.last_body
+        ? ownWords(c.last_body, mine)
+        : 'No messages yet';
 
   return (
     <Swipeable

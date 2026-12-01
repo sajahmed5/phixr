@@ -346,7 +346,7 @@ export function ReportIssueProvider({ children }: { children: ReactNode }) {
                       : `${failedCount} attachments couldn’t be uploaded, so they aren’t on this report.`}
                   </ThemedText>
                 ) : null}
-                <Pressable onPress={close} style={[styles.primary, { backgroundColor: BRAND.accent }]}>
+                <Pressable onPress={close} style={[styles.primary, styles.doneButton, { backgroundColor: BRAND.accent }]}>
                   <ThemedText type="smallBold" style={{ color: '#fff' }}>Done</ThemedText>
                 </Pressable>
               </View>
@@ -544,6 +544,7 @@ const styles = StyleSheet.create({
   },
   thumb: { width: 44, height: 60, borderRadius: 6, borderWidth: StyleSheet.hairlineWidth },
   primary: { marginTop: 16, borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
+  doneButton: { alignSelf: 'stretch' },
   done: { alignItems: 'center', gap: 10, paddingVertical: 20 },
   center: { textAlign: 'center' },
 });

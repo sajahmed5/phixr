@@ -62,10 +62,9 @@ export function AuthScreen({ title, subtitle, children, onBack, brand, footer }:
         style={styles.flex}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView
-          contentContainerStyle={[
-            styles.content,
-            { paddingTop: insets.top + 12, paddingBottom: 24 },
-          ]}
+          // Below the status bar, so the form never scrolls up behind the clock.
+          style={{ marginTop: insets.top }}
+          contentContainerStyle={[styles.content, { paddingTop: 12, paddingBottom: 24 }]}
           keyboardShouldPersistTaps="handled">
           {onBack ? (
             <Pressable
