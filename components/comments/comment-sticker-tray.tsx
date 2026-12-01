@@ -142,7 +142,6 @@ export function CommentStickerTray({
       {tab === 'gifs' ? (
         <GifTray
           maxHeight={maxH - 44}
-          cellWidth={Math.floor((width - 16 - 8) / 3)}
           colors={colors}
           onPick={(g) => pick(() => onGif(g))}
         />

@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { FormMessage } from '@/components/ui/form-message';
 import { TextField } from '@/components/ui/text-field';
 import { WhenPicker } from '@/components/ui/when-picker';
+import { VideoOverlays } from '@/components/video-overlays';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
@@ -52,8 +53,9 @@ import { isBusinessHandle, looksPromotional } from '@/lib/partnerships';
 import { discardSavedPost, keepPostOnPhone } from '@/lib/saved-post';
 import { useTrimmedLoop } from '@/lib/use-trimmed-loop';
 import { useVideoJob, videoJobText } from '@/lib/use-video-jobs';
+import type { PickedMedia } from '@/lib/upload';
 import { useUpload } from '@/lib/upload-manager';
-import type { Trim } from '@/lib/video-trim';
+import type { VideoOverlay } from '@/lib/video-overlays';
 
 const CAPTION_MAX = 2200;
 /** Tries by itself after a failed upload while the phone says it's connected. */
@@ -461,7 +463,7 @@ export default function ComposeScreen() {
           {/* Preview */}
           <View style={styles.previewWrap}>
             {media.type === 'video' ? (
-              <VideoPreview uri={media.uri} trim={media.trim} />
+              <VideoPreview media={media} overlays={composition.overlays} />
             ) : (
               <Image source={{ uri: media.uri }} style={styles.preview} contentFit="cover" />
             )}
@@ -922,7 +924,8 @@ function VisOption({
   );
 }
 
-function VideoPreview({ uri, trim }: { uri: string; trim?: Trim }) {
+function VideoPreview({ media, overlays }: { media: PickedMedia; overlays: VideoOverlay[] }) {
+  const { uri, trim } = media;
   // Native controls + no autoplay so it's playable/scrubbable (autoplay-with-no-controls
   // left it black with no way to start it). 'contain' avoids cropping the frame to black.
   const player = useVideoPlayer(uri, (p) => {
@@ -930,7 +933,29 @@ function VideoPreview({ uri, trim }: { uri: string; trim?: Trim }) {
     p.muted = false;
   });
   useTrimmedLoop(player, trim);
-  return <VideoView player={player} style={styles.preview} contentFit="contain" nativeControls />;
+  // The words and stickers go over the picture itself, which 'contain' may make smaller than
+  // the box. Same shape as the editor placed them on.
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const aspect = media.width && media.height ? media.width / media.height : 9 / 16;
+  const width = Math.min(box.width, box.height * aspect);
+  const height = width / aspect;
+  return (
+    <View onLayout={(e) => setBox(e.nativeEvent.layout)}>
+      <VideoView player={player} style={styles.preview} contentFit="contain" nativeControls />
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          left: (box.width - width) / 2,
+          top: (box.height - height) / 2,
+          width,
+          height,
+          overflow: 'hidden',
+        }}>
+        <VideoOverlays overlays={overlays} width={width} height={height} />
+      </View>
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({

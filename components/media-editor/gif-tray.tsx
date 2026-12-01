@@ -9,6 +9,8 @@ import { AppText, AppTextInput } from '@/components/ui/app-text';
 const SEARCH_DEBOUNCE_MS = 400;
 
 export type GifTrayColors = { text: string; muted: string; box: string };
+const GRID_GAP = 4;
+const GRID_PADDING = 8;
 const DARK: GifTrayColors = { text: '#fff', muted: '#999', box: '#222' };
 
 /**
@@ -19,13 +21,11 @@ const DARK: GifTrayColors = { text: '#fff', muted: '#999', box: '#222' };
  */
 export function GifTray({
   maxHeight,
-  cellWidth,
   onPick,
   onSearchFocus,
   colors = DARK,
 }: {
   maxHeight: number;
-  cellWidth: number;
   onPick: (gif: Gif) => void;
   onSearchFocus?: () => void;
   /** Defaults to the editor's dark tray; the comment sheet passes its theme. */
@@ -36,6 +36,9 @@ export function GifTray({
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const run = useRef(0);
+  // Three to a row of whatever it's shown in (a sheet is narrower than the screen).
+  const [width, setWidth] = useState(0);
+  const cellWidth = Math.floor((width - 2 * GRID_PADDING - 2 * GRID_GAP) / 3);
 
   useEffect(() => {
     const id = ++run.current;
@@ -67,7 +70,7 @@ export function GifTray({
   }, [query]);
 
   return (
-    <View>
+    <View onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <View style={styles.searchRow}>
         <View style={[styles.searchBox, { backgroundColor: colors.box }]}>
           <Ionicons name="search" size={15} color={colors.muted} />
@@ -97,7 +100,7 @@ export function GifTray({
           <AppText style={[styles.statusText, { color: colors.muted }]}>{error}</AppText>
         ) : gifs.length === 0 ? (
           <AppText style={[styles.statusText, { color: colors.muted }]}>No GIFs for that — try another word.</AppText>
-        ) : (
+        ) : cellWidth <= 0 ? null : (
           gifs.map((g) => (
             <Pressable
               key={g.id}
@@ -127,7 +130,7 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, color: '#fff', fontSize: 15, paddingVertical: 0 },
   attribution: { color: '#888', fontSize: 11, fontWeight: '600' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, padding: 8 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP, padding: GRID_PADDING },
   cell: { borderRadius: 6, overflow: 'hidden', backgroundColor: '#222' },
   status: { padding: 24, alignSelf: 'center' },
   statusText: { color: '#999', padding: 24, textAlign: 'center', width: '100%' },

@@ -82,6 +82,10 @@ export default function NotificationsScreen() {
     if ((n.type === 'comment' || n.type === 'reply' || n.type === 'comment_reaction' || n.type === 'mention') && n.post_id)
       return router.push(`/post/${n.post_id}`);
     if (n.type === 'mention' && n.actor_handle) return router.push(`/u/${n.actor_handle}`);
+    if (n.type === 'message')
+      return n.payload.conversation_id
+        ? router.push(`/conversation/${String(n.payload.conversation_id)}`)
+        : router.push('/messages');
     if (n.type === 'partnership_request') return router.push('/settings/partnerships');
     if (n.type === 'schedule_update') {
       if (n.post_id) return router.push(`/post/${n.post_id}`);
@@ -299,6 +303,8 @@ function message(n: InboxNotification): string {
         : 'replied to your comment';
     case 'comment_reaction':
       return `reacted ${n.payload.emoji ?? ''} to your comment`;
+    case 'message':
+      return 'sent you a message';
     case 'mention':
       return n.comment_id ? 'mentioned you in a comment' : 'mentioned you in a post';
     case 'like':

@@ -245,7 +245,7 @@ export default function PlacePage() {
         <ThemedText type="subtitle" numberOfLines={2} style={styles.center}>
           {title}
         </ThemedText>
-        <NameWithTick handle={biz.handle} explain>
+        <NameWithTick handle={biz.handle} explain style={styles.bizLine}>
           <Pressable onPress={openProfile} hitSlop={6}>
             <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
               @{biz.handle}
@@ -451,6 +451,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   center: { textAlign: 'center' },
+  bizLine: { alignSelf: 'center' },
   stats: { flexDirection: 'row', justifyContent: 'space-around', paddingVertical: 4 },
   stat: { alignItems: 'center', minWidth: 60 },
   actionRow: { flexDirection: 'row', gap: 8 },

@@ -45,6 +45,8 @@ export const POINTS_REASON_LABELS: Record<string, string> = {
   boost_refund: 'Boost refund',
   undo: 'Swipe undone',
   swipe_undo: 'Swipe undone', // what the server records (undo_swipe)
+  comment_undo: 'Comment deleted',
+  message_undo: 'Message deleted',
 };
 
 /** The caller's points history, newest first (owner-only server-side). */
