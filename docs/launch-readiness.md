@@ -33,7 +33,38 @@ Seeded 10,000 approved public posts (+10k tags, 10k quality rows, 10k daily-stat
 | `recommended_accounts(10)` | ~2 ms |
 
 - The deck's ~300 ms is dominated by ranking arms, not the base scan (~50 ms for 7k candidates). Fine for the 10–12-user cohort; **recommendation before public scale**: add a settings-driven recency cap on the candidate pool and revisit the explore arm's per-post tag partition.
-- **Gap vs the brief**: the 1,000-user dimension couldn't be seeded — Supabase's email send rate limit blocks bulk signups and direct `auth.users` writes are off-limits. Post volume (the expensive dimension) was fully exercised; user-count mainly adds trivially-indexed profile rows. Re-run with 1k users after raising the auth email limit, if wanted.
+- ~~Gap vs the brief: the 1,000-user dimension couldn't be seeded.~~ **DONE (launch Phase 6, 2026-12-01)** — see §3b below.
+
+## 3b. 1,000-user load test + candidate-pool cap (launch Phase 6, 2026-12-01)
+
+The 1,000-user seed now exists: `scripts/seed-load-test.js` creates the users
+through the **auth admin API** (emails pre-confirmed, so no email rate limit)
+and a deterministic population around them — 1,000 profiles (~10% minors,
+~15% private), ~4,900 posts, ~24k accepted follows, ~79k swipes, ~15k
+comments, ~600 DM threads (~8.4k encrypted messages) and ~5.8k
+trigger-generated notifications. It refuses to run against anything that
+isn't localhost (a Supabase **branch** needs an explicit env flag; production
+is never allowed). Timings via `scripts/measure-load-test.sql`: 20 random
+seeded adults × 3 runs per function, called exactly as the app calls them.
+
+The recommended **candidate-pool cap** is in (migration `20261201230000`):
+the ranking arms read only the newest `deck_candidate_cap` eligible posts
+(default 2000, floor 100, tunable in `platform_settings` without an OTA).
+All safety filters run before the cap; swiped posts are excluded before it,
+so heavy swipers refill with older posts; **boosts bypass the cap** so a paid
+boost on an older post still serves. All 107 pgTAP tests pass with it.
+
+| Function (local stack, warm, p50 / p95 of 60 runs) | Before cap | After cap (2000) |
+|---|---|---|
+| `get_deck(20)` | 121 / 186 ms | **92 / 124 ms** |
+| `get_following_deck(20)` | 9.1 / 12.7 ms | 8.6 / 12.4 ms |
+| `search_posts('sunrise')` | 31.6 / 47.4 ms | 30.3 / 43.4 ms |
+| `get_notifications(30)` | 0.5 / 0.8 ms | 0.4 / 1.2 ms |
+
+At this size the pool (2000) covers ~40% of eligible posts, hence the modest
+−25% p50 / −33% p95; the real point is the **bound**: deck cost now stops
+growing with the post table. The explore arm's per-post tag partition (the
+other §3 recommendation) is still open, and matters only past this scale.
 
 ## 4. Security & privacy review (10)
 
@@ -74,7 +105,7 @@ Responsive pass done: below 800px the sidebar becomes a wrap-around top bar and 
 - IAP activation checklist above (products, keys, sandbox test).
 - ~~Pre-ticked ads-consent at signup~~ **RESOLVED**: the signup screen now starts the personalised-ads choice OFF (`app/(auth)/signup/identity.tsx`); consent is an explicit opt-in, in line with ICO guidance.
 - Stripe: advertiser top-ups and creator payouts both wait on keys (manual credits / flag-off meanwhile).
-- Perf: 1,000-user seed not run (email rate limit); deck candidate-pool cap recommended before public scale.
+- ~~Perf: 1,000-user seed not run; deck candidate-pool cap recommended~~ **DONE** (launch Phase 6): seed script + measurements in §3b, cap live as `deck_candidate_cap` (default 2000).
 - Google Business Profile OAuth for venue claims still manual (API access pending).
 - Part 5 `award_message_activity` (DM reply points) still untested end-to-end on devices (needs two phones).
 - Sentry alert rules + PostHog funnel dashboards: console-side setup.
