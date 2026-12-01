@@ -1,26 +1,46 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useRef } from 'react';
+import { useIsFocused } from 'expo-router';
+import { useCallback, useEffect, useRef } from 'react';
 import { Alert, AppState } from 'react-native';
 
 import { useAuth } from '@/lib/auth-context';
 import { getClientSettings } from '@/lib/settings';
 import { getMyWellbeing } from '@/lib/wellbeing';
 
+/** Still using the deck if it was touched this recently (long enough for a video or two). */
+const IN_USE_MS = 2 * 60 * 1000;
+const BREAK_MS = 5 * 60 * 1000;
+
 /**
- * Part 14D: daily time reminder + take-a-break, counted while a deck is on
- * screen and the app is foregrounded. Optional for adults (their own
- * minutes), ON BY DEFAULT for teens (admin setting teen_time_reminder_minutes;
- * 0 turns it off platform-wide). Continuous-session minutes reset when the
- * deck unmounts or the app backgrounds for 5+ minutes.
+ * Part 14D: daily time reminder + take-a-break.
+ *
+ * The daily reminder counts the minutes the app is open. Optional for adults (their own
+ * minutes), ON BY DEFAULT for teens (admin setting teen_time_reminder_minutes; 0 turns it
+ * off platform-wide).
+ *
+ * Take-a-break counts minutes of actually using the deck, and starts again after five
+ * minutes away from it. Adults are offered it once and never again (Saj, 2026-12-01);
+ * under-18s at most once a day.
+ *
+ * Call the returned function whenever the deck is touched.
  */
-export function useWellbeingTimers(): void {
+export function useWellbeingTimers(): () => void {
   const { user, profile } = useAuth();
   const uid = user?.id;
   const isMinor = (profile as { age_band?: string } | null)?.age_band === 'minor';
 
   const continuous = useRef(0);
-  const backgroundedAt = useRef<number | null>(null);
-  const breakShown = useRef(false);
+  const focused = useIsFocused();
+  const focusedRef = useRef(focused);
+  useEffect(() => {
+    focusedRef.current = focused;
+  }, [focused]);
+  const touchedAt = useRef(0);
+  const onUse = useCallback(() => {
+    // A real break: start counting again.
+    if (Date.now() - touchedAt.current > BREAK_MS) continuous.current = 0;
+    touchedAt.current = Date.now();
+  }, []);
 
   useEffect(() => {
     if (!uid) return;
@@ -40,22 +60,11 @@ export function useWellbeingTimers(): void {
       }
     })();
 
-    const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'active') {
-        if (backgroundedAt.current && Date.now() - backgroundedAt.current > 5 * 60 * 1000) {
-          continuous.current = 0; // a real break resets the session counter
-          breakShown.current = false;
-        }
-        backgroundedAt.current = null;
-      } else {
-        backgroundedAt.current = Date.now();
-      }
-    });
-
     const dayKey = () => `wellbeing:minutes:${uid}:${new Date().toISOString().slice(0, 10)}`;
     const tick = setInterval(() => {
-      if (!alive || backgroundedAt.current !== null || AppState.currentState !== 'active') return;
-      continuous.current += 1;
+      if (!alive || AppState.currentState !== 'active') return;
+      const inUse = focusedRef.current && Date.now() - touchedAt.current < IN_USE_MS;
+      if (inUse) continuous.current += 1;
       void (async () => {
         try {
           const key = dayKey();
@@ -74,8 +83,12 @@ export function useWellbeingTimers(): void {
               return; // one prompt per tick at most
             }
           }
-          if (!breakShown.current && continuous.current >= breakMin) {
-            breakShown.current = true;
+          if (inUse && continuous.current >= breakMin) {
+            const offeredKey = `wellbeing:stretch:${uid}`;
+            const offered = await AsyncStorage.getItem(offeredKey);
+            const today = key.slice(-10);
+            if (isMinor ? offered === today : offered) return;
+            await AsyncStorage.setItem(offeredKey, today);
             Alert.alert(
               'Fancy a stretch?',
               `You've been going ${continuous.current} minutes straight. The deck will still be here.`,
@@ -91,7 +104,8 @@ export function useWellbeingTimers(): void {
     return () => {
       alive = false;
       clearInterval(tick);
-      sub.remove();
     };
   }, [uid, isMinor]);
+
+  return onUse;
 }
