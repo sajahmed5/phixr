@@ -6,7 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { BRAND } from '@/constants/config';
+import { useAuth } from '@/lib/auth-context';
 import { dismissCameraCoach, isCameraCoachArmed, onCameraCoachChange } from '@/lib/coach-marks';
+import { supabase } from '@/lib/supabase';
 
 /**
  * A one-shot callout that points at the centre camera tab, nudging the user to make
@@ -28,6 +30,9 @@ export function CameraCoachMark() {
   const pathname = usePathname();
   const [visible, setVisible] = useState(false);
   const [expired, setExpired] = useState(shownThisLaunch);
+  // The hint is kept per phone, but it's only for an account with nothing posted.
+  const { user } = useAuth();
+  const [noPosts, setNoPosts] = useState<string | null>(null); // the account known to have none
 
   // Opening the camera is exactly what the hint asks for — job done.
   useEffect(() => {
@@ -50,14 +55,31 @@ export function CameraCoachMark() {
   }, []);
 
   const onTab = TAB_PATHS.has(pathname);
+  const uid = user?.id;
   useEffect(() => {
-    if (!visible || !onTab || expired) return;
+    if (!uid || !visible || !onTab || expired) return;
+    let active = true;
+    void supabase
+      .from('posts')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', uid)
+      .then(({ count, error }) => {
+        if (active) setNoPosts(!error && count === 0 ? uid : null);
+      });
+    return () => {
+      active = false;
+    };
+  }, [uid, visible, onTab, expired]);
+
+  const show = visible && onTab && !expired && !!uid && noPosts === uid;
+  useEffect(() => {
+    if (!show) return;
     shownThisLaunch = true;
     const t = setTimeout(() => setExpired(true), SHOW_FOR_MS);
     return () => clearTimeout(t);
-  }, [visible, onTab, expired]);
+  }, [show]);
 
-  if (!visible || !onTab || expired) return null;
+  if (!show) return null;
 
   return (
     <View

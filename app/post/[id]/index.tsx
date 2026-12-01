@@ -34,6 +34,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { confirmReported, POST_REPORT_REASONS } from '@/lib/reports';
 import { isBusinessProfile } from '@/lib/account-type';
 import { useAuth } from '@/lib/auth-context';
+import { commentPreviewText } from '@/lib/comment-media';
 import { getMuted } from '@/lib/mute-preference';
 import { getPartnershipLabels } from '@/lib/partnerships';
 import {
@@ -681,7 +682,7 @@ export default function PostViewScreen() {
                     <ThemedText type="smallBold">@{c.author_handle}</ThemedText>
                   </NameWithTick>
                   <MentionText type="small" style={styles.previewBody} numberOfLines={2}>
-                    {c.is_deleted ? 'This comment was deleted.' : (c.body ?? '')}
+                    {c.is_deleted ? 'This comment was deleted.' : commentPreviewText(c.body)}
                   </MentionText>
                 </Pressable>
               ))}

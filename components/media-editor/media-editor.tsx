@@ -530,7 +530,6 @@ export function MediaEditor({
                 <View style={stickerTab === 'gifs' ? undefined : styles.hidden}>
                   <GifTray
                     maxHeight={stickersExpanded ? Math.round(winH * 0.5) : STICKER_TRAY_HEIGHT - 40}
-                    cellWidth={Math.floor((winW - 16 - 8) / 3)}
                     onPick={pickGif}
                   />
                 </View>

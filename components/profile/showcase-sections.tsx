@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useEffect, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { Alert, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -59,7 +60,7 @@ export function HighlightsRail({ userId, isOwner }: { userId: string; isOwner: b
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
 
-  const load = () => {
+  const load = useCallback(() => {
     getHighlights(userId)
       .then(async (hs) => {
         setRail(hs);
@@ -67,8 +68,9 @@ export function HighlightsRail({ userId, isOwner }: { userId: string; isOwner: b
         setCovers(await signMediaPaths(keys));
       })
       .catch(() => {});
-  };
-  useEffect(load, [userId]);
+  }, [userId]);
+  // On every visit: a story may have just been added to one.
+  useFocusEffect(load);
 
   const openHighlight = async (h: Highlight) => {
     try {

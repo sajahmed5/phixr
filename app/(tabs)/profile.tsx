@@ -39,6 +39,7 @@ import {
 } from '@/lib/profile';
 import { useOutbox } from '@/lib/outbox-provider';
 import { shareProfile } from '@/lib/share';
+import { useVideoJobs } from '@/lib/use-video-jobs';
 
 type Tab = 'posts' | 'liked' | 'skipped' | 'saved';
 type Cell = { id: string; thumbnail_url: string; media_type: 'image' | 'video'; media_count?: number; visibility?: string };
@@ -88,6 +89,14 @@ export default function ProfileScreen() {
     // #66: totals on the Liked / Skipped tab icons.
     setSwipeCounts(await getMySwipeCounts().catch(() => null));
   }, [handle]);
+
+  // A long video has just gone live: show it without leaving and coming back.
+  const live = useVideoJobs().filter((j) => j.outcome === 'live').map((j) => j.id).join();
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async loader; sets state on resolve
+    if (live && focused) void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- coming into focus loads by itself, below
+  }, [live]);
 
   const loadSwipes = useCallback(async (t: 'liked' | 'skipped') => {
     // Keep the tab totals in step with the list being shown.
