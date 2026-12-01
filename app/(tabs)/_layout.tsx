@@ -9,13 +9,15 @@ import { floatingTabBarStyle, HOME_TAB_BAR_FILL } from '@/lib/tab-bar-style';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { AccountSwitcher } from '@/components/account-switcher';
+import { useAuth } from '@/lib/auth-context';
 import { useInboxBadge, useInboxBadgeUpdater } from '@/lib/inbox-badge';
 import { useNotifications } from '@/lib/notifications-provider';
 
 export default function TabsLayout() {
   const theme = useTheme();
   const scheme = useColorScheme();
-  useInboxBadgeUpdater();
+  const { user } = useAuth();
+  useInboxBadgeUpdater(user?.id);
   const inboxBadge = useInboxBadge();
   // #28: notifications live under Profile (the bell is in its header), so the tab
   // mirrors the bell's actionable-only count.

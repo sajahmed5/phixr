@@ -104,6 +104,7 @@ export function ProfileHeader({
                 name={profile.display_name}
                 handle={profile.handle}
                 size={96}
+                refreshKey={profile.follow_status}
               />
             </View>
             {onEditProfile ? (

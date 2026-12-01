@@ -46,6 +46,7 @@ import {
   type Message,
   type MessageReaction,
 } from '@/lib/messages';
+import { ownWords } from '@/lib/stories';
 import { AppTextInput } from '@/components/ui/app-text';
 import { NameWithTick } from '@/components/ui/tick';
 
@@ -643,7 +644,7 @@ function MessageBubble({
               ) : null}
               {isPending && item.mediaUri ? <Image source={{ uri: item.mediaUri }} style={styles.msgImage} contentFit="cover" /> : null}
               {!isPending && item.media_url ? <Image source={mediaSource(item.media_url)} style={styles.msgImage} contentFit="cover" /> : null}
-              {item.body ? <ThemedText type="default" style={{ color: textColor }}>{item.body}</ThemedText> : null}
+              {item.body ? <ThemedText type="default" style={{ color: textColor }}>{ownWords(item.body, mine)}</ThemedText> : null}
             </>
           )}
         </View>

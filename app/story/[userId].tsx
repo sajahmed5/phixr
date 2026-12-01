@@ -14,12 +14,14 @@ import {
   View,
 } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import Animated, {
   cancelAnimation,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
+  type SharedValue,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -47,6 +49,15 @@ import { NameWithTick } from '@/components/ui/tick';
 const { width: W, height: H } = Dimensions.get('window');
 const IMAGE_MS = 5000;
 const MAX_VIDEO_MS = 30000;
+
+/** One progress bar. Always the animated style: swapping it for a plain one left a skipped
+ *  story's bar at wherever it had got to. */
+function BarFill({ state, progress }: { state: 'done' | 'now' | 'next'; progress: SharedValue<number> }) {
+  const style = useAnimatedStyle(() => ({
+    width: `${(state === 'done' ? 1 : state === 'now' ? progress.value : 0) * 100}%`,
+  }));
+  return <Animated.View style={[styles.barFill, style]} />;
+}
 
 export default function StoryViewerScreen() {
   const { userId, ids } = useLocalSearchParams<{ userId: string; ids?: string }>();
@@ -211,8 +222,6 @@ export default function StoryViewerScreen() {
       else if (e.translationX > 60) runOnJS(prevAccount)();
     });
 
-  const barStyle = useAnimatedStyle(() => ({ width: `${progress.value * 100}%` }));
-
   const onReplySend = async () => {
     const t = replyText.trim();
     if (!t || !replyTo) return;
@@ -309,32 +318,45 @@ export default function StoryViewerScreen() {
               holdStart.current = Date.now();
               setPaused(true);
             }}
-            onPressOut={(e) => {
+            onPressOut={() => {
+              if (story) setPaused(false);
+            }}
+            // Not in onPressOut: that also fires when a swipe takes the touch over, so a
+            // quick swipe counted as a tap and skipped on under the reply it opened.
+            onPress={(e) => {
               if (!story) {
                 if (failed) setAttempt((n) => n + 1);
                 return;
               }
-              const held = Date.now() - holdStart.current;
-              setPaused(false);
-              if (held < 250) {
-                if (e.nativeEvent.locationX < W / 3) back();
-                else advance();
-              }
+              if (Date.now() - holdStart.current >= 250) return;
+              if (e.nativeEvent.locationX < W / 3) back();
+              else advance();
             }}
           />
         </View>
       </GestureDetector>
 
+      {/* Soft top fade so the bars, name and icons read on a white picture. */}
+      <Svg
+        style={[styles.topFade, { height: insets.top + 112 }]}
+        width="100%"
+        height={insets.top + 112}
+        pointerEvents="none">
+        <Defs>
+          <LinearGradient id="storyTop" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#000" stopOpacity="0.55" />
+            <Stop offset="0.65" stopColor="#000" stopOpacity="0.5" />
+            <Stop offset="1" stopColor="#000" stopOpacity="0" />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#storyTop)" />
+      </Svg>
+
       {/* progress segments */}
       <View style={[styles.bars, { top: insets.top + 6 }]} pointerEvents="none">
         {stories.map((s, i) => (
           <View key={s.id} style={styles.barTrack}>
-            <Animated.View
-              style={[
-                styles.barFill,
-                i < seg ? { width: '100%' } : i === seg ? barStyle : { width: '0%' },
-              ]}
-            />
+            <BarFill state={i < seg ? 'done' : i === seg ? 'now' : 'next'} progress={progress} />
           </View>
         ))}
       </View>
@@ -567,6 +589,7 @@ const styles = StyleSheet.create({
     textShadowRadius: 6,
     textShadowOffset: { width: 0, height: 1 },
   },
+  topFade: { position: 'absolute', top: 0, left: 0, right: 0 },
   bars: { position: 'absolute', left: 8, right: 8, flexDirection: 'row', gap: 3 },
   barTrack: {
     flex: 1,
@@ -603,6 +626,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.4)',
     borderRadius: 999,
   },
   replyBar: {

@@ -170,7 +170,7 @@ export default function StoryCreateScreen() {
 
       <View style={[styles.top, { top: insets.top + 12 }]}>
         <Pressable onPress={() => router.back()} hitSlop={10}>
-          <Ionicons name="close" size={28} color="#fff" />
+          <Ionicons name="close" size={28} color="#fff" style={styles.closeIcon} />
         </Pressable>
         {/* Images arrive already edited (text burned in via the shared editor). Video
             bypasses the editor, so it keeps the lightweight view-time text overlay. */}
@@ -289,6 +289,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.2)',
   },
+  // Reads on a white picture too.
+  closeIcon: { textShadowColor: 'rgba(0,0,0,0.7)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 0 } },
   top: {
     position: 'absolute',
     left: 16,
