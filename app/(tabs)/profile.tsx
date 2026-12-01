@@ -228,7 +228,12 @@ export default function ProfileScreen() {
         topInset={insets.top}
         topBar={
           <>
-            <NotificationBellButton color="#fff" />
+            <NotificationBellButton
+              color="#fff"
+              onOrange={
+                !overview.cover_url && (overview.cover_color ?? BRAND.accent).toLowerCase() === BRAND.accent.toLowerCase()
+              }
+            />
             <SettingsGearButton color="#fff" />
           </>
         }

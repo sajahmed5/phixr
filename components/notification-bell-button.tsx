@@ -7,9 +7,12 @@ import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { useNotifications } from '@/lib/notifications-provider';
 
-/** Header bell with an unread badge → opens the notifications inbox. */
-/** `color`: icon colour — the profile cover (#106) draws it white. */
-export function NotificationBellButton({ color }: { color?: string } = {}) {
+/**
+ * Header bell with an unread badge → opens the notifications inbox.
+ * `color`: icon colour — the profile cover (#106) draws it white.
+ * `onOrange`: over Phixr orange, where an orange badge can't be seen: a white one instead.
+ */
+export function NotificationBellButton({ color, onOrange = false }: { color?: string; onOrange?: boolean } = {}) {
   const router = useRouter();
   const theme = useTheme();
   const { unread } = useNotifications();
@@ -22,8 +25,8 @@ export function NotificationBellButton({ color }: { color?: string } = {}) {
       style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
       <Ionicons name="notifications-outline" size={22} color={color ?? theme.text} />
       {unread > 0 ? (
-        <View style={styles.badge}>
-          <ThemedText type="small" style={styles.badgeText}>
+        <View style={[styles.badge, onOrange && styles.badgeOnOrange]}>
+          <ThemedText type="small" style={[styles.badgeText, onOrange && styles.badgeTextOnOrange]}>
             {unread > 99 ? '99+' : unread}
           </ThemedText>
         </View>
@@ -48,4 +51,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   badgeText: { color: BRAND.onAccent, fontWeight: '700', fontSize: 10 },
+  badgeOnOrange: { backgroundColor: '#fff' },
+  // Darker than the brand orange, so the number reads on white.
+  badgeTextOnOrange: { color: '#B84E00' },
 });
