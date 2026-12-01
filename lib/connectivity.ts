@@ -25,6 +25,7 @@ let serverReachedAt = 0;
 let simulatedOffline = false;
 let lastOnline = true;
 const listeners = new Set<Listener>();
+const networkListeners = new Set<() => void>();
 
 function computeOnline(): boolean {
   if (simulatedOffline) return false;
@@ -56,6 +57,7 @@ NetInfo.addEventListener((state) => {
   netState = state;
   netStateAt = Date.now();
   emitIfChanged();
+  for (const l of networkListeners) l();
 });
 
 /**
@@ -95,6 +97,12 @@ export function isUnmeteredConnection(): boolean {
 export function onConnectivityChange(cb: Listener): () => void {
   listeners.add(cb);
   return () => listeners.delete(cb);
+}
+
+/** Told whenever the phone's connection changes in any way, e.g. Wi-Fi to mobile data. */
+export function onNetworkChange(cb: () => void): () => void {
+  networkListeners.add(cb);
+  return () => networkListeners.delete(cb);
 }
 
 export function useOnline(): boolean {

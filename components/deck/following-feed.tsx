@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useFocusEffect, useIsFocused } from 'expo-router';
-import { useVideoPlayer, VideoView } from 'expo-video';
+import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 
 import { VideoOverlays } from '@/components/video-overlays';
 import { parseVideoOverlays } from '@/lib/video-overlays';
@@ -11,6 +11,7 @@ import {
   AppState,
   FlatList,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -37,7 +38,7 @@ import { NameWithTick } from '@/components/ui/tick';
 import { BRAND, TAB_BAR_CLEARANCE } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { getBookmarkState } from '@/lib/bookmarks';
-import { fetchFollowingFeed, toggleFeedLike, type DeckCard } from '@/lib/deck';
+import { fetchFollowingFeed, toggleFeedLike, totalLikes, type DeckCard } from '@/lib/deck';
 import { formatCount } from '@/lib/format';
 import {
   addFollowingSeconds,
@@ -55,8 +56,11 @@ import { isOpenablePlace, placeHref } from '@/lib/places';
 import { formatRelative } from '@/lib/relative-time';
 import { getMuted, setMutedPreference, subscribeMute } from '@/lib/mute-preference';
 import { cachedVideoUri } from '@/lib/video-cache';
+import { getMyWellbeing } from '@/lib/wellbeing';
 
 const PAGE = 15;
+/** Long enough for the Board tile to have let go of its player (see FeedVideo). */
+const TAKE_OVER_MS = 120;
 
 /**
  * Persistent Instagram/TikTok-style feed for the Following tab: a scrollable list of
@@ -74,6 +78,10 @@ export function FollowingFeed() {
   useEffect(() => subscribeFollowingLayout(setLayout), []);
   // Board: the post popped up over the mosaic.
   const [openCard, setOpenCard] = useState<DeckCard | null>(null);
+  // Its tile's player, if that was playing: the pop-up carries on from there.
+  const [openPlayer, setOpenPlayer] = useState<VideoPlayer | null>(null);
+  // Wellbeing: "Hide like counts on other posts". No numbers until that's known.
+  const [hideCounts, setHideCounts] = useState(true);
   const [cards, setCards] = useState<DeckCard[] | null>(null); // null = first load
   const [refreshing, setRefreshing] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -127,6 +135,9 @@ export function FollowingFeed() {
   useFocusEffect(
     useCallback(() => {
       void load(false);
+      void getMyWellbeing()
+        .then((w) => setHideCounts(w.hide_like_counts_others))
+        .catch(() => setHideCounts(false));
       // Layout can change in Settings while away; counts start once it's known.
       let since = Date.now();
       let shownAs: LayoutState | null = cachedFollowingLayout();
@@ -260,21 +271,11 @@ export function FollowingFeed() {
   if (layout.layout === 'board') {
     return (
       <>
-        <FollowingBoard
-          cards={cards}
-          header={<StoriesRail />}
-          footer={footer}
-          empty={<FollowingEmpty onReload={refresh} />}
-          refreshing={refreshing}
-          onRefresh={refresh}
-          onEndReached={loadMore}
-          onOpen={(c) => {
-            countFollowing('post_opens');
-            setOpenCard(c);
-          }}
-        />
+        {/* Before the Board, so it lets go of a tile's player before that player is released. */}
         <PostPopup
           card={openCard}
+          player={openPlayer}
+          hideCounts={hideCounts}
           onClose={() => setOpenCard(null)}
           onLeave={() => {
             setOpenCard(null);
@@ -287,6 +288,22 @@ export function FollowingFeed() {
           {/* The sheets live inside the pop-up's window while it's open, so they draw on top. */}
           {openCard ? sheets : null}
         </PostPopup>
+        <FollowingBoard
+          cards={cards}
+          header={<StoriesRail />}
+          footer={footer}
+          empty={<FollowingEmpty onReload={refresh} />}
+          refreshing={refreshing}
+          onRefresh={refresh}
+          onEndReached={loadMore}
+          openId={openCard?.id ?? null}
+          hideCounts={hideCounts}
+          onOpen={(c, player) => {
+            countFollowing('post_opens');
+            setOpenPlayer(player);
+            setOpenCard(c);
+          }}
+        />
         {openCard ? null : sheets}
       </>
     );
@@ -315,6 +332,7 @@ export function FollowingFeed() {
           <FeedCard
             card={item}
             active={visibleIds.has(item.id)}
+            hideCounts={hideCounts}
             onOpenComments={() => setCommentsFor(item)}
             onOpenShare={() => openShare(item)}
             onLiked={(liked) => onLiked(item.id, liked)}
@@ -334,6 +352,8 @@ export function FollowingFeed() {
  */
 function PostPopup({
   card,
+  player,
+  hideCounts,
   onClose,
   onLeave,
   onOpenComments,
@@ -342,6 +362,8 @@ function PostPopup({
   children,
 }: {
   card: DeckCard | null;
+  player: VideoPlayer | null;
+  hideCounts: boolean;
   onClose: () => void;
   /** Going somewhere else from inside: close it and anything open on top. */
   onLeave: () => void;
@@ -383,6 +405,8 @@ function PostPopup({
               key={card.id}
               card={card}
               active
+              player={player}
+              hideCounts={hideCounts}
               onOpenComments={() => onOpenComments(card)}
               onOpenShare={() => onOpenShare(card)}
               onLiked={(liked) => onLiked(card.id, liked)}
@@ -399,6 +423,8 @@ function PostPopup({
 const FeedCard = memo(function FeedCard({
   card,
   active,
+  player,
+  hideCounts,
   onOpenComments,
   onOpenShare,
   onLiked,
@@ -406,6 +432,9 @@ const FeedCard = memo(function FeedCard({
   card: DeckCard;
   /** On screen right now — only then does its video play. */
   active: boolean;
+  /** A Board tile's player, already on this video. */
+  player?: VideoPlayer | null;
+  hideCounts: boolean;
   onOpenComments: () => void;
   onOpenShare: () => void;
   /** Told after a heart toggle succeeds (keeps the Board in step; counts likes). */
@@ -427,7 +456,7 @@ const FeedCard = memo(function FeedCard({
   // The heart reflects FEED likes only; the shown count is deck + feed likes
   // combined (a like is a like to viewers — creators see the split in analytics).
   const [liked, setLiked] = useState(Boolean(card.my_feed_like));
-  const [likeCount, setLikeCount] = useState(card.like_count + (card.feed_like_count ?? 0));
+  const [likeCount, setLikeCount] = useState(totalLikes(card));
   const [saveOpen, setSaveOpen] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -445,12 +474,12 @@ const FeedCard = memo(function FeedCard({
   const toggle = () => {
     const next = !liked;
     setLiked(next);
-    setLikeCount((n) => Math.max(0, n + (next ? 1 : -1)));
+    setLikeCount((n) => n === null ? null : Math.max(0, n + (next ? 1 : -1)));
     toggleFeedLike(card.id)
       .then(() => onLiked?.(next))
       .catch(() => {
         setLiked(!next);
-        setLikeCount((n) => Math.max(0, n + (next ? -1 : 1)));
+        setLikeCount((n) => n === null ? null : Math.max(0, n + (next ? -1 : 1)));
       });
   };
 
@@ -496,8 +525,11 @@ const FeedCard = memo(function FeedCard({
             poster={card.thumbnail_url}
             overlays={card.overlays}
             active={plays}
+            shared={player}
             seconds={card.duration_seconds}
-            onWatch={() => open({ pathname: '/watch/[id]', params: { id: card.id } })}
+            onWatch={(from) =>
+              open({ pathname: '/watch/[id]', params: { id: card.id, from: String(Math.floor(from)) } })
+            }
           />
         ) : (
           <Image
@@ -524,6 +556,7 @@ const FeedCard = memo(function FeedCard({
                     uri={m.media_url}
                     poster={i === 0 ? card.thumbnail_url : undefined}
                     active={plays && page === i}
+                    shared={i === 0 ? player : null}
                   />
                 ) : (
                   <Image source={mediaSource(m.media_url)} style={styles.media} contentFit="cover" />
@@ -548,7 +581,9 @@ const FeedCard = memo(function FeedCard({
       <View style={styles.actions}>
         <Pressable onPress={toggle} hitSlop={8} style={styles.actionBtn} accessibilityRole="button" accessibilityLabel={liked ? 'Unlike' : 'Like'}>
           <Ionicons name={liked ? 'heart' : 'heart-outline'} size={24} color={liked ? BRAND.accent : theme.text} />
-          <ThemedText type="smallBold">{formatCount(likeCount)}</ThemedText>
+          {likeCount === null || hideCounts ? null : (
+            <ThemedText type="smallBold">{formatCount(likeCount)}</ThemedText>
+          )}
         </Pressable>
         <Pressable onPress={onOpenComments} hitSlop={8} style={styles.actionBtn} accessibilityRole="button" accessibilityLabel="Comments">
           <Ionicons name="chatbubble-outline" size={22} color={theme.text} />
@@ -611,6 +646,7 @@ function FeedVideo({
   poster,
   overlays,
   active,
+  shared,
   seconds,
   onWatch,
 }: {
@@ -618,9 +654,12 @@ function FeedVideo({
   poster?: string;
   overlays?: unknown;
   active: boolean;
+  /** A Board tile's player, already playing this video: used instead of our own. */
+  shared?: VideoPlayer | null;
   /** Set on long videos: the first minute plays here. */
   seconds?: number | null;
-  onWatch?: () => void;
+  /** `from`: the second it had reached. */
+  onWatch?: (from: number) => void;
 }) {
   const overlaysParsed = useMemo(() => parseVideoOverlays(overlays), [overlays]);
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -631,12 +670,20 @@ function FeedVideo({
   // the network, and the list keeps several cards mounted — that streamed clips nobody
   // watched. The source loads the first time the card is actually on screen; until then
   // the poster fills the frame. A copy downloaded ahead on Wi-Fi plays from disk.
-  const loaded = useRef(false);
+  const loaded = useRef(!!shared);
   const wanted = useRef(false); // still on screen by the time it has loaded?
-  const player = useVideoPlayer(null, (p) => {
+  const own = useVideoPlayer(null, (p) => {
     p.loop = true;
     p.muted = getMuted();
   });
+  const player = shared ?? own;
+  // The tile's view has to be gone first: Android shows a player in one place only.
+  const [attached, setAttached] = useState(!shared || Platform.OS !== 'android');
+  useEffect(() => {
+    if (attached) return;
+    const t = setTimeout(() => setAttached(true), TAKE_OVER_MS);
+    return () => clearTimeout(t);
+  }, [attached]);
   useEffect(() => subscribeMute((m) => {
     player.muted = m;
     setMuted(m);
@@ -686,7 +733,11 @@ function FeedVideo({
       ) : null}
       {/* pointerEvents="none": the native VideoView otherwise swallows taps above the JS
           layer (same fix as the Home deck), which would block the mute button. */}
-      <VideoView player={player} style={[styles.media, styles.clear]} contentFit="cover" nativeControls={false} pointerEvents="none" />
+      {attached ? (
+        <VideoView player={player} style={[styles.media, styles.clear]} contentFit="cover" nativeControls={false} pointerEvents="none" />
+      ) : (
+        <View style={[styles.media, styles.clear]} />
+      )}
       <VideoOverlays overlays={overlaysParsed} width={box.w} height={box.h} />
       {seconds ? (
         <>
@@ -696,7 +747,7 @@ function FeedVideo({
             </ThemedText>
           </View>
           <Pressable
-            onPress={onWatch}
+            onPress={() => onWatch?.(player.currentTime)}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={`Watch the full video, ${clock(seconds)}`}

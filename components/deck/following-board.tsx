@@ -1,6 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useIsFocused } from 'expo-router';
+import { VideoView, type VideoPlayer } from 'expo-video';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -14,9 +16,12 @@ import {
 import { ThemedText } from '@/components/themed-text';
 import { Avatar } from '@/components/ui/avatar';
 import { Tick } from '@/components/ui/tick';
-import { TAB_BAR_CLEARANCE } from '@/constants/config';
+import { BRAND, TAB_BAR_CLEARANCE } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
-import type { DeckCard } from '@/lib/deck';
+import { useBoardPlayers } from '@/hooks/use-board-players';
+import { pickPlaying, useAutoplayAllowed, type TileBox } from '@/lib/autoplay';
+import { totalLikes, type DeckCard } from '@/lib/deck';
+import { formatCount } from '@/lib/format';
 import { mediaSource } from '@/lib/media';
 
 const GAP = 4;
@@ -25,6 +30,10 @@ const PAD = 6;
 const MIN_RATIO = 0.7;
 const MAX_RATIO = 1.4;
 const DEFAULT_RATIO = 1.25; // 4:5 until the real size is known
+
+/** How long scrolling must have stopped before videos start. */
+const SETTLE_MS = 200;
+const NONE: string[] = [];
 
 const clampRatio = (r: number) => Math.min(MAX_RATIO, Math.max(MIN_RATIO, r));
 
@@ -36,6 +45,9 @@ const clampRatio = (r: number) => Math.min(MAX_RATIO, Math.max(MIN_RATIO, r));
  * Tile shapes come from the thumbnails themselves (posts don't store a size), read
  * once per card. Placement is greedy (next tile → shorter column) in feed order,
  * so loading more never moves tiles already on screen.
+ *
+ * A couple of videos play in place, on mute (lib/autoplay picks them once scrolling
+ * settles). Opening one hands its player to the pop-up, which carries on from there.
  */
 export function FollowingBoard({
   cards,
@@ -46,6 +58,8 @@ export function FollowingBoard({
   onRefresh,
   onEndReached,
   onOpen,
+  openId,
+  hideCounts,
 }: {
   cards: DeckCard[];
   header: ReactNode;
@@ -54,7 +68,12 @@ export function FollowingBoard({
   refreshing: boolean;
   onRefresh: () => void;
   onEndReached: () => void;
-  onOpen: (card: DeckCard) => void;
+  /** `player` is the tile's own, when it was playing: the pop-up takes it over. */
+  onOpen: (card: DeckCard, player: VideoPlayer | null) => void;
+  /** The post popped up over the Board, if any. */
+  openId: string | null;
+  /** The viewer has like counts switched off (Wellbeing). */
+  hideCounts: boolean;
 }) {
   const { width } = useWindowDimensions();
   const colW = Math.floor((width - PAD * 2 - GAP) / 2);
@@ -101,13 +120,62 @@ export function FollowingBoard({
     return cols;
   }, [cards, ratios, colW]);
 
+  // Where the videos are, so the ones on screen can play. Sensitive ones never do.
+  const boxes = useMemo<TileBox[]>(() => {
+    const out: TileBox[] = [];
+    for (const col of columns) {
+      let y = PAD;
+      for (const { card, h } of col) {
+        if (card.media_type === 'video' && !card.sensitive) out.push({ id: card.id, y, h });
+        y += h + GAP;
+      }
+    }
+    return out;
+  }, [columns]);
+  const view = useRef({ offset: 0, height: 0, boardY: 0 });
+  const [onScreen, setOnScreen] = useState<string[]>([]);
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const look = useCallback(() => {
+    const { offset, height, boardY } = view.current;
+    const top = offset - boardY;
+    const next = pickPlaying(boxes, top, top + height - TAB_BAR_CLEARANCE);
+    setOnScreen((prev) => (prev.length === next.length && prev.every((id) => next.includes(id)) ? prev : next));
+  }, [boxes]);
+  // Once the finger and the scroll have stopped, so flicking past loads nothing.
+  const lookSoon = useCallback(() => {
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(look, SETTLE_MS);
+  }, [look]);
+  useEffect(() => {
+    lookSoon();
+    return () => {
+      if (settle.current) clearTimeout(settle.current);
+    };
+  }, [lookSoon]);
+
+  const focused = useIsFocused();
+  const allowed = useAutoplayAllowed();
+  const players = useBoardPlayers({
+    cards,
+    wanted: allowed ? onScreen : NONE,
+    playing: focused && openId === null,
+    openId,
+  });
+
   return (
     <ScrollView
+      onLayout={(e) => {
+        view.current.height = e.nativeEvent.layout.height;
+        lookSoon();
+      }}
       contentContainerStyle={{ paddingBottom: TAB_BAR_CLEARANCE }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       scrollEventThrottle={64}
       onScroll={(e) => {
         const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+        view.current.offset = contentOffset.y;
+        view.current.height = layoutMeasurement.height;
+        lookSoon();
         if (contentOffset.y + layoutMeasurement.height > contentSize.height - layoutMeasurement.height * 0.8) {
           onEndReached();
         }
@@ -118,11 +186,24 @@ export function FollowingBoard({
       ) : !ready ? (
         <ActivityIndicator style={{ padding: 24 }} />
       ) : (
-        <View style={styles.cols}>
+        <View
+          style={styles.cols}
+          onLayout={(e) => {
+            view.current.boardY = e.nativeEvent.layout.y;
+            lookSoon();
+          }}>
           {columns.map((col, i) => (
             <View key={i} style={{ width: colW, gap: GAP }}>
               {col.map(({ card, h }) => (
-                <BoardTile key={card.id} card={card} width={colW} height={h} onOpen={() => onOpen(card)} />
+                <BoardTile
+                  key={card.id}
+                  card={card}
+                  width={colW}
+                  height={h}
+                  player={players.onTile(card.id)}
+                  hideCounts={hideCounts}
+                  onOpen={() => onOpen(card, players.playerFor(card.id))}
+                />
               ))}
             </View>
           ))}
@@ -137,20 +218,26 @@ function BoardTile({
   card,
   width,
   height,
+  player,
+  hideCounts,
   onOpen,
 }: {
   card: DeckCard;
   width: number;
   height: number;
+  /** Set while this tile's video plays here. */
+  player: VideoPlayer | null;
+  hideCounts: boolean;
   onOpen: () => void;
 }) {
   const theme = useTheme();
+  const likes = hideCounts ? null : totalLikes(card);
   const name = card.poster_display_name || card.poster_handle;
   return (
     <Pressable
       onPress={onOpen}
       accessibilityRole="button"
-      accessibilityLabel={`Open ${name}'s post${card.caption ? `: ${card.caption}` : ''}`}
+      accessibilityLabel={`Open ${name}'s post${card.caption ? `: ${card.caption}` : ''}${likes ? `, ${likes === 1 ? '1 like' : `${formatCount(likes)} likes`}` : ''}`}
       style={({ pressed }) => [
         styles.tile,
         { width, height, backgroundColor: theme.backgroundElement },
@@ -165,6 +252,18 @@ function BoardTile({
         blurRadius={card.sensitive ? 40 : 0}
         accessibilityLabel={card.alt_text ?? undefined}
       />
+      {/* Over the still, which shows until the first frame. textureView: Android's default
+          surface ignores the tile's rounded corners and the scroll. */}
+      {player ? (
+        <VideoView
+          player={player}
+          style={[StyleSheet.absoluteFill, styles.clear]}
+          contentFit="cover"
+          nativeControls={false}
+          surfaceType="textureView"
+          pointerEvents="none"
+        />
+      ) : null}
       {card.sensitive ? (
         <View style={styles.sensitive}>
           <Ionicons name="eye-off-outline" size={22} color="#fff" />
@@ -172,15 +271,29 @@ function BoardTile({
       ) : null}
       {card.media_type === 'video' || (card.media_count ?? 1) > 1 ? (
         <View style={styles.kind}>
-          <Ionicons name={card.media_type === 'video' ? 'play' : 'copy-outline'} size={12} color="#fff" />
+          <Ionicons
+            name={player ? 'volume-mute' : card.media_type === 'video' ? 'play' : 'copy-outline'}
+            size={12}
+            color="#fff"
+          />
         </View>
       ) : null}
+      <View style={styles.foot}>
       <View style={styles.who}>
         <Avatar uri={card.poster_avatar_url} name={card.poster_display_name} handle={card.poster_handle} size={18} />
         <ThemedText type="small" numberOfLines={1} style={styles.whoText}>
           {name}
         </ThemedText>
         <Tick handle={card.poster_handle} size={12} disc />
+      </View>
+      {likes ? (
+        <View style={styles.likes}>
+          <Ionicons name={card.my_feed_like ? 'heart' : 'heart-outline'} size={12} color={card.my_feed_like ? BRAND.accent : '#fff'} />
+          <ThemedText type="small" style={styles.likesText}>
+            {formatCount(likes)}
+          </ThemedText>
+        </View>
+      ) : null}
       </View>
     </Pressable>
   );
@@ -198,11 +311,30 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     padding: 4,
   },
-  who: {
+  clear: { backgroundColor: 'transparent' },
+  foot: {
     position: 'absolute',
     left: 6,
+    right: 6,
     bottom: 6,
-    maxWidth: '85%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  likes: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  likesText: { color: '#fff', fontSize: 12, lineHeight: 16 },
+  who: {
+    flexShrink: 1,
+    minWidth: 0,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,

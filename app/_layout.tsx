@@ -22,6 +22,7 @@ import { analytics, track } from '@/lib/analytics';
 import { BRAND_FONT_ASSETS } from '@/lib/brand-font';
 // Side-effect import: starts listening for incoming links at launch (password reset).
 import '@/lib/incoming-link';
+import { loadAutoplayPreference } from '@/lib/autoplay';
 import { loadMutePreference } from '@/lib/mute-preference';
 // Side-effect import: applies the light-by-default appearance before the first frame.
 import { loadThemePreference } from '@/lib/theme-preference';
@@ -239,6 +240,7 @@ function RootNavigator() {
       if (on) track('session_start');
     });
     void loadMutePreference();
+    void loadAutoplayPreference();
     void loadThemePreference();
   }, []);
 
