@@ -42,9 +42,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Pinned: "latest" resolves the newest release through the GitHub API
+      # without a token, and the shared runners' rate limit makes that flaky.
+      # Keep in step with the CLI version used for local development.
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.110.0
 
       - name: Start local Supabase (applies all migrations)
         run: supabase start
