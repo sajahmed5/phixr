@@ -35,6 +35,8 @@ insert into public.profiles (id, handle, display_name, date_of_birth) values
   ('f7000000-0000-0000-0000-000000000026', 'ptf_nop',  'Nop',  '1990-01-01');  -- no public post
 
 update public.profiles set account_status = 'suspended' where id = 'f7000000-0000-0000-0000-000000000022';
+-- Kid starts private (every under-18 does) and has chosen public, so her posts can be "Everyone".
+update public.profiles set is_private = false where id = 'f7000000-0000-0000-0000-000000000021';
 update public.profiles set is_private = true where id = 'f7000000-0000-0000-0000-000000000024';
 insert into public.follows (follower_id, followee_id, status) values
   ('f7000000-0000-0000-0000-000000000001', 'f7000000-0000-0000-0000-000000000023', 'accepted'),

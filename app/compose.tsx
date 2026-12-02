@@ -385,6 +385,14 @@ export default function ComposeScreen() {
     },
     [updateDraft, userId],
   );
+  // A private account's posts reach its followers only — the server stores "Everyone" as
+  // "Followers" for it — so the composer never sits on "Everyone" for one (a saved last
+  // choice, a continued draft, or an account that has just gone private).
+  const isPrivate = profile?.is_private === true;
+  const draftVisibility = composition?.draft.visibility;
+  useEffect(() => {
+    if (isPrivate && draftVisibility === 'public') updateDraft({ visibility: 'private', groupIds: [] });
+  }, [isPrivate, draftVisibility, updateDraft]);
   // Once posted, leave for Home; the app-wide banner reports completion.
   useEffect(() => {
     if (composition?.postedId) {
@@ -566,18 +574,20 @@ export default function ComposeScreen() {
           </View>
 
           {/* Audience (brief 4A): Everyone / Followers / Groups, defaulting to the
-              last choice (minors start on Followers). Group posts never enter the
+              last choice (minors start on Followers; private accounts get no Everyone). Group posts never enter the
               deck or search, and members see NO badge — the choice is the owner's
               secret. */}
           <View style={[styles.visRow, { borderColor: theme.border }]}>
             <ThemedText type="smallBold">Who can see this?</ThemedText>
             <View style={[styles.segment, { borderColor: theme.border }]}>
-              <VisOption
-                label="Everyone"
-                icon="earth"
-                active={draft.visibility === 'public'}
-                onPress={() => chooseAudience('public', [])}
-              />
+              {isPrivate ? null : (
+                <VisOption
+                  label="Everyone"
+                  icon="earth"
+                  active={draft.visibility === 'public'}
+                  onPress={() => chooseAudience('public', [])}
+                />
+              )}
               <VisOption
                 label="Followers"
                 icon="lock-closed"
@@ -649,7 +659,9 @@ export default function ComposeScreen() {
               {draft.visibility === 'public'
                 ? 'Anyone can discover this in the deck.'
                 : draft.visibility === 'private'
-                  ? 'Only your accepted followers can see it.'
+                  ? isPrivate
+                    ? 'Your account is private, so only your accepted followers can see it.'
+                    : 'Only your accepted followers can see it.'
                   : draft.groupIds.length === 0
                     ? 'Pick at least one group.'
                     : 'Only people in the chosen groups can see it. They are never told a group exists.'}
