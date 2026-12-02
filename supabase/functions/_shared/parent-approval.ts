@@ -35,9 +35,9 @@ export function parentEmail(o: { childName: string; childHandle: string; link: s
   const text = [
     `${who} has asked you to let their Phixr account be public.`,
     '',
-    'Phixr accounts for under-16s are private unless a parent or guardian agrees. If you agree,',
-    'other under-18s will be able to find and see their posts. Adults still won’t, and adults',
-    'can’t message them.',
+    'Where your child lives, Phixr accounts at their age stay private unless a parent or guardian',
+    'agrees. If you agree, people who don’t follow them will be able to see their posts. Adults',
+    'still can’t message them.',
     '',
     `To allow or decline, open this link (it works for 7 days): ${o.link}`,
     '',
@@ -45,8 +45,8 @@ export function parentEmail(o: { childName: string; childHandle: string; link: s
     'If you don’t know who this is, you can ignore this email.',
   ].join('\n');
   const html = `<p>${escapeHtml(who)} has asked you to let their Phixr account be public.</p>
-<p>Phixr accounts for under-16s are private unless a parent or guardian agrees. If you agree, other
-under-18s will be able to find and see their posts. Adults still won’t, and adults can’t message them.</p>
+<p>Where your child lives, Phixr accounts at their age stay private unless a parent or guardian agrees.
+If you agree, people who don’t follow them will be able to see their posts. Adults still can’t message them.</p>
 <p><a href="${escapeHtml(o.link)}">Allow or decline</a> (the link works for 7 days).</p>
 <p>You can change your mind at any time with the same link. If you don’t know who this is, you can
 ignore this email.</p>`;

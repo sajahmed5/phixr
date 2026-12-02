@@ -29,6 +29,7 @@ import { VideoOverlays } from '@/components/video-overlays';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
+import { useMyTeenRules } from '@/lib/teen-rules';
 import { isBusinessProfile } from '@/lib/account-type';
 import { useOnline } from '@/lib/connectivity';
 import { useKeepFocusedVisible } from '@/lib/use-keep-focused-visible';
@@ -389,6 +390,7 @@ export default function ComposeScreen() {
   // "Followers" for it — so the composer never sits on "Everyone" for one (a saved last
   // choice, a continued draft, or an account that has just gone private).
   const isPrivate = profile?.is_private === true;
+  const teenRules = useMyTeenRules(user?.id, profile?.age_band === 'minor');
   const draftVisibility = composition?.draft.visibility;
   useEffect(() => {
     if (isPrivate && draftVisibility === 'public') updateDraft({ visibility: 'private', groupIds: [] });
@@ -669,9 +671,9 @@ export default function ComposeScreen() {
           </View>
 
           {/* Location — off by default. Uses the photo's GPS or the device's, then offers
-              nearby places to tag; stores only a coarse area. Never for under-18s: their
-              posts carry no place or area (Ofcom ICU F1.6; the server drops it too). */}
-          {profile?.age_band === 'minor' ? null : (
+              nearby places to tag; stores only a coarse area. Hidden for teens whose country
+              switches teen locations off (UK: Ofcom ICU F1.6; the server drops it too). */}
+          {teenRules === null || teenRules.no_location ? null : (
             <LocationField
               attachLocation={draft.attachLocation}
               label={draft.locationLabel}

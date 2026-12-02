@@ -24,7 +24,7 @@ import {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
- * joinphixr.com/parent?t=… — the page a parent opens from the email when their under-16
+ * joinphixr.com/parent?t=… — the page a parent opens from the email when their child
  * asked to make their account public. No Phixr account needed: they give their name, how
  * they're related, the email the link came to and their date of birth, then allow or
  * decline. The same link withdraws an approval later.
@@ -140,10 +140,10 @@ export default function ParentApprovalPage() {
             {view.status === 'pending' && !view.expired ? (
               <>
                 <ThemedText themeColor="textSecondary">
-                  Phixr accounts for under-16s are private unless a parent or guardian agrees. If you
-                  allow it, other under-18s will be able to find and see their posts. Adults still
-                  can’t, and adults can’t message them. You can change your mind at any time with
-                  this same link.
+                  Where your child lives, Phixr accounts at their age stay private unless a parent or
+                  guardian agrees. If you allow it, people who don’t follow them will be able to see
+                  their posts. Adults still can’t message them. You can change your mind at any time
+                  with this same link.
                 </ThemedText>
                 <TextField label="Your name" value={name} onChangeText={setName} autoComplete="name" maxLength={80} />
                 <ThemedText type="smallBold">How are you related?</ThemedText>

@@ -105,8 +105,10 @@ select ok(not exists (select 1 from public.get_suggested_accounts(50) s where s.
   'Onboarding no longer suggests a minor or a suspended account to an adult');
 reset role;
 
--- Tia, a minor: under-18s are shown no people suggestions at all
--- (20261202110000_teen_safety_rules, Ofcom ICU F1.2).
+-- Tia, a minor in the UK: under-18s there are shown no people suggestions at all
+-- (20261202110000_teen_safety_rules, Ofcom ICU F1.2; switched per country by
+-- 20261202130000_country_teen_rules).
+update public.profiles set country = 'GB' where id = 'f7000000-0000-0000-0000-000000000002';
 select pg_temp.as_user('f7000000-0000-0000-0000-000000000002');
 set local role authenticated;
 select is(pg_temp.ours(50), '', 'A minor is shown no people suggestions');

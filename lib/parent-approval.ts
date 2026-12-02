@@ -1,7 +1,8 @@
 import { supabase } from '@/lib/supabase';
 
 /**
- * Parent approval for under-16s going public (20261202120000_parent_approval).
+ * Parent approval for a teen going public, where their country asks for it
+ * (20261202120000_parent_approval, 20261202130000_country_teen_rules).
  * A parent approves through their own Phixr account, or by the email link that the
  * parent-approval Edge Function sends; the parent's web page is app/parent.tsx.
  */
