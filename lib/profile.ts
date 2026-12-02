@@ -185,9 +185,19 @@ export async function removeFollower(followerId: string): Promise<void> {
   if (error) throw error;
 }
 
-/** Bulk-set the visibility of ALL my posts. Returns how many changed. */
+/**
+ * 'private': makes all my public posts private. 'public': brings back only the ones that
+ * did, never a post I made private myself. Returns how many changed.
+ */
 export async function setAllPostsVisibility(visibility: 'public' | 'private'): Promise<number> {
   const { data, error } = await supabase.rpc('set_all_my_posts_visibility', { _visibility: visibility });
+  if (error) throw error;
+  return (data as number) ?? 0;
+}
+
+/** How many posts 'public' would bring back. */
+export async function countPostsMadePrivate(): Promise<number> {
+  const { data, error } = await supabase.rpc('my_posts_made_private');
   if (error) throw error;
   return (data as number) ?? 0;
 }

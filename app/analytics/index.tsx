@@ -39,7 +39,7 @@ export default function AnalyticsScreen() {
 function AnalyticsScreenInner() {
   const theme = useTheme();
   const router = useRouter();
-  const { user, profile } = useAuth();
+  const { user, profile, refreshProfile } = useAuth();
   const isBusiness = (profile as { account_type?: string } | null)?.account_type === 'business';
   const [insights, setInsights] = useState<BusinessInsights | null>(null);
   const [account, setAccount] = useState<AccountAnalytics | null>(null);
@@ -82,6 +82,7 @@ function AnalyticsScreenInner() {
     if (!(await confirm('Stop this boost?', 'Unserved impressions are refunded in points.', 'Stop'))) return;
     try {
       await cancelBoost(b.id);
+      refreshProfile(); // the refund
       void load();
     } catch {
       // next refresh shows the truth

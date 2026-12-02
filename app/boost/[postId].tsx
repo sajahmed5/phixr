@@ -45,7 +45,7 @@ function BoostComposerScreenInner() {
   const { postId } = useLocalSearchParams<{ postId: string }>();
   const theme = useTheme();
   const router = useRouter();
-  const { profile } = useAuth();
+  const { profile, refreshProfile } = useAuth();
 
   const [impressions, setImpressions] = useState(PACKAGES[0]);
   const [bands, setBands] = useState<string[]>([]);
@@ -55,6 +55,11 @@ function BoostComposerScreenInner() {
   // IAP (Part 10): money products, present only when the server flag is on
   // AND the native module exists (never in Expo Go).
   const [iapProducts, setIapProducts] = useState<BoostProduct[] | null>(null);
+
+  // What they have to spend, as it is now.
+  useEffect(() => {
+    refreshProfile();
+  }, [refreshProfile]);
 
   useEffect(() => {
     void getClientSettings().then((s) => {
@@ -91,6 +96,7 @@ function BoostComposerScreenInner() {
     setBusy(true);
     try {
       await createBoost(postId, impressions, bands, null, []);
+      refreshProfile(); // the points spent
       Alert.alert('Boost running', 'Your post will start appearing more often in the deck.');
       router.back();
     } catch (e) {

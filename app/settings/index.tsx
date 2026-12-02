@@ -42,6 +42,7 @@ import {
   type ThemePreference,
 } from '@/lib/theme-preference';
 import {
+  countPostsMadePrivate,
   deleteAccount,
   getHideLikes,
   getNotificationPrefs,
@@ -68,6 +69,8 @@ export default function SettingsScreen() {
   const [isPrivate, setIsPrivate] = useState(profile?.is_private ?? false);
   const [simOffline, setSimOffline] = useState(isSimulatingOffline());
   const [privacyPromptOpen, setPrivacyPromptOpen] = useState(false);
+  // Posts that went private with the account, when it's made public again.
+  const [bringBack, setBringBack] = useState(0);
   const [approveFollowers, setApproveFollowers] = useState(profile?.require_follow_approval ?? true);
   const [radius, setRadius] = useState(profile?.search_radius_miles ?? 5);
   const [prefs, setPrefs] = useState<NotificationPrefs | null>(null);
@@ -123,6 +126,7 @@ export default function SettingsScreen() {
       // Going private doesn't hide existing PUBLIC posts (they still surface in the
       // feed), so offer to make them private too.
       if (v) setPrivacyPromptOpen(true);
+      else setBringBack(await countPostsMadePrivate().catch(() => 0));
     } catch {
       setIsPrivate(!v);
     }
@@ -523,6 +527,25 @@ export default function SettingsScreen() {
             },
           },
           { label: 'Keep them public', onPress: () => {} },
+        ]}
+      />
+      <ActionMenu
+        visible={bringBack > 0}
+        title={`${bringBack === 1 ? '1 post was' : `${bringBack} posts were`} made private with your account. Make ${bringBack === 1 ? 'it' : 'them'} public again?`}
+        onClose={() => setBringBack(0)}
+        options={[
+          {
+            label: bringBack === 1 ? 'Make it public' : 'Make them public',
+            onPress: async () => {
+              try {
+                const n = await setAllPostsVisibility('public');
+                Alert.alert('Done', `${n} post${n === 1 ? ' is' : 's are'} public again.`);
+              } catch {
+                Alert.alert('Something went wrong', 'Could not update your posts. Try again.');
+              }
+            },
+          },
+          { label: bringBack === 1 ? 'Keep it private' : 'Keep them private', onPress: () => {} },
         ]}
       />
       {reportIssue.activeOpener === 'settings-help' ? reportIssue.renderSheet('settings-help') : null}

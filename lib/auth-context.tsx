@@ -73,6 +73,8 @@ interface AuthContextValue {
   sendPasswordReset: (email: string, redirectTo?: string) => Promise<AuthResult>;
   /** Force a re-fetch of the profile (e.g. after creating one in resume mode). */
   reload: () => void;
+  /** Quietly fetch the profile again (points, mostly). Keeps what's there if it can't. */
+  refreshProfile: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -267,6 +269,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const reload = useCallback(() => setReloadNonce((n) => n + 1), []);
 
+  const refreshProfile = useCallback(() => {
+    void supabase.rpc('get_my_profile').then(({ data, error }) => {
+      const fresh = data as Profile | null;
+      if (error || !fresh?.id) return;
+      // The same object when nothing changed, and never another account's after a switch.
+      setProfile((now) => (now?.id === fresh.id && JSON.stringify(now) !== JSON.stringify(fresh) ? fresh : now));
+    });
+  }, []);
+
   const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     return { error };
@@ -434,8 +445,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       resendVerification,
       sendPasswordReset,
       reload,
+      refreshProfile,
     }),
-    [status, session, emailVerified, profile, signIn, signOut, switchAccount, releaseForNewAccount, signOutAll, resendVerification, sendPasswordReset, reload],
+    [status, session, emailVerified, profile, signIn, signOut, switchAccount, releaseForNewAccount, signOutAll, resendVerification, sendPasswordReset, reload, refreshProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
