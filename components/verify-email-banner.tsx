@@ -6,66 +6,57 @@ import { ThemedText } from '@/components/themed-text';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
-import { useCooldown } from '@/lib/use-cooldown';
+import { useConfirmEmail } from '@/lib/confirm-email';
 
-const RESEND_COOLDOWN_SECONDS = 60;
-
-/**
- * Non-blocking nudge shown to a signed-in user whose email isn't confirmed yet
- * (possible when Supabase email confirmation is off). Renders nothing once verified.
- */
-export function VerifyEmailBanner() {
+/** On your own profile until the email is confirmed: what it unlocks, and the way to do it. */
+export function VerifyEmailBanner({ topInset = 0 }: { topInset?: number }) {
   const theme = useTheme();
-  const { emailVerified, user, resendVerification } = useAuth();
-  const cooldown = useCooldown();
+  const { user } = useAuth();
+  const { needed, open, resend, resendIn } = useConfirmEmail();
   const [note, setNote] = useState<string | null>(null);
+  if (!needed) return null;
 
-  const email = user?.email;
-  if (emailVerified || !email) return null;
-
-  const onResend = async () => {
-    if (cooldown.active) return;
+  const again = async () => {
     setNote(null);
-    const { error } = await resendVerification(email);
-    cooldown.start(RESEND_COOLDOWN_SECONDS);
-    setNote(error ? "Couldn't send — try again in a bit." : 'Sent. Check your inbox (and spam).');
+    try {
+      await resend();
+      setNote('Sent. Check your inbox and spam.');
+    } catch (e) {
+      setNote(e instanceof Error ? e.message : 'Couldn’t send it. Try again in a bit.');
+    }
   };
 
   return (
-    <View style={[styles.card, { borderColor: BRAND.accent, backgroundColor: theme.backgroundElement }]}>
-      <Ionicons name="mail-unread-outline" size={20} color={BRAND.accent} />
-      <View style={styles.text}>
-        <ThemedText type="smallBold">Verify your email</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-          {note ?? `Confirm ${email} to secure your account and keep it recoverable.`}
-        </ThemedText>
+    <View
+      style={[
+        styles.card,
+        { borderColor: BRAND.accent, backgroundColor: theme.background, marginTop: topInset + 8 },
+      ]}>
+      <View style={styles.title}>
+        <Ionicons name="mail-unread-outline" size={18} color={BRAND.accent} />
+        <ThemedText type="smallBold">Confirm your email</ThemedText>
       </View>
-      <Pressable
-        onPress={onResend}
-        disabled={cooldown.active}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel="Resend verification email">
-        <ThemedText
-          type="smallBold"
-          style={{ color: cooldown.active ? theme.textSecondary : BRAND.accent }}>
-          {cooldown.active ? `${cooldown.remaining}s` : 'Resend'}
-        </ThemedText>
-      </Pressable>
+      <ThemedText type="small" themeColor="textSecondary">
+        {note ?? `Then you can post, message and add a photo. We sent a link to ${user?.email}.`}
+      </ThemedText>
+      <View style={styles.actions}>
+        <Pressable onPress={again} disabled={resendIn > 0} hitSlop={8} accessibilityRole="button">
+          <ThemedText type="smallBold" style={{ color: resendIn > 0 ? theme.textSecondary : BRAND.accent }}>
+            {resendIn > 0 ? `Send again in ${resendIn}s` : 'Send again'}
+          </ThemedText>
+        </Pressable>
+        <Pressable onPress={() => open(true)} hitSlop={8} accessibilityRole="button">
+          <ThemedText type="smallBold" style={{ color: BRAND.accent }}>
+            Change email
+          </ThemedText>
+        </Pressable>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    marginHorizontal: 16,
-    marginTop: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  text: { flex: 1, gap: 2 },
+  card: { gap: 6, padding: 12, marginHorizontal: 16, marginBottom: 8, borderRadius: 14, borderWidth: 1.5 },
+  title: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  actions: { flexDirection: 'row', gap: 20, marginTop: 2 },
 });

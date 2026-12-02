@@ -41,6 +41,7 @@ import { confirmReported, POST_REPORT_REASONS } from '@/lib/reports';
 import { getShareTargets, postLink, sharePost, type SharePerson } from '@/lib/share';
 import { AppTextInput } from '@/components/ui/app-text';
 import { NameWithTick } from '@/components/ui/tick';
+import { useConfirmEmail } from '@/lib/confirm-email';
 
 type Target =
   | { key: string; kind: 'conversation'; convo: Conversation; name: string; avatar: string | null; sub: string }
@@ -62,6 +63,7 @@ export function ShareSheet({
   const insets = useSafeAreaInsets();
   const { height: winH } = useWindowDimensions();
   const { user } = useAuth();
+  const { ask } = useConfirmEmail();
   useAndroidBack(true, onClose); // hardware back closes the share sheet
   const [isPublic, setIsPublic] = useState<boolean | null>(null);
   useEffect(() => {
@@ -159,7 +161,7 @@ export function ShareSheet({
     });
 
   const send = async () => {
-    if (sending || selected.size === 0) return;
+    if (sending || selected.size === 0 || ask('over')) return;
     setSending(true);
     try {
       const conversationIds = [...selected].filter((k) => k.startsWith('c:')).map((k) => k.slice(2));

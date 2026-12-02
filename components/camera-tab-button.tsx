@@ -4,6 +4,7 @@ import type { GestureResponderEvent } from 'react-native';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { BRAND } from '@/constants/config';
+import { useConfirmEmail } from '@/lib/confirm-email';
 
 /**
  * Props are the subset of expo-router's tab `tabBarButton` props that we use. The layout
@@ -21,6 +22,7 @@ type CameraTabButtonProps = {
  */
 export function CameraTabButton({ onPress, accessibilityState }: CameraTabButtonProps) {
   const focused = accessibilityState?.selected ?? false;
+  const { ask } = useConfirmEmail();
 
   return (
     <View style={styles.wrapper}>
@@ -28,7 +30,9 @@ export function CameraTabButton({ onPress, accessibilityState }: CameraTabButton
         accessibilityRole="button"
         accessibilityLabel="Camera"
         accessibilityState={{ selected: focused }}
-        onPress={onPress}
+        onPress={(e) => {
+          if (!ask()) onPress?.(e);
+        }}
         style={({ pressed }) => [styles.button, pressed && styles.pressed]}>
         <Ionicons name="camera" size={28} color={BRAND.onAccent} />
       </Pressable>

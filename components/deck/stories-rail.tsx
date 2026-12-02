@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { STORY_RING_SEEN, BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
+import { useConfirmEmail } from '@/lib/confirm-email';
 import { getStoriesRail, type RailItem } from '@/lib/stories';
 import { supabase } from '@/lib/supabase';
 
@@ -50,7 +51,10 @@ export function StoriesRail() {
   const withStories = items.filter((i) => i.has_story).map((i) => i.user_id);
   const openViewer = (userId: string) =>
     router.push({ pathname: '/story/[userId]', params: { userId, ids: withStories.join(',') } });
-  const create = () => router.push({ pathname: '/camera', params: { dest: 'story' } });
+  const { ask } = useConfirmEmail();
+  const create = () => {
+    if (!ask()) router.push({ pathname: '/camera', params: { dest: 'story' } });
+  };
 
   const self = items.find((i) => i.is_self);
   const others = items.filter((i) => !i.is_self);

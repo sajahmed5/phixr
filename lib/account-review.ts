@@ -64,6 +64,7 @@ export function asLink(raw: string): string | null {
 
 export function tickError(e: unknown): string {
   const raw = e && typeof e === 'object' && 'message' in e ? String(e.message) : '';
+  if (raw.includes('confirm_email')) return 'Confirm your email first.';
   if (raw.includes('18 and over')) return 'Ticks for people are for over-18s.';
   if (raw.includes('bad link')) return 'Check the links. Each should be a full web address.';
   if (raw.includes('missing known_as')) return 'Add the name you’re known by.';
