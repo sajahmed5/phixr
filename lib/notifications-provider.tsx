@@ -103,7 +103,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     // device token row exists for every signed-in account.
     if (status === 'ready' && registered.current !== user?.id) {
       registered.current = user?.id ?? null;
-      void registerPushToken();
+      void registerPushToken().catch(() => {});
       void refreshUnread();
     }
     if (status === 'signedOut') {

@@ -2,6 +2,7 @@ import * as Application from 'expo-application';
 import { File } from 'expo-file-system';
 import { Platform } from 'react-native';
 
+import { screenshotKey, worthRetrying } from '@/lib/feedback-helpers';
 import { Sentry } from '@/lib/sentry';
 import { supabase } from '@/lib/supabase';
 
@@ -53,8 +54,8 @@ export async function submitFeedback(input: {
   // Uploaded in parallel, but a failure only drops that one image — losing an
   // attachment must never lose the written report.
   const settled = await Promise.all(
-    uris.map((uri) =>
-      uploadScreenshot(uid, uri).then(
+    uris.map((uri, i) =>
+      uploadScreenshot(uid, uri, i).then(
         (key) => key,
         (e: unknown) => {
           // Instrumented deliberately: this failed twice with no way to see why, and
@@ -106,16 +107,25 @@ async function readAsArrayBuffer(uri: string): Promise<ArrayBuffer> {
 }
 
 /** Upload the capture to the private `feedback` bucket under the reporter's folder. */
-async function uploadScreenshot(uid: string, uri: string): Promise<string> {
+async function uploadScreenshot(uid: string, uri: string, index: number): Promise<string> {
   // `arrayBuffer()`, NOT `blob()`. On React Native a Blob is an opaque handle backed by
   // a blob id, which the storage client can't serialise — a blob upload lands empty.
   const bytes = await readAsArrayBuffer(uri);
   if (bytes.byteLength === 0) throw new Error('Screenshot was empty.');
   const png = uri.startsWith('data:image/png') || uri.toLowerCase().endsWith('.png');
-  const key = `${uid}/${Date.now()}.${png ? 'png' : 'jpg'}`;
-  const { error } = await supabase.storage
-    .from('feedback')
-    .upload(key, bytes, { contentType: png ? 'image/png' : 'image/jpeg', upsert: false });
+  const key = screenshotKey(uid, index, png);
+  const upload = () =>
+    supabase.storage
+      .from('feedback')
+      .upload(key, bytes, { contentType: png ? 'image/png' : 'image/jpeg', upsert: false });
+  let { error } = await upload();
+  if (error && worthRetrying(error)) {
+    // Once more, after a short pause. If the first try did land after all (a timeout can
+    // still finish on the server), the name is ours and "already exists" means it's there.
+    await new Promise((r) => setTimeout(r, 1500));
+    ({ error } = await upload());
+    if (error && /already exists/i.test(error.message)) error = null;
+  }
   if (error) throw error;
   return key;
 }
