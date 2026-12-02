@@ -414,13 +414,16 @@ export default function PostViewScreen() {
                   color={saved ? theme.tint : theme.text}
                 />
               </Pressable>
-              <Pressable
-                onPress={() => setReportOpen(true)}
-                hitSlop={12}
-                accessibilityRole="button"
-                accessibilityLabel="Report this post">
-                <Ionicons name="flag-outline" size={20} color={theme.text} />
-              </Pressable>
+              {/* No reporting your own post. */}
+              {isOwnPost ? null : (
+                <Pressable
+                  onPress={() => setReportOpen(true)}
+                  hitSlop={12}
+                  accessibilityRole="button"
+                  accessibilityLabel="Report this post">
+                  <Ionicons name="flag-outline" size={20} color={theme.text} />
+                </Pressable>
+              )}
             </View>
           ),
         }}
