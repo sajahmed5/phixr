@@ -9,6 +9,7 @@ import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
+import { asError } from '@/lib/as-error';
 import { useAuth } from '@/lib/auth-context';
 import { myActingBusinesses, setAccountType, type ActingBusiness } from '@/lib/business';
 import { confirm } from '@/lib/confirm';
@@ -22,6 +23,8 @@ export default function BusinessSettingsScreen() {
   const router = useRouter();
   const { profile, reload } = useAuth();
   const isBusiness = (profile as { account_type?: string } | null)?.account_type === 'business';
+  // Under-18s can't have a business account (the server refuses it too), so no switch is offered.
+  const isMinor = profile?.age_band === 'minor';
 
   const [acting, setActing] = useState<ActingBusiness[]>([]);
   const [busy, setBusy] = useState(false);
@@ -57,11 +60,10 @@ export default function BusinessSettingsScreen() {
       openApplication.current = !isBusiness;
       reload();
     } catch (e) {
+      // Supabase errors aren't Error objects, so read the message whatever the shape.
       Alert.alert(
         "Couldn't switch",
-        e instanceof Error && e.message.includes('18+')
-          ? 'Business accounts are for over-18s.'
-          : 'Please try again.',
+        asError(e, '').message.includes('18+') ? 'Business accounts are for over-18s.' : 'Please try again.',
       );
     } finally {
       setBusy(false);
@@ -108,14 +110,20 @@ export default function BusinessSettingsScreen() {
                 </ThemedText>
               </View>
             ) : null}
-            <Button
-              title={
-                busy ? 'Switching…' : isBusiness ? 'Switch back to personal' : 'Switch to business account'
-              }
-              variant={isBusiness ? 'secondary' : undefined}
-              onPress={toggleType}
-              disabled={busy}
-            />
+            {isMinor && !isBusiness ? (
+              <ThemedText type="smallBold" themeColor="textSecondary">
+                Business accounts are for over-18s.
+              </ThemedText>
+            ) : (
+              <Button
+                title={
+                  busy ? 'Switching…' : isBusiness ? 'Switch back to personal' : 'Switch to business account'
+                }
+                variant={isBusiness ? 'secondary' : undefined}
+                onPress={toggleType}
+                disabled={busy}
+              />
+            )}
             {isBusiness ? (
               <>
                 <ApplicationCard />
