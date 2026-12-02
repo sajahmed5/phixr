@@ -1,3 +1,6 @@
+-- 20261202050000_email_later (built 1 December as 20261201170000; renumbered 2 December
+-- so it comes after everything already live).
+--
 -- People can come in before confirming their email. Until they do, they can look around,
 -- like, follow and write their name and bio. Posting, stories, comments, messages, photos on
 -- the profile, promoting, and asking for a business approval or a tick wait for the link.
@@ -17,7 +20,7 @@ as $$
   select coalesce((select u.email_confirmed_at is not null or coalesce(u.email, '') = ''
                    from auth.users u where u.id = _uid), true);
 $$;
-revoke all on function public.email_confirmed(uuid) from public, anon;
+revoke all on function public.email_confirmed(uuid) from public, anon, authenticated;
 -- For the storage rules below. It only ever says yes or no about the person asking.
 create function public.my_email_confirmed()
 returns boolean
@@ -28,9 +31,8 @@ set search_path to ''
 as $$
   select public.email_confirmed(auth.uid());
 $$;
-revoke all on function public.my_email_confirmed() from public, anon;
+revoke all on function public.my_email_confirmed() from public, anon, authenticated;
 grant execute on function public.my_email_confirmed() to authenticated;
-revoke all on function public.email_confirmed(uuid) from authenticated;
 
 create function public.tg_confirm_email()
 returns trigger
@@ -111,5 +113,5 @@ begin
   return true;
 end;
 $$;
-revoke all on function public.claim_email_fix() from public, anon;
+revoke all on function public.claim_email_fix() from public, anon, authenticated;
 grant execute on function public.claim_email_fix() to authenticated;
