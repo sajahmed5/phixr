@@ -31,6 +31,8 @@ const CATEGORY: Record<string, string | null> = {
   follow_accepted: 'follows',
   follow_request: 'requests',
   follow_invite: 'requests',
+  parent_request: 'requests',
+  parent_update: 'requests',
   reach_milestone: 'reach',
   message: 'messages',
   schedule_update: 'posts',
@@ -207,6 +209,15 @@ function compose(n: Notification, actor: string): { title: string; body: string 
     case 'new_follower': return { title: 'New follower', body: `${at} started following you` };
     case 'follow_request': return { title: 'Follow request', body: `${at} wants to follow you` };
     case 'follow_invite': return { title: 'Follow invite', body: `${at} invited you to follow them` };
+    case 'parent_request': return { title: 'Parent approval', body: `${at} asked you to let their account be public` };
+    case 'parent_update': return {
+      title: 'Parent approval',
+      body: n.payload.outcome === 'approved'
+        ? 'Your parent agreed — your account is now public to other under-18s'
+        : n.payload.outcome === 'declined'
+          ? 'Your parent didn’t agree to a public account'
+          : 'Your parent withdrew their approval, so your account is private again',
+    };
     case 'follow_accepted': return { title: 'Request accepted', body: `${at} accepted your follow request` };
     case 'comment': return { title: 'New comment', body: n.count > 1 ? `${n.count} new comments on your post` : `${at} commented on your post` };
     case 'reply': return { title: 'New reply', body: n.count > 1 ? `${n.count} new replies to your comment` : `${at} replied to your comment` };

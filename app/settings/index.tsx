@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Application from 'expo-application';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { Children, Fragment, isValidElement, useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -34,6 +34,7 @@ import { useAuth } from '@/lib/auth-context';
 import { isBusinessProfile } from '@/lib/account-type';
 import { getAutoplayPreference, setAutoplayPreference, type AutoplayPreference } from '@/lib/autoplay';
 import { confirm, notify } from '@/lib/confirm';
+import { getMyParentApproval, getMyTeenApprovals, relationLabel, type MyParentApproval } from '@/lib/parent-approval';
 import { askSignOutScope } from '@/lib/sign-out';
 import { isSimulatingOffline, setSimulatedOffline } from '@/lib/connectivity';
 import {
@@ -117,7 +118,32 @@ export default function SettingsScreen() {
     void loadPrefs();
   }, [loadPrefs]);
 
+  // Under-16s need a parent to go public; parents see the teens they've approved.
+  const minor = profile?.age_band === 'minor';
+  const [parentInfo, setParentInfo] = useState<MyParentApproval | null>(null);
+  const [teenApprovals, setTeenApprovals] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      if (minor) void getMyParentApproval().then(setParentInfo).catch(() => {});
+      else void getMyTeenApprovals().then((a) => setTeenApprovals(a.length)).catch(() => {});
+    }, [minor]),
+  );
+  const needsParent = !!parentInfo?.under_16 && parentInfo.status !== 'approved';
+
   async function togglePrivacy(v: boolean) {
+    if (!v && minor) {
+      if (needsParent) {
+        router.push('/settings/parent-approval');
+        return;
+      }
+      // Ofcom ICU F2.2: say what going public means before a teen turns the protection off.
+      const ok = await confirm(
+        'Make your account public?',
+        'Other under-18s will be able to see your posts, find you in search and send you follow requests. Adults still can’t see your posts unless you accept them as a follower. You can go back to private at any time.',
+        'Make it public',
+      );
+      if (!ok) return;
+    }
     setIsPrivate(v);
     try {
       // Going private turns "Everyone" posts into "Followers" on the server (and remembers
@@ -241,10 +267,35 @@ export default function SettingsScreen() {
         <Group title="Privacy">
           <ToggleRow
             label="Private account"
-            sublabel="Only accepted followers can see your posts, old and new."
+            sublabel={
+              needsParent
+                ? 'Under-16 accounts stay private unless a parent agrees.'
+                : 'Only accepted followers can see your posts, old and new.'
+            }
             value={isPrivate}
             onValueChange={togglePrivacy}
           />
+          {parentInfo?.under_16 ? (
+            <LinkRow
+              icon="people-outline"
+              label={parentInfo.status === 'approved' ? 'Parent approval' : 'Ask a parent to make it public'}
+              sublabel={
+                parentInfo.status === 'pending'
+                  ? 'Waiting for your parent'
+                  : parentInfo.status === 'approved'
+                    ? `Allowed by ${parentInfo.parent_name ?? 'your parent'}${parentInfo.parent_relation ? ` (${relationLabel(parentInfo.parent_relation)})` : ''}`
+                    : undefined
+              }
+              onPress={() => router.push('/settings/parent-approval')}
+            />
+          ) : null}
+          {teenApprovals > 0 ? (
+            <LinkRow
+              icon="people-outline"
+              label="Teen accounts you approved"
+              onPress={() => router.push('/settings/teen-approvals')}
+            />
+          ) : null}
           <ToggleRow
             label="Share anonymous usage data"
             sublabel="Helps improve Phixr. Never your identity, and never which posts you swipe."
