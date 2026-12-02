@@ -41,7 +41,10 @@ Deno.serve(withSentry('fix-email', async (req) => {
   const { data: who, error: whoErr } = await asUser.auth.getUser(auth.slice(7));
   const user = who?.user;
   if (whoErr || !user) return json({ error: 'unauthorized' }, 401);
-  if (user.email_confirmed_at) return json({ error: 'already_confirmed' }, 409);
+  // Phixr's own record says who has confirmed (Supabase may call every address confirmed).
+  const { data: confirmed, error: checkErr } = await asUser.rpc('my_email_confirmed');
+  if (checkErr) return json({ error: 'unauthorized' }, 401);
+  if (confirmed === true) return json({ error: 'already_confirmed' }, 409);
   if (user.email === email) return json({ ok: true });
 
   const { data: allowed, error: claimErr } = await asUser.rpc('claim_email_fix');
@@ -56,10 +59,13 @@ Deno.serve(withSentry('fix-email', async (req) => {
     reportError(error, { fn: 'fix-email' });
     return json({ error: 'failed' }, 500);
   }
-  const { error: sendErr } = await createClient(url, anon, { auth: { persistSession: false } }).auth.resend({
-    type: 'signup',
-    email,
-  });
+  // Send the confirm link to the new address. While Supabase still holds unconfirmed
+  // accounts back that's its sign-up email; once it lets everyone in, its sign-in link.
+  const { data: after } = await svc.auth.admin.getUserById(user.id);
+  const mailer = createClient(url, anon, { auth: { persistSession: false } }).auth;
+  const { error: sendErr } = after?.user?.email_confirmed_at
+    ? await mailer.signInWithOtp({ email, options: { shouldCreateUser: false } })
+    : await mailer.resend({ type: 'signup', email });
   if (sendErr) reportError(sendErr, { fn: 'fix-email' });
   return json({ ok: true });
 }));

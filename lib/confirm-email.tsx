@@ -67,7 +67,7 @@ async function fixEmail(email: string): Promise<void> {
 }
 
 export function ConfirmEmailProvider({ children }: { children: ReactNode }) {
-  const { status, user, emailVerified, resendVerification } = useAuth();
+  const { status, user, emailVerified, resendVerification, refreshEmailCheck } = useAuth();
   const needed = !!user?.email && !emailVerified && (status === 'ready' || status === 'onboarding');
   const [sheet, setSheet] = useState<null | 'why' | 'change'>(null);
   const cooldown = useCooldown();
@@ -77,10 +77,10 @@ export function ConfirmEmailProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!needed) return;
     const sub = AppState.addEventListener('change', (s) => {
-      if (s === 'active') void supabase.auth.refreshSession().catch(() => {});
+      if (s === 'active') void refreshEmailCheck().catch(() => {});
     });
     return () => sub.remove();
-  }, [needed]);
+  }, [needed, refreshEmailCheck]);
 
   const resend = useCallback(async () => {
     if (!email) return;

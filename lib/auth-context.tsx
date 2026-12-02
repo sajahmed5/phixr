@@ -58,8 +58,11 @@ interface AuthContextValue {
   status: AuthStatus;
   session: Session | null;
   user: User | null;
-  /** Whether the signed-in user's email is confirmed. False → show the verify banner. */
+  /** Whether the signed-in user's email is confirmed, by Phixr's own record (the server's
+   *  email_checks), not Supabase's. False → show the verify banner. True until known. */
   emailVerified: boolean;
+  /** Ask the server again whether the email is confirmed (after a link, or on return). */
+  refreshEmailCheck: () => Promise<void>;
   profile: Profile | null;
   signIn: (email: string, password: string) => Promise<AuthResult>;
   /** Throws when scope is 'global' and the server couldn't be reached (nothing changes). */
@@ -149,7 +152,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [reloadNonce, setReloadNonce] = useState(0);
 
   const userId = session?.user?.id ?? null;
-  const emailVerified = !!session?.user?.email_confirmed_at;
+  // Phixr's own record of a confirmed email (20261202070000): Supabase lets everyone in and
+  // treats every address as confirmed, so its email_confirmed_at can't say.
+  const [emailCheck, setEmailCheck] = useState<{ uid: string; email: string; ok: boolean } | null>(null);
+  const emailVerified =
+    !session ||
+    !emailCheck ||
+    emailCheck.uid !== session.user.id ||
+    emailCheck.email !== (session.user.email ?? '') ||
+    emailCheck.ok;
 
   // Session bootstrap + live updates.
   useEffect(() => {
@@ -208,6 +219,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userKey = session
     ? `${session.user.id}|${session.user.email_confirmed_at ?? ''}|${session.user.updated_at ?? ''}`
     : null;
+  const refreshEmailCheck = useCallback(async () => {
+    const s = sessionRef.current;
+    if (!s) return;
+    const { data, error } = await supabase.rpc('my_email_confirmed');
+    if (error || sessionRef.current?.user.id !== s.user.id) return;
+    setEmailCheck({ uid: s.user.id, email: s.user.email ?? '', ok: data === true });
+  }, []);
+  useEffect(() => {
+    if (userKey) void refreshEmailCheck();
+  }, [userKey, refreshEmailCheck]);
+
   useEffect(() => {
     const session = sessionRef.current;
     if (retryTimer.current) {
@@ -397,7 +419,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resendVerification = useCallback(async (email: string): Promise<AuthResult> => {
-    const { error } = await supabase.auth.resend({ type: 'signup', email: email.trim() });
+    // Supabase's sign-in link, worded as "confirm your email" in its template. Opening it
+    // logs in from the email, which is what confirm_my_email() accepts.
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim(),
+      options: { shouldCreateUser: false },
+    });
     return { error };
   }, []);
 
@@ -436,6 +463,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session,
       user: session?.user ?? null,
       emailVerified,
+      refreshEmailCheck,
       profile,
       signIn,
       signOut,
@@ -447,7 +475,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       reload,
       refreshProfile,
     }),
-    [status, session, emailVerified, profile, signIn, signOut, switchAccount, releaseForNewAccount, signOutAll, resendVerification, sendPasswordReset, reload, refreshProfile],
+    [status, session, emailVerified, refreshEmailCheck, profile, signIn, signOut, switchAccount, releaseForNewAccount, signOutAll, resendVerification, sendPasswordReset, reload, refreshProfile],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -255,6 +255,11 @@ export default function SignupIdentityScreen() {
         data.session ??
         (await supabase.auth.signInWithPassword({ email: draft.email, password: draft.password })).data.session;
       if (signedIn) {
+        // Supabase let them straight in, so it sent no email: send the confirm link now
+        // (its sign-in link, worded as "confirm your email"). The banner can send another.
+        void supabase.auth
+          .signInWithOtp({ email: draft.email, options: { shouldCreateUser: false } })
+          .catch(() => {});
         // Already signed in. Clear the in-memory
         // signup draft and let the root guard carry us on (profile → onboarding →
         // deck). A verify-email banner nudges them to confirm later.
