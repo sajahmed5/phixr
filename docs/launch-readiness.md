@@ -108,6 +108,7 @@ Responsive pass done: below 800px the sidebar becomes a wrap-around top bar and 
 - Stripe: advertiser top-ups and creator payouts both wait on keys (manual credits / flag-off meanwhile).
 - ~~Perf: 1,000-user seed not run; deck candidate-pool cap recommended~~ **DONE** (launch Phase 6): seed script + measurements in §3b, cap live as `deck_candidate_cap` (default 2000).
 - Google Business Profile OAuth for venue claims still manual (API access pending).
+- ~~Onboarding's "people to follow" (`get_suggested_accounts`) could suggest a minor to an adult, and suspended accounts~~ **RESOLVED** (found 2 December, fixed in `20261202080000_people_to_follow`): it now has the same teen shield and active-account check as `recommended_accounts`, pinned by `99_people_to_follow_test.sql`.
 - **Sign-up and confirm emails land in Hotmail junk** (found 2 December). They go out from support@joinphixr.com through Google Workspace's mail server, and SPF, DKIM and DMARC are all set correctly, so the cause is a new domain with little sending history. Move Supabase's sign-up emails to a dedicated sending service before launch, and recheck with Hotmail and Gmail. (Sign up first, confirm later works: PRs 118 + 139, phone-tested 2 December.)
 - Part 5 `award_message_activity` (DM reply points) still untested end-to-end on devices (needs two phones).
 - Sentry alert rules + PostHog funnel dashboards: console-side setup.

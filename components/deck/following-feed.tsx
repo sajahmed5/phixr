@@ -1,11 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useFocusEffect, useIsFocused } from 'expo-router';
+import { useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { useVideoPlayer, VideoView, type VideoPlayer } from 'expo-video';
 
 import { VideoOverlays } from '@/components/video-overlays';
 import { parseVideoOverlays } from '@/lib/video-overlays';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   AppState,
@@ -26,6 +26,9 @@ import { CollectionPicker } from '@/components/collection-picker';
 import { CommentSheet } from '@/components/comments/comment-sheet';
 import { FollowingBoard } from '@/components/deck/following-board';
 import { FollowingEmpty } from '@/components/deck/following-empty';
+import { PeopleToFollow } from '@/components/deck/people-to-follow';
+import { SuggestedStrip } from '@/components/deck/suggested-strip';
+import { HeaderSearchButton } from '@/components/header-search-button';
 import { HeartBurst } from '@/components/heart-burst';
 import { StoriesRail } from '@/components/deck/stories-rail';
 import { MentionText } from '@/components/mention-text';
@@ -59,6 +62,8 @@ import { cachedVideoUri } from '@/lib/video-cache';
 import { getMyWellbeing } from '@/lib/wellbeing';
 
 const PAGE = 15;
+/** The "Suggested for you" strip sits after this post (0-based). */
+const STRIP_AFTER = 2;
 /** Long enough for the Board tile to have let go of its player (see FeedVideo). */
 const TAKE_OVER_MS = 120;
 
@@ -87,6 +92,30 @@ export function FollowingFeed() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
   const [failed, setFailed] = useState(false);
+  // "People you might like": 'start' when the feed is empty, 'more' when asked for (the
+  // header button, or See all). It stays while you follow people and visit their profiles,
+  // and gives way to the feed on Done, or when you leave the tab and come back.
+  const [discover, setDiscover] = useState<null | 'start' | 'more'>(null);
+  // Done was tapped: an empty feed shows its message, not the list again, until the tab is left.
+  const dismissed = useRef(false);
+  const navigation = useNavigation();
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <View style={styles.headerButtons}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Find people to follow"
+            hitSlop={8}
+            onPress={() => setDiscover('more')}
+            style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+            <Ionicons name="person-add-outline" size={22} color={theme.text} />
+          </Pressable>
+          <HeaderSearchButton />
+        </View>
+      ),
+    });
+  }, [navigation, theme.text]);
   // Goes up when the list starts again from the top, so a page asked for before that is dropped.
   const start = useRef(0);
   const shown = useRef<DeckCard[] | null>(null);
@@ -111,6 +140,8 @@ export function FollowingFeed() {
     try {
       const first = await resolveDeckMedia(await fetchFollowingFeed(null, PAGE));
       setFailed(false);
+      // Nothing to show: start with people to follow (unless Done was just tapped).
+      if (first.length === 0 && !dismissed.current) setDiscover((d) => d ?? 'start');
       const known = new Set(shown.current?.map((c) => c.id));
       // Coming back: keep the place. Starting again only if asked, or if there's more new
       // than fits (it would leave a gap).
@@ -162,8 +193,15 @@ export function FollowingFeed() {
         sub.remove();
         addFollowingSeconds((Date.now() - since) / 1000, shownAs);
         void flushFollowingCounts();
+        // Left for another tab (not just to someone's profile on top): next time, the feed.
+        const tabs = navigation.getState();
+        const here = tabs?.routes[tabs.index ?? 0]?.name;
+        if (here && here !== 'following') {
+          dismissed.current = false;
+          setDiscover(null);
+        }
       };
-    }, [load]),
+    }, [load, navigation]),
   );
 
   const refresh = useCallback(async () => {
@@ -171,6 +209,13 @@ export function FollowingFeed() {
     await load(true);
     setRefreshing(false);
   }, [load]);
+
+  const doneDiscovering = useCallback(() => {
+    dismissed.current = true;
+    setDiscover(null);
+    void refresh();
+  }, [refresh]);
+  const findPeople = useCallback(() => setDiscover('more'), []);
 
   const loadMore = useCallback(async () => {
     if (loadingMore || atEnd || !cards || cards.length === 0) return;
@@ -218,6 +263,10 @@ export function FollowingFeed() {
     countFollowing('shares');
     setShareFor(card);
   }, []);
+
+  if (discover) {
+    return <PeopleToFollow key={discover} mode={discover} onDone={doneDiscovering} />;
+  }
 
   if (cards === null || layout === null) {
     return (
@@ -290,9 +339,14 @@ export function FollowingFeed() {
         </PostPopup>
         <FollowingBoard
           cards={cards}
-          header={<StoriesRail />}
+          header={
+            <>
+              <StoriesRail />
+              <SuggestedStrip onSeeAll={findPeople} />
+            </>
+          }
           footer={footer}
-          empty={<FollowingEmpty onReload={refresh} />}
+          empty={<FollowingEmpty onReload={refresh} onFindPeople={findPeople} />}
           refreshing={refreshing}
           onRefresh={refresh}
           onEndReached={loadMore}
@@ -317,7 +371,7 @@ export function FollowingFeed() {
         data={cards}
         keyExtractor={(c) => c.id}
         ListHeaderComponent={<StoriesRail />}
-        ListEmptyComponent={<FollowingEmpty onReload={refresh} />}
+        ListEmptyComponent={<FollowingEmpty onReload={refresh} onFindPeople={findPeople} />}
         contentContainerStyle={{ paddingBottom: TAB_BAR_CLEARANCE }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.textSecondary} />
@@ -330,15 +384,19 @@ export function FollowingFeed() {
         // FlatList defaults (windowSize 21, 10 initial) mounted a dozen of them at once.
         initialNumToRender={4}
         windowSize={5}
-        renderItem={({ item }) => (
-          <FeedCard
-            card={item}
-            active={visibleIds.has(item.id)}
-            hideCounts={hideCounts}
-            onOpenComments={() => setCommentsFor(item)}
-            onOpenShare={() => openShare(item)}
-            onLiked={(liked) => onLiked(item.id, liked)}
-          />
+        renderItem={({ item, index }) => (
+          <>
+            <FeedCard
+              card={item}
+              active={visibleIds.has(item.id)}
+              hideCounts={hideCounts}
+              onOpenComments={() => setCommentsFor(item)}
+              onOpenShare={() => openShare(item)}
+              onLiked={(liked) => onLiked(item.id, liked)}
+            />
+            {/* "Suggested for you" after the third post (or the last, if fewer). */}
+            {index === Math.min(STRIP_AFTER, cards.length - 1) ? <SuggestedStrip onSeeAll={findPeople} /> : null}
+          </>
         )}
         ListFooterComponent={footer}
       />
@@ -775,6 +833,7 @@ function FeedVideo({
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  headerButtons: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16 },
   card: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 12, marginBottom: 4 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   media: { width: '100%', aspectRatio: 4 / 5, backgroundColor: '#111' },
