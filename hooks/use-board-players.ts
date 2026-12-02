@@ -25,6 +25,7 @@ export function useBoardPlayers({
   wanted,
   playing,
   openId,
+  soundId = null,
 }: {
   cards: DeckCard[];
   /** Posts that should play, at most two. */
@@ -33,6 +34,8 @@ export function useBoardPlayers({
   playing: boolean;
   /** The post in the pop-up, if any. */
   openId: string | null;
+  /** The one tile playing with sound, if any. */
+  soundId?: string | null;
 }) {
   // Which post each player holds. A post keeps its player while it's still wanted.
   const [slots, setSlots] = useState<(string | null)[]>([null, null]);
@@ -59,8 +62,8 @@ export function useBoardPlayers({
   }, [wanted, held]);
 
   const card = (i: number) => cards.find((c) => c.id === slots[i]) ?? null;
-  const a = usePlayer(card(0), playing && !held, held !== null && held === slots[0]);
-  const b = usePlayer(card(1), playing && !held, held !== null && held === slots[1]);
+  const a = usePlayer(card(0), playing && !held, held !== null && held === slots[0], !!soundId && soundId === slots[0]);
+  const b = usePlayer(card(1), playing && !held, held !== null && held === slots[1], !!soundId && soundId === slots[1]);
 
   const playerFor = useCallback(
     (id: string): VideoPlayer | null =>
@@ -74,7 +77,7 @@ export function useBoardPlayers({
   return { playerFor, onTile };
 }
 
-function usePlayer(card: DeckCard | null, playing: boolean, lent: boolean) {
+function usePlayer(card: DeckCard | null, playing: boolean, lent: boolean, loud: boolean) {
   // Starts empty, like every other player here: one with a source buffers even when paused.
   const player = useVideoPlayer(null, (p) => {
     p.loop = true;
@@ -113,14 +116,15 @@ function usePlayer(card: DeckCard | null, playing: boolean, lent: boolean) {
       .catch(() => {}); // the still stays
   }, [id, player]);
 
-  // A tile is always silent; the pop-up decides for itself while it has the player.
+  // A tile is silent unless its sound was turned on there; the pop-up decides for itself
+  // while it has the player.
   useEffect(() => {
-    player.keepScreenOnWhilePlaying = lent; // tiles alone don't keep the phone awake
+    player.keepScreenOnWhilePlaying = lent || loud; // silent tiles don't keep the phone awake
     if (lent) return;
-    player.muted = true;
+    player.muted = !loud;
     if (readyId && playing) player.play();
     else player.pause();
-  }, [lent, playing, readyId, player]);
+  }, [lent, loud, playing, readyId, player]);
 
   // iOS stops players when the app goes to the background.
   useEffect(() => {
