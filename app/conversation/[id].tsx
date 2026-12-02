@@ -743,6 +743,10 @@ function Composer({ text, reply, onChangeText, onSend, onAttach, onCancelReply, 
           value={text}
           onChangeText={onChangeText}
           placeholder="Message"
+          // Typed by hand: no email or contact suggestions above the keyboard. A tapped
+          // suggestion is how a login email ended up as a public comment.
+          autoComplete="off"
+          textContentType="none"
           placeholderTextColor={theme.textSecondary}
           style={[styles.composerInput, { backgroundColor: theme.backgroundElement, color: theme.text }]}
           multiline

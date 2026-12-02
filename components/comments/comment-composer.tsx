@@ -114,6 +114,10 @@ export function CommentComposer({
           value={text}
           onChangeText={setText}
           placeholder="Add a comment…"
+          // Typed by hand: no email or contact suggestions above the keyboard. A tapped
+          // suggestion is how a login email ended up as a public comment.
+          autoComplete="off"
+          textContentType="none"
           placeholderTextColor={theme.textSecondary}
           multiline
           autoFocus={autoFocus}

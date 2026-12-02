@@ -470,6 +470,10 @@ export default function StoryViewerScreen() {
             value={replyText}
             onChangeText={setReplyText}
             placeholder={`Reply to ${replyTo.name}`}
+            // Typed by hand: no email or contact suggestions above the keyboard. A tapped
+            // suggestion is how a login email ended up as a public comment.
+            autoComplete="off"
+            textContentType="none"
             placeholderTextColor="rgba(255,255,255,0.6)"
             style={styles.replyInput}
             autoFocus

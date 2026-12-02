@@ -4,10 +4,7 @@ import { ThemedText } from '@/components/themed-text';
 import { useTheme } from '@/hooks/use-theme';
 import { useOpen } from '@/lib/leave-sheet';
 import { AppText } from '@/components/ui/app-text';
-
-// Matches the profiles handle format (^[a-z0-9_]{3,30}$), case-insensitively so
-// "@Maz" still resolves; navigation lowercases before routing.
-const MENTION_RE = /(@[a-zA-Z0-9_]{3,30})/g;
+import { splitMentions } from '@/lib/mentions';
 
 /**
  * Body text with tappable @mentions: each @handle becomes an accent-coloured link
@@ -27,8 +24,8 @@ export function MentionText({
 }) {
   const theme = useTheme();
   const open = useOpen();
-  const parts = text.split(MENTION_RE);
-  if (parts.length === 1) {
+  const parts = splitMentions(text);
+  if (!parts.some((p) => p.handle)) {
     return (
       <ThemedText type={type} style={style} numberOfLines={numberOfLines}>
         {text}
@@ -37,18 +34,17 @@ export function MentionText({
   }
   return (
     <ThemedText type={type} style={style} numberOfLines={numberOfLines}>
-      {/* split() on a capture group puts the captured mentions at odd indices */}
       {parts.map((part, i) =>
-        i % 2 === 1 ? (
+        part.handle ? (
           <AppText
             key={i}
             style={{ color: theme.tint, fontWeight: '600' }}
             accessibilityRole="link"
-            onPress={() => open(`/u/${part.slice(1).toLowerCase()}`)}>
-            {part}
+            onPress={() => open(`/u/${part.handle}`)}>
+            {part.text}
           </AppText>
         ) : (
-          part
+          part.text
         ),
       )}
     </ThemedText>
