@@ -492,11 +492,13 @@ export default function SettingsScreen() {
           {profile?.age_band !== 'minor' ? (
             <LinkRow icon="checkmark-circle-outline" label="Get verified" onPress={() => router.push('/verify')} />
           ) : null}
-          <LinkRow
-            icon="briefcase-outline"
-            label={isBusiness ? 'Business account' : 'Switch to a business account'}
-            onPress={() => router.push('/settings/business')}
-          />
+          {profile?.age_band !== 'minor' ? (
+            <LinkRow
+              icon="briefcase-outline"
+              label={isBusiness ? 'Business account' : 'Switch to a business account'}
+              onPress={() => router.push('/settings/business')}
+            />
+          ) : null}
           {isBusiness ? (
             <LinkRow
               icon="ribbon-outline"

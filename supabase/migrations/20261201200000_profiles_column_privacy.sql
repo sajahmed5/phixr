@@ -20,9 +20,13 @@
 -- Own-row full reads use get_my_profile() (20261125390000). Server-side
 -- paths (definer functions, service role, fame-admin) are unaffected.
 
+-- age_band and account_status are NOT in this list (age-rules review, 2 December 2026):
+-- granting them would let any signed-in user list every under-18 and every account
+-- waiting for a parent. Nothing in the app reads them for other people; own-row reads go
+-- through get_my_profile().
 revoke select on table public.profiles from authenticated;
 grant select (
   id, handle, display_name, bio, avatar_url,
-  is_private, verified, account_type, account_status,
-  age_band, created_at, category
+  is_private, verified, account_type,
+  created_at, category
 ) on table public.profiles to authenticated;

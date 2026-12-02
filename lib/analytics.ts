@@ -100,13 +100,17 @@ export const analytics = {
     return true;
   },
 
-  /** Settings toggle. Opting out tears the client down immediately. */
-  async setOptOut(value: boolean): Promise<void> {
+  /**
+   * Settings toggle. Opting out tears the client down immediately. Normally anything
+   * already queued is sent first; `discard` drops it instead (a teen who mustn't be tracked).
+   */
+  async setOptOut(value: boolean, opts?: { discard?: boolean }): Promise<void> {
     optedOut = value;
     await AsyncStorage.setItem(OPT_OUT_KEY, value ? '1' : '0');
     if (value) {
       await client?.optOut();
-      await client?.flush().catch(() => {});
+      if (opts?.discard) client?.reset();
+      else await client?.flush().catch(() => {});
       client = null;
     } else if (!client && extra.posthogKey) {
       initialised = false;

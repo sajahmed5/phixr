@@ -80,3 +80,14 @@ country found requires it. The parent-approval feature stays ready for when one 
 2. ~~Overnight notification hold for all teens~~ — built (`20261202150000_teen_overnight_hold`).
 3. Age checks for the countries that need them; a verified parent route for India (DigiLocker
    token or a provider's age check) to turn its email route back on.
+
+## Testing other countries from the UK
+
+From the UK every account also gets the UK's rules (the connection counts). Two ways round it:
+
+- **Test accounts (recommended):** staff add a test account to `public.test_accounts`; for those,
+  only the home country counts, never the connection. Set the account's home country to the one
+  being tested. Only staff can add rows (no app access), and it must only hold the team's own test
+  accounts.
+- **A VPN on the phone**, for the few things that happen before an account exists (sign-up ages,
+  the waiting-for-parent start): set it to the country being tested and keep it on.

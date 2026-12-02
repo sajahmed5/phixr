@@ -148,7 +148,7 @@ export async function followUser(target: { id: string }): Promise<'pending' | 'a
     .select('status')
     .single();
   if (error && error.code !== '23505') {
-    if (error.message?.includes('teen_follow')) throw new Error('Adults can’t follow under-18s.');
+    if (error.message?.includes('teen_follow')) throw new Error('Adults can’t follow this account. They can invite you to follow them instead.');
     throw error;
   }
   return ((data as { status?: string } | null)?.status as 'pending' | 'accepted') ?? 'pending';

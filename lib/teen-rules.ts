@@ -38,18 +38,21 @@ export async function getMyTeenRules(uid: string): Promise<TeenRules> {
  * (adults get {}). If the server can't be reached, the strictest screens are shown.
  */
 export function useMyTeenRules(uid: string | null | undefined, isMinor: boolean): TeenRules | null {
-  const [rules, setRules] = useState<TeenRules | null>(
-    !isMinor ? {} : cached && cached.uid === uid ? cached.rules : null,
-  );
+  // Kept per account, so switching accounts never shows the previous account's switches.
+  const [state, setState] = useState<{ uid: string | null | undefined; rules: TeenRules | null }>({
+    uid,
+    rules: !isMinor ? {} : cached && cached.uid === uid ? cached.rules : null,
+  });
+  const rules = state.uid === uid ? state.rules : cached && cached.uid === uid ? cached.rules : null;
   useEffect(() => {
     if (!isMinor || !uid) return;
     let live = true;
     getMyTeenRules(uid)
       .then((r) => {
-        if (live) setRules(r);
+        if (live) setState({ uid, rules: r });
       })
       .catch(() => {
-        if (live) setRules({ no_suggestions: true, no_location: true });
+        if (live) setState({ uid, rules: { no_suggestions: true, no_location: true, no_tracking: true } });
       });
     return () => {
       live = false;

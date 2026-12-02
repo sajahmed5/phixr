@@ -30,6 +30,7 @@ export default function ParentJoinScreen() {
   const theme = useTheme();
   const { reload, signOut } = useAuth();
   const [info, setInfo] = useState<JoinStatus | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [how, setHow] = useState<'account' | 'email'>('account');
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
@@ -38,7 +39,8 @@ export default function ParentJoinScreen() {
 
   const load = useCallback(async () => {
     const s = await getMyJoinStatus().catch(() => null);
-    setInfo(s);
+    setLoadFailed(s === null);
+    if (s) setInfo(s);
     // Approved: refresh the profile and the app moves on by itself.
     if (s && !s.waiting) reload();
   }, [reload]);
@@ -114,7 +116,13 @@ export default function ParentJoinScreen() {
     <ThemedView style={styles.fill}>
       <Stack.Screen options={{ headerShown: true, title: 'Ask a parent', headerBackVisible: false, gestureEnabled: false }} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        {!info ? (
+        {!info && loadFailed ? (
+          <>
+            <FormMessage tone="error">Couldn’t check your account. Check your connection and try again.</FormMessage>
+            <Button title="Try again" onPress={() => void load()} />
+            <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
+          </>
+        ) : !info ? (
           <ActivityIndicator color={theme.textSecondary} />
         ) : (
           <>
