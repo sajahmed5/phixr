@@ -2,6 +2,7 @@ import { Stack } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, ScrollView, StyleSheet, View } from 'react-native';
 
+import { AccountSwitcher } from '@/components/account-switcher';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
@@ -19,6 +20,7 @@ import {
   getMyJoinStatus,
   type JoinStatus,
 } from '@/lib/parent-approval';
+import { listAccounts } from '@/lib/accounts';
 import { deleteAccount } from '@/lib/profile';
 
 /**
@@ -36,6 +38,9 @@ export default function ParentJoinScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState<string | null>(null);
+  // Other accounts on this phone (a parent's, say) stay reachable while this one waits.
+  const [otherAccounts, setOtherAccounts] = useState(false);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
 
   const load = useCallback(async () => {
     const s = await getMyJoinStatus().catch(() => null);
@@ -44,6 +49,10 @@ export default function ParentJoinScreen() {
     // Approved: refresh the profile and the app moves on by itself.
     if (s && !s.waiting) reload();
   }, [reload]);
+
+  useEffect(() => {
+    void listAccounts().then((list) => setOtherAccounts(list.length > 1));
+  }, []);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- mount data-loader
@@ -184,11 +193,15 @@ export default function ParentJoinScreen() {
                 {`If nobody agrees by ${deleteOn}, your account and everything in it is deleted.`}
               </ThemedText>
             ) : null}
+            {otherAccounts ? (
+              <Button title="Switch account" variant="secondary" onPress={() => setSwitcherOpen(true)} />
+            ) : null}
             <Button title="Delete my account" variant="secondary" onPress={deleteMine} />
             <Button title="Sign out" variant="secondary" onPress={() => void signOut()} />
           </>
         )}
       </ScrollView>
+      <AccountSwitcher visible={switcherOpen} onClose={() => setSwitcherOpen(false)} />
     </ThemedView>
   );
 }

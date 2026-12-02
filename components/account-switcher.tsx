@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -80,62 +80,65 @@ export function AccountSwitcher({ visible, onClose }: { visible: boolean; onClos
           Accounts
         </ThemedText>
 
-        {accounts.map((a) => {
-          const active = a.user_id === user?.id;
-          return (
-            <Pressable
-              key={a.user_id}
-              onPress={() => switchTo(a.user_id)}
-              accessibilityRole="button"
-              accessibilityLabel={`Switch to @${a.handle}`}
-              style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}>
-              {a.avatar_url ? (
-                <Image source={{ uri: a.avatar_url }} style={styles.avatar} contentFit="cover" />
-              ) : (
-                <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: theme.backgroundSelected }]}>
-                  <Ionicons name="person" size={18} color={theme.textSecondary} />
-                </View>
-              )}
-              <View style={styles.rowBody}>
-                <ThemedText type="smallBold">@{a.handle}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                  {a.display_name}
-                </ThemedText>
-              </View>
-              {!active && a.unread > 0 ? (
-                <View style={styles.badge}>
-                  <ThemedText type="small" style={styles.badgeText}>
-                    {a.unread > 9 ? '9+' : a.unread}
+        {/* Scrolls when there are more accounts than fit; the sign-out footer stays put. */}
+        <ScrollView style={styles.list} bounces={false}>
+          {accounts.map((a) => {
+            const active = a.user_id === user?.id;
+            return (
+              <Pressable
+                key={a.user_id}
+                onPress={() => switchTo(a.user_id)}
+                accessibilityRole="button"
+                accessibilityLabel={`Switch to @${a.handle}`}
+                style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}>
+                {a.avatar_url ? (
+                  <Image source={{ uri: a.avatar_url }} style={styles.avatar} contentFit="cover" />
+                ) : (
+                  <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: theme.backgroundSelected }]}>
+                    <Ionicons name="person" size={18} color={theme.textSecondary} />
+                  </View>
+                )}
+                <View style={styles.rowBody}>
+                  <ThemedText type="smallBold">@{a.handle}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+                    {a.display_name}
                   </ThemedText>
                 </View>
-              ) : null}
-              {busy === a.user_id ? (
-                <ActivityIndicator color={theme.textSecondary} />
-              ) : active ? (
-                <Ionicons name="checkmark-circle" size={22} color={BRAND.accent} />
-              ) : null}
-            </Pressable>
-          );
-        })}
+                {!active && a.unread > 0 ? (
+                  <View style={styles.badge}>
+                    <ThemedText type="small" style={styles.badgeText}>
+                      {a.unread > 9 ? '9+' : a.unread}
+                    </ThemedText>
+                  </View>
+                ) : null}
+                {busy === a.user_id ? (
+                  <ActivityIndicator color={theme.textSecondary} />
+                ) : active ? (
+                  <Ionicons name="checkmark-circle" size={22} color={BRAND.accent} />
+                ) : null}
+              </Pressable>
+            );
+          })}
 
-        {accounts.length < maxAccounts ? (
-          <Pressable
-            onPress={() => {
-              onClose();
-              router.push('/add-account');
-            }}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}>
-            <View style={[styles.avatar, styles.avatarFallback, { borderWidth: 1, borderColor: theme.border }]}>
-              <Ionicons name="add" size={20} color={theme.text} />
-            </View>
-            <ThemedText type="smallBold">Add account</ThemedText>
-          </Pressable>
-        ) : (
-          <ThemedText type="small" themeColor="textSecondary" style={styles.limit}>
-            You can be signed in to up to {maxAccounts} accounts on one device.
-          </ThemedText>
-        )}
+          {accounts.length < maxAccounts ? (
+            <Pressable
+              onPress={() => {
+                onClose();
+                router.push('/add-account');
+              }}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.row, pressed && { opacity: 0.7 }]}>
+              <View style={[styles.avatar, styles.avatarFallback, { borderWidth: 1, borderColor: theme.border }]}>
+                <Ionicons name="add" size={20} color={theme.text} />
+              </View>
+              <ThemedText type="smallBold">Add account</ThemedText>
+            </Pressable>
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.limit}>
+              You can be signed in to up to {maxAccounts} accounts on one device.
+            </ThemedText>
+          )}
+        </ScrollView>
 
         <View style={[styles.footer, { borderTopColor: theme.border }]}>
           <Pressable onPress={onSignOut} accessibilityRole="button" style={styles.footerBtn}>
@@ -157,6 +160,7 @@ export function AccountSwitcher({ visible, onClose }: { visible: boolean; onClos
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: {
+    maxHeight: '85%',
     borderTopLeftRadius: 18,
     borderTopRightRadius: 18,
     paddingHorizontal: 16,
@@ -178,6 +182,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   badgeText: { color: BRAND.onAccent, fontSize: 11 },
+  list: { flexShrink: 1 },
   limit: { paddingVertical: 8 },
   footer: { borderTopWidth: StyleSheet.hairlineWidth, marginTop: 8, paddingTop: 8, gap: 4 },
   footerBtn: { paddingVertical: 8 },
