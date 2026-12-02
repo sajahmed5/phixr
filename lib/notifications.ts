@@ -4,6 +4,8 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
+import { asError } from '@/lib/as-error';
+import { Sentry } from '@/lib/sentry';
 import { supabase } from '@/lib/supabase';
 
 /** Re-upsert a push token at most this often when nothing about it changed. */
@@ -59,24 +61,26 @@ export type RegisterResult = 'registered' | 'denied' | 'unsupported' | 'unavaila
 export async function registerPushToken(): Promise<RegisterResult> {
   if (Platform.OS === 'web') return 'unsupported'; // expo push is native-only
   if (!Device.isDevice) return 'unsupported'; // push doesn't work on simulators
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync('default', {
-      name: 'Default',
-      importance: Notifications.AndroidImportance.DEFAULT,
-    });
-  }
-
-  const existing = await Notifications.getPermissionsAsync();
-  let granted = existing.granted;
-  if (!granted && existing.canAskAgain) {
-    granted = (await Notifications.requestPermissionsAsync()).granted;
-  }
-  if (!granted) return 'denied';
-
   const projectId =
     (Constants.expoConfig?.extra?.eas as { projectId?: string } | undefined)?.projectId ??
     Constants.easConfig?.projectId;
   try {
+    // Inside the try: on Android the channel and permission calls can fail too, and
+    // nothing above this function waits for it, so a failure here was an unhandled error.
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', {
+        name: 'Default',
+        importance: Notifications.AndroidImportance.DEFAULT,
+      });
+    }
+
+    const existing = await Notifications.getPermissionsAsync();
+    let granted = existing.granted;
+    if (!granted && existing.canAskAgain) {
+      granted = (await Notifications.requestPermissionsAsync()).granted;
+    }
+    if (!granted) return 'denied';
+
     const { data: token } = await Notifications.getExpoPushTokenAsync(
       projectId ? { projectId } : undefined,
     );
@@ -102,8 +106,13 @@ export async function registerPushToken(): Promise<RegisterResult> {
     });
     void AsyncStorage.setItem(registeredKey(userId), JSON.stringify({ token, at: Date.now() })).catch(() => {});
     return 'registered';
-  } catch {
-    // No EAS project configured, or Expo push service unreachable — non-fatal.
+  } catch (e) {
+    // No EAS project configured, or Expo push service unreachable — non-fatal. Reported
+    // with a label, so a failure here shows up in Sentry as push setup, not a mystery.
+    Sentry.captureException(asError(e, 'Push setup failed'), {
+      level: 'warning',
+      tags: { area: 'push-register' },
+    });
     return 'unavailable';
   }
 }
