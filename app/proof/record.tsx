@@ -24,18 +24,20 @@ import {
 } from '@/lib/proof';
 import { useAndroidBack } from '@/lib/use-android-back';
 
+const WALKTHROUGH = [
+  'Say the five numbers on screen.',
+  'Outside: the street sign or the shops next door.',
+  'Your sign and front door.',
+  'Go where only staff can: unlock the back door, or walk into the kitchen, office or stock room.',
+  'Show something only the owner has: the till or card machine logged in, the keys, or the alarm panel.',
+];
+
 const SHOTS: Record<ProofSubject, string[]> = {
   company: ['Say the five numbers on screen.', 'Show something only your business has: the office, letterhead or stock.'],
-  claim: [
-    'Say the five numbers on screen.',
-    'Outside: the street sign or the shops next door, then your sign and door.',
-    'Inside: something only staff can do, like opening the till or the stock room.',
-  ],
-  place: [
-    'Say the five numbers on screen.',
-    'Outside: the street sign or the buildings next door, then your sign and door.',
-    'Inside: something only staff can do, like unlocking the door.',
-  ],
+  // A walkthrough, like Google asks for: where it is, then that you run it. A customer or a
+  // worker could film the inside, so the last two steps ask for staff-only and owner-only things.
+  claim: WALKTHROUGH,
+  place: WALKTHROUGH,
   person: ['Look at the camera so we can see your face.', 'Say the five numbers on screen, clearly.'],
 };
 
@@ -59,6 +61,9 @@ export default function RecordProofScreen() {
   const [stage, setStage] = useState<Stage>('ready');
   const [started, setStarted] = useState<Started | null>(null);
   const [left, setLeft] = useState(VIDEO_SECONDS[subject]);
+  // Which shot they're on while recording (tap Next step as they go).
+  const [step, setStep] = useState(0);
+  const shots = SHOTS[subject];
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [camReady, setCamReady] = useState(false);
@@ -119,6 +124,7 @@ export default function RecordProofScreen() {
       return;
     }
     setStarted(s);
+    setStep(0);
     setLeft(VIDEO_SECONDS[subject]);
     setStage('recording');
     try {
@@ -237,11 +243,19 @@ export default function RecordProofScreen() {
         ) : (
           <>
             <ThemedText type="smallBold">{params.name ? `Video for ${params.name}` : 'Your video'}</ThemedText>
-            {SHOTS[subject].map((s, i) => (
-              <ThemedText key={s} type="small" themeColor="textSecondary">
-                {i + 1}. {s}
-              </ThemedText>
-            ))}
+            {shots.map((s, i) => {
+              const now = live && i === step;
+              const done = live && i < step;
+              return (
+                <ThemedText
+                  key={s}
+                  type={now ? 'smallBold' : 'small'}
+                  themeColor={now ? undefined : 'textSecondary'}
+                  accessibilityState={{ selected: now }}>
+                  {done ? '✓' : `${i + 1}.`} {s}
+                </ThemedText>
+              );
+            })}
             {subject !== 'person' ? (
               <ThemedText type="small" themeColor="textSecondary">
                 Don&apos;t film customers, cards or ID.
@@ -253,8 +267,15 @@ export default function RecordProofScreen() {
       </ScrollView>
 
       <View style={styles.actions}>
+        {live && step < shots.length - 1 ? (
+          <Button title={`Next step (${step + 2} of ${shots.length})`} onPress={() => setStep((n) => n + 1)} />
+        ) : null}
         {live ? (
-          <Button title="Finish" onPress={() => camera.current?.stopRecording()} />
+          <Button
+            title="Finish"
+            variant={step < shots.length - 1 ? 'secondary' : undefined}
+            onPress={() => camera.current?.stopRecording()}
+          />
         ) : stage === 'retry' ? (
           <Button title="Try sending again" onPress={send} />
         ) : stage === 'ready' || stage === 'starting' ? (
