@@ -58,6 +58,34 @@ export default function NotificationsScreen() {
 
   function open(n: InboxNotification) {
     if (n.type === 'follow_request') return router.push('/profile/requests');
+    if (n.type === 'follow_invite' && n.actor_handle) {
+      // An under-18 asked this adult to follow them (adults can't ask to follow under-18s).
+      const handle = n.actor_handle;
+      const answer = (accept: boolean) => {
+        void (async () => {
+          try {
+            const { getProfileOverview, respondToFollowInvite } = await import('@/lib/profile');
+            const who = await getProfileOverview(handle);
+            const done = who ? await respondToFollowInvite(who.id, accept) : false;
+            if (!done) Alert.alert('Invite no longer open', `@${handle} has taken this invite back.`);
+            else if (accept) Alert.alert('Done', `You now follow @${handle}.`);
+            await load();
+          } catch {
+            Alert.alert('Something went wrong', 'Please try again.');
+          }
+        })();
+      };
+      Alert.alert(
+        `@${handle} invited you to follow them`,
+        'If you accept, you’ll see their posts and stories. They can remove you at any time.',
+        [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Decline', style: 'destructive', onPress: () => answer(false) },
+          { text: 'Accept', onPress: () => answer(true) },
+        ],
+      );
+      return;
+    }
     if ((n.type === 'new_follower' || n.type === 'follow_accepted') && n.actor_handle)
       return router.push(`/u/${n.actor_handle}`);
     if (n.type === 'reach_milestone') return router.push('/analytics');
@@ -296,6 +324,8 @@ function message(n: InboxNotification): string {
       return 'requested to follow you';
     case 'follow_accepted':
       return 'accepted your follow request';
+    case 'follow_invite':
+      return 'invited you to follow them — tap to respond';
     case 'comment':
       return n.count > 1
         ? `and ${n.count - 1} others commented on your post`

@@ -8,11 +8,14 @@ import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
+import { useAuth } from '@/lib/auth-context';
+import { confirm } from '@/lib/confirm';
 import { acceptRequest, getFollowRequests, rejectRequest, type FollowRequest } from '@/lib/profile';
 
 export default function RequestsScreen() {
   const router = useRouter();
   const theme = useTheme();
+  const minor = useAuth().profile?.age_band === 'minor';
   const [rows, setRows] = useState<FollowRequest[] | null>(null);
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState<Set<string>>(new Set());
@@ -31,6 +34,16 @@ export default function RequestsScreen() {
   }, [load]);
 
   async function act(followerId: string, accept: boolean) {
+    // Ofcom ICU F2.3: before an under-18 accepts, say what it allows and how to undo it.
+    if (accept && minor) {
+      const handle = rows?.find((r) => r.follower_id === followerId)?.handle;
+      const ok = await confirm(
+        'Accept this follower?',
+        `${handle ? `@${handle}` : 'They'} will see your posts and stories, and if you follow each other you can message. You can remove a follower, block or report them at any time from their profile.`,
+        'Accept',
+      );
+      if (!ok) return;
+    }
     setBusy((s) => new Set(s).add(followerId));
     try {
       if (accept) await acceptRequest(followerId);

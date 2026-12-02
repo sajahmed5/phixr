@@ -30,6 +30,7 @@ const CATEGORY: Record<string, string | null> = {
   new_follower: 'follows',
   follow_accepted: 'follows',
   follow_request: 'requests',
+  follow_invite: 'requests',
   reach_milestone: 'reach',
   message: 'messages',
   schedule_update: 'posts',
@@ -205,6 +206,7 @@ function compose(n: Notification, actor: string): { title: string; body: string 
   switch (n.type) {
     case 'new_follower': return { title: 'New follower', body: `${at} started following you` };
     case 'follow_request': return { title: 'Follow request', body: `${at} wants to follow you` };
+    case 'follow_invite': return { title: 'Follow invite', body: `${at} invited you to follow them` };
     case 'follow_accepted': return { title: 'Request accepted', body: `${at} accepted your follow request` };
     case 'comment': return { title: 'New comment', body: n.count > 1 ? `${n.count} new comments on your post` : `${at} commented on your post` };
     case 'reply': return { title: 'New reply', body: n.count > 1 ? `${n.count} new replies to your comment` : `${at} replied to your comment` };

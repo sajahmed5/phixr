@@ -18,6 +18,8 @@ type Props = {
   header?: React.ReactElement | null;
   /** Replace the grid with a locked state (private account, not followed). */
   locked?: boolean;
+  /** Replaces "Follow this account to see their posts." under the lock. */
+  lockedNote?: string;
   emptyText?: string;
   /** Extra bottom padding so the last row clears a floating tab bar (0 on stack screens). */
   bottomInset?: number;
@@ -34,6 +36,7 @@ export function PostGrid({
   onPressPost,
   header,
   locked,
+  lockedNote,
   emptyText,
   bottomInset = 0,
 }: Props) {
@@ -56,7 +59,7 @@ export function PostGrid({
               This account is private
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary" style={styles.center}>
-              Follow this account to see their posts.
+              {lockedNote ?? 'Follow this account to see their posts.'}
             </ThemedText>
           </View>
         }

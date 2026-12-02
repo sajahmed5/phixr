@@ -12,8 +12,9 @@ import type { ProfileOverview } from '@/lib/profile';
 
 type Props = {
   profile: ProfileOverview;
-  onPressFollowers: () => void;
-  onPressFollowing: () => void;
+  /** Own profile only: nobody can see anyone else's follower lists. */
+  onPressFollowers?: () => void;
+  onPressFollowing?: () => void;
   /** Points balance, shown first in the stats row (own profile). Omit on others' profiles. */
   points?: number | null;
   onPressPoints?: () => void;
@@ -146,6 +147,7 @@ export function ProfileHeader({
       </View>
 
       <View style={[styles.card, { backgroundColor: theme.background }]}>
+        {profile.shielded ? null : (
         <View style={styles.stats}>
           {points != null ? (
             <Stat value={points} label="Points" onPress={onPressPoints} accent icon />
@@ -158,6 +160,7 @@ export function ProfileHeader({
           />
           <Stat value={profile.following_count} label="Following" onPress={onPressFollowing} />
         </View>
+        )}
         {action}
       </View>
     </View>

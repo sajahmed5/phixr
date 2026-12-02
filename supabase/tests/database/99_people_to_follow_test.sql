@@ -104,10 +104,11 @@ select ok(not exists (select 1 from public.get_suggested_accounts(50) s where s.
   'Onboarding no longer suggests a minor or a suspended account to an adult');
 reset role;
 
--- Tia, a minor: the shield only stops adults seeing minors.
+-- Tia, a minor: under-18s are shown no people suggestions at all
+-- (20261202110000_teen_safety_rules, Ofcom ICU F1.2).
 select pg_temp.as_user('f7000000-0000-0000-0000-000000000002');
 set local role authenticated;
-select ok(position('ptf_kid' in pg_temp.ours(50)) > 0, 'Another minor can be suggested to a minor');
+select is(pg_temp.ours(50), '', 'A minor is shown no people suggestions');
 reset role;
 
 -- Who can call it.
