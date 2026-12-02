@@ -6,7 +6,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(30);
+select plan(31);
 
 -- Uma: 14. Sid: 17. Pat: adult (Uma's parent). Ann: another adult.
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password,
@@ -21,6 +21,11 @@ insert into public.profiles (id, handle, display_name, date_of_birth) values
   ('f9e00000-0000-0000-0000-000000000002', 'tpa_sid', 'Sid', (now() - interval '17 years 2 months')::date),
   ('f9e00000-0000-0000-0000-000000000011', 'tpa_pat', 'Pat', '1985-01-01'),
   ('f9e00000-0000-0000-0000-000000000012', 'tpa_ann', 'Ann', '1985-01-01');
+
+-- Parent approval is switched on per country (20261202130000_country_teen_rules). No country
+-- needs it yet, so this test turns it on for one, inside the test only.
+update public.country_rules set parent_public_below = 16 where code = 'NZ';
+update public.profiles set country = 'NZ' where handle like 'tpa\_%';
 
 create function pg_temp.uid(_n text) returns uuid language sql as $$
   select ('f9e00000-0000-0000-0000-0000000000' || _n)::uuid;
@@ -49,7 +54,7 @@ reset role;
 select pg_temp.as_user('02');
 set local role authenticated;
 select ok(not (select under_16 from public.my_parent_approval()), 'Control: a 17-year-old doesn''t need a parent');
-select throws_like($$ select public.request_parent_approval('tpa_pat') $$, '%only under-16s%',
+select throws_like($$ select public.request_parent_approval('tpa_pat') $$, '%isn''t needed%',
   '...and can''t ask one');
 reset role;
 
@@ -119,6 +124,11 @@ select is(public.parent_email_decide('h1', true, 'Mum', 'mother', 'mum@example.c
 select ok(pg_temp.uma_public(), '...and her account is public');
 select ok(public.parent_email_withdraw('h1') and not pg_temp.uma_public(),
   'The same link withdraws it, and she''s private again');
+
+-- Control: the same 14-year-old in a country that doesn't ask for a parent can go public.
+update public.profiles set country = 'TH' where id = pg_temp.uid('01');
+select lives_ok($$ update public.profiles set is_private = false where id = pg_temp.uid('01') $$,
+  'Where the country doesn''t ask for a parent, she can go public herself');
 
 select * from finish();
 rollback;

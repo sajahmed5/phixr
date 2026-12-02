@@ -21,7 +21,8 @@ import {
 } from '@/lib/parent-approval';
 
 /**
- * Settings → Ask a parent. An under-16's account stays private unless a parent or guardian
+ * Settings → Ask a parent. Where the teen's country asks for it (country_rules.parent_public_below),
+ * their account stays private unless a parent or guardian
  * agrees (20261202120000_parent_approval). The parent can approve from their own Phixr
  * account, or from an email link — the link goes only to their inbox.
  */
@@ -100,9 +101,9 @@ export default function ParentApprovalScreen() {
         ) : (
           <>
             <ThemedText themeColor="textSecondary">
-              Under-16 accounts stay private unless a parent or guardian agrees. If they do, other
-              under-18s will be able to find and see your posts. Adults still can’t, and adults can’t
-              message you. Your parent can change their mind at any time.
+              Where you live, accounts at your age stay private unless a parent or guardian agrees.
+              If they do, people who don’t follow you will be able to see your posts. Your parent can
+              change their mind at any time.
             </ThemedText>
 
             {sent ? <FormMessage tone="success">{sent}</FormMessage> : null}

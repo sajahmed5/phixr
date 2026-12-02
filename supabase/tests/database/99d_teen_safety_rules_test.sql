@@ -7,7 +7,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(32);
+select plan(41);
 
 -- Ada and Ben: adults. Tia: 16, public. Kit and Lou: 14.
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password,
@@ -27,6 +27,17 @@ insert into public.profiles (id, handle, display_name, date_of_birth, bio) value
 -- Tia has chosen public (teens start private).
 update public.profiles set is_private = false, require_follow_approval = false
  where id = 'f9d00000-0000-0000-0000-000000000011';
+-- Everyone here lives in the UK, where these rules are switched on
+-- (20261202130000_country_teen_rules). Set after sign-up: Kit and Lou are under the UK's
+-- joining age, as accounts made before it changed would be.
+update public.profiles set country = 'GB' where handle like 'tsr\_%';
+-- Ari: 14, in Thailand, where none of the extra switches are on.
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password,
+                        email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
+values ('00000000-0000-0000-0000-000000000000', 'f9d00000-0000-0000-0000-000000000021',
+        'authenticated', 'authenticated', 'tsr-21@test.local', 'x', now(), now(), now(), '{"provider":"email"}', '{}');
+insert into public.profiles (id, handle, display_name, date_of_birth, country)
+values ('f9d00000-0000-0000-0000-000000000021', 'tsr_ari', 'Ari', (now() - interval '14 years 2 months')::date, 'TH');
 
 -- One shared interest, and a public post each from Ben and Tia, so suggestions have
 -- someone to offer.
@@ -192,6 +203,38 @@ select pg_temp.as_user('02');
 set local role authenticated;
 select is((select count(*)::int from public.follows where followee_id = pg_temp.uid('11')), 0,
   'An adult can''t list an under-18''s followers');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Elsewhere: a 14-year-old in Thailand gets the Phixr standard, not the UK's extras.
+select pg_temp.as_user('21');
+set local role authenticated;
+select is(public.my_teen_rules() ->> 'no_suggestions', 'false', 'In Thailand a teen isn''t cut off from suggestions');
+select is(public.my_teen_rules() ->> 'dm_friends_only', 'false', '...or limited to friends-only chats');
+select lives_ok($$ update public.profiles set is_private = false where id = auth.uid() $$,
+  '...and can go public without a parent');
+reset role;
+select pg_temp.as_user('11');
+set local role authenticated;
+select is(public.my_teen_rules() ->> 'no_suggestions', 'true', 'Control: in the UK the switches are on');
+reset role;
+select pg_temp.post('21', '21', 'Bangkok');
+select is((select location_label from public.posts where id = 'f9dd0000-0000-0000-0000-000000000021'), 'Bangkok',
+  'In Thailand a teen''s post keeps its area');
+select pg_temp.as_user('02');
+set local role authenticated;
+select lives_ok($$ insert into public.follows (follower_id, followee_id, status)
+                   values (pg_temp.uid('02'), pg_temp.uid('21'), 'pending') $$,
+  'In Thailand an adult can ask to follow a teen (the teen still approves)');
+select ok(not (select shielded from public.get_profile_overview('tsr_ari')),
+  '...and sees a public teen''s profile as public');
+reset role;
+select ok(exists (select 1 from public.notifications n where n.user_id = pg_temp.uid('21') and n.type = 'follow_request')
+          or exists (select 1 from public.follows f where f.follower_id = pg_temp.uid('02') and f.followee_id = pg_temp.uid('21')),
+  '...as a request she can answer');
+set local role anon;
+select isnt_empty($$ select 1 from public.get_public_profile('tsr_ari') $$,
+  '...and a share link shows her public profile, as on Instagram');
 reset role;
 
 select * from finish();

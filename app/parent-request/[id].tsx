@@ -21,7 +21,7 @@ import {
 } from '@/lib/parent-approval';
 
 /**
- * A parent with a Phixr account answers their under-16's request to make their account
+ * A parent with a Phixr account answers their child's request to make their account
  * public (opened from the alert).
  */
 export default function ParentRequestScreen() {
@@ -93,9 +93,9 @@ export default function ParentRequestScreen() {
             ) : (
               <>
                 <ThemedText themeColor="textSecondary">
-                  Under-16 accounts stay private unless a parent or guardian agrees. If you allow it,
-                  other under-18s will be able to find and see their posts. Adults still can’t, and
-                  adults can’t message them. You can withdraw this at any time.
+                  Where your child lives, accounts at their age stay private unless a parent or guardian
+                  agrees. If you allow it, people who don’t follow them will be able to see their posts.
+                  Adults still can’t message them. You can withdraw this at any time.
                 </ThemedText>
                 <ThemedText type="smallBold">How are you related?</ThemedText>
                 <View style={styles.chips}>

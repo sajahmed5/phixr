@@ -41,6 +41,7 @@ import { NameWithTick } from '@/components/ui/tick';
 import { BRAND, TAB_BAR_CLEARANCE } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
+import { useMyTeenRules } from '@/lib/teen-rules';
 import { getBookmarkState } from '@/lib/bookmarks';
 import { fetchFollowingFeed, toggleFeedLike, totalLikes, type DeckCard } from '@/lib/deck';
 import { formatCount } from '@/lib/format';
@@ -80,8 +81,11 @@ const TAKE_OVER_MS = 120;
  */
 export function FollowingFeed() {
   const theme = useTheme();
-  // Under-18s are shown no people suggestions (Ofcom ICU F1.2); they find people by search.
-  const noSuggestions = useAuth().profile?.age_band === 'minor';
+  // Where a teen's country switches suggestions off (UK: Ofcom ICU F1.2), they're shown none
+  // and find people by search. Hidden until the switches are known.
+  const { user, profile } = useAuth();
+  const teenRules = useMyTeenRules(user?.id, profile?.age_band === 'minor');
+  const noSuggestions = teenRules === null || teenRules.no_suggestions === true;
   const [layout, setLayout] = useState<LayoutState | null>(cachedFollowingLayout);
   useEffect(() => subscribeFollowingLayout(setLayout), []);
   // Board: the post popped up over the mosaic.

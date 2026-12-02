@@ -34,6 +34,7 @@ import { useAuth } from '@/lib/auth-context';
 import { isBusinessProfile } from '@/lib/account-type';
 import { getAutoplayPreference, setAutoplayPreference, type AutoplayPreference } from '@/lib/autoplay';
 import { confirm, notify } from '@/lib/confirm';
+import { useMyTeenRules } from '@/lib/teen-rules';
 import { getMyParentApproval, getMyTeenApprovals, relationLabel, type MyParentApproval } from '@/lib/parent-approval';
 import { askSignOutScope } from '@/lib/sign-out';
 import { isSimulatingOffline, setSimulatedOffline } from '@/lib/connectivity';
@@ -118,8 +119,10 @@ export default function SettingsScreen() {
     void loadPrefs();
   }, [loadPrefs]);
 
-  // Under-16s need a parent to go public; parents see the teens they've approved.
+  // Where the country asks for it, a teen needs a parent to go public; parents see the teens
+  // they've approved.
   const minor = profile?.age_band === 'minor';
+  const teenRules = useMyTeenRules(user?.id, minor);
   const [parentInfo, setParentInfo] = useState<MyParentApproval | null>(null);
   const [teenApprovals, setTeenApprovals] = useState(0);
   useFocusEffect(
@@ -139,7 +142,9 @@ export default function SettingsScreen() {
       // Ofcom ICU F2.2: say what going public means before a teen turns the protection off.
       const ok = await confirm(
         'Make your account public?',
-        'Other under-18s will be able to see your posts, find you in search and send you follow requests. Adults still can’t see your posts unless you accept them as a follower. You can go back to private at any time.',
+        teenRules?.public_teens_only
+          ? 'Other under-18s will be able to see your posts, find you in search and send you follow requests. Adults still can’t see your posts unless you accept them as a follower. You can go back to private at any time.'
+          : 'People who don’t follow you will be able to see your posts and send you follow requests. Adults still can’t message you. You can go back to private at any time.',
         'Make it public',
       );
       if (!ok) return;
@@ -269,7 +274,7 @@ export default function SettingsScreen() {
             label="Private account"
             sublabel={
               needsParent
-                ? 'Under-16 accounts stay private unless a parent agrees.'
+                ? 'Where you live, accounts at your age stay private unless a parent agrees.'
                 : 'Only accepted followers can see your posts, old and new.'
             }
             value={isPrivate}
