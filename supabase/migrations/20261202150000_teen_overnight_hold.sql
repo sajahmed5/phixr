@@ -76,6 +76,6 @@ $$;
 revoke all on function public._in_teen_night(uuid) from public, anon, authenticated;
 grant execute on function public._in_teen_night(uuid) to service_role;
 
--- send-push (service role) could never call _in_quiet_hours, so quiet mode didn't hold
--- pushes. It can now.
+-- send-push (service role) calls _in_quiet_hours. Live already allows it; a database built
+-- from these migrations alone didn't, so say so explicitly.
 grant execute on function public._in_quiet_hours(uuid) to service_role;
