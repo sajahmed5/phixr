@@ -13,6 +13,8 @@ type Props = {
   thumbnails: string[];
   busy?: boolean;
   onToggleFollow: () => void;
+  /** Open the person's profile (from their picture, name or posts). */
+  onOpen?: () => void;
 };
 
 function followLabel(status: SuggestedAccount['follow_status']): string {
@@ -21,7 +23,7 @@ function followLabel(status: SuggestedAccount['follow_status']): string {
   return 'Follow';
 }
 
-export function SuggestedAccountCard({ account, thumbnails, busy, onToggleFollow }: Props) {
+export function SuggestedAccountCard({ account, thumbnails, busy, onToggleFollow, onOpen }: Props) {
   const theme = useTheme();
   const isFollowing = account.follow_status !== null;
   const label = followLabel(account.follow_status);
@@ -29,32 +31,39 @@ export function SuggestedAccountCard({ account, thumbnails, busy, onToggleFollow
   return (
     <View style={[styles.card, { borderColor: theme.border }]}>
       <View style={styles.headerRow}>
-        {account.avatar_url ? (
-          <Image source={{ uri: account.avatar_url }} style={styles.avatar} contentFit="cover" />
-        ) : (
-          <View
-            style={[
-              styles.avatar,
-              styles.avatarFallback,
-              { backgroundColor: theme.backgroundSelected },
-            ]}>
-            <ThemedText type="default" style={{ color: theme.text }}>
-              {account.display_name.slice(0, 1).toUpperCase()}
+        <Pressable
+          accessibilityRole={onOpen ? 'link' : undefined}
+          accessibilityLabel={onOpen ? `Open ${account.display_name}'s profile` : undefined}
+          disabled={!onOpen}
+          onPress={onOpen}
+          style={styles.who}>
+          {account.avatar_url ? (
+            <Image source={{ uri: account.avatar_url }} style={styles.avatar} contentFit="cover" />
+          ) : (
+            <View
+              style={[
+                styles.avatar,
+                styles.avatarFallback,
+                { backgroundColor: theme.backgroundSelected },
+              ]}>
+              <ThemedText type="default" style={{ color: theme.text }}>
+                {account.display_name.slice(0, 1).toUpperCase()}
+              </ThemedText>
+            </View>
+          )}
+
+          <View style={styles.identity}>
+            <NameWithTick handle={account.handle}>
+              <ThemedText type="smallBold" numberOfLines={1}>
+                {account.display_name}
+              </ThemedText>
+            </NameWithTick>
+            <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+              @{account.handle} · {account.follower_count}{' '}
+              {account.follower_count === 1 ? 'follower' : 'followers'}
             </ThemedText>
           </View>
-        )}
-
-        <View style={styles.identity}>
-          <NameWithTick handle={account.handle}>
-            <ThemedText type="smallBold" numberOfLines={1}>
-              {account.display_name}
-            </ThemedText>
-          </NameWithTick>
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-            @{account.handle} · {account.follower_count}{' '}
-            {account.follower_count === 1 ? 'follower' : 'followers'}
-          </ThemedText>
-        </View>
+        </Pressable>
 
         <Pressable
           accessibilityRole="button"
@@ -77,7 +86,7 @@ export function SuggestedAccountCard({ account, thumbnails, busy, onToggleFollow
       </View>
 
       {thumbnails.length > 0 ? (
-        <View style={styles.thumbs}>
+        <Pressable disabled={!onOpen} onPress={onOpen} accessibilityElementsHidden style={styles.thumbs}>
           {thumbnails.slice(0, 3).map((uri, i) => (
             <Image
               key={`${account.id}-${i}`}
@@ -86,7 +95,7 @@ export function SuggestedAccountCard({ account, thumbnails, busy, onToggleFollow
               contentFit="cover"
             />
           ))}
-        </View>
+        </Pressable>
       ) : null}
     </View>
   );
@@ -112,6 +121,12 @@ const styles = StyleSheet.create({
   avatarFallback: {
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  who: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   identity: {
     flex: 1,

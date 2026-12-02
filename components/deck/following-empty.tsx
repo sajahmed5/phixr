@@ -3,24 +3,16 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
-import { SuggestedAccountCard } from '@/components/suggested-account-card';
 import { ThemedText } from '@/components/themed-text';
 import { Button } from '@/components/ui/button';
-import { FormMessage } from '@/components/ui/form-message';
 import { useTheme } from '@/hooks/use-theme';
-import { useAuth } from '@/lib/auth-context';
 import { getFollowingSummary } from '@/lib/deck';
-import { signMediaPaths } from '@/lib/media';
-import { followUser } from '@/lib/profile';
-import { supabase } from '@/lib/supabase';
-import type { SuggestedAccount } from '@/types';
-
-const SUGGESTION_LIMIT = 20;
-const THUMBS_PER_ACCOUNT = 3;
 
 type Props = {
-  /** Reload the deck — called after the user follows someone so their posts appear. */
+  /** Look again for posts. */
   onReload: () => void;
+  /** Open People you might like. */
+  onFindPeople: () => void;
 };
 
 /**
@@ -29,14 +21,13 @@ type Props = {
  *   A. You follow nobody          → find people (search + inline suggestions).
  *   B. You follow people, but none has posted → distinct message, still offer discovery.
  *   C. You've swiped everything    → "all caught up", nudge toward Home.
- * A and B share the same discovery UI (search + suggested accounts, reusing onboarding's
- * `get_suggested_accounts`); only the headline differs.
+ * A and B both point to People you might like (components/deck/people-to-follow); only the
+ * headline differs. The feed opens that list by itself when it's empty, so this shows after
+ * Done with nothing to show yet.
  */
-export function FollowingEmpty({ onReload }: Props) {
+export function FollowingEmpty({ onReload, onFindPeople }: Props) {
   const theme = useTheme();
   const router = useRouter();
-  const { user } = useAuth();
-  const uid = user?.id;
 
   const [followingCount, setFollowingCount] = useState<number | null>(null);
   const [postableCount, setPostableCount] = useState<number>(0);
@@ -57,15 +48,6 @@ export function FollowingEmpty({ onReload }: Props) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadSummary();
   }, [loadSummary]);
-
-  // When a follow adds postable content, re-check and reload the deck.
-  const afterFollowChange = useCallback(async () => {
-    const s = await getFollowingSummary().catch(() => null);
-    if (!s) return;
-    setFollowingCount(s.following_count);
-    setPostableCount(s.postable_count);
-    if (s.postable_count > 0) onReload();
-  }, [onReload]);
 
   if (summaryError) {
     return (
@@ -105,169 +87,21 @@ export function FollowingEmpty({ onReload }: Props) {
     );
   }
 
-  // A. Follow nobody  |  B. Follow people, none has posted — both offer discovery.
+  // A. Follow nobody  |  B. Follow people, none has posted — both point to People you might like.
   const isNobody = followingCount === 0;
   return (
-    <FindPeople
-      uid={uid}
-      title={isNobody ? 'Find people to follow' : 'Nobody you follow has posted yet'}
-      subtitle={
-        isNobody
-          ? 'Your Following feed fills up with posts from people you follow. Search for someone, or follow a few suggestions to get started.'
-          : 'The accounts you follow haven’t shared anything yet. Follow a few more people, or check Home in the meantime.'
-      }
-      onSearch={() => router.push('/search')}
-      onFollowChange={afterFollowChange}
-    />
-  );
-}
-
-/** Search CTA + inline suggested accounts (shared by the "nobody" and "no posts" states). */
-function FindPeople({
-  uid,
-  title,
-  subtitle,
-  onSearch,
-  onFollowChange,
-}: {
-  uid: string | undefined;
-  title: string;
-  subtitle: string;
-  onSearch: () => void;
-  onFollowChange: () => void;
-}) {
-  const theme = useTheme();
-  const [accounts, setAccounts] = useState<SuggestedAccount[]>([]);
-  const [thumbs, setThumbs] = useState<Record<string, string[]>>({});
-  const [loading, setLoading] = useState(true);
-  const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
-  const [actionError, setActionError] = useState<string | null>(null);
-
-  const load = useCallback(async () => {
-    if (!uid) return;
-    setLoading(true);
-    const { data, error } = await supabase.rpc('get_suggested_accounts', {
-      _limit: SUGGESTION_LIMIT,
-    });
-    if (error) {
-      setLoading(false);
-      return;
-    }
-    const rows = (data ?? []) as SuggestedAccount[];
-    setAccounts(rows);
-    if (rows.length) {
-      const ids = rows.map((r) => r.id);
-      // Capped: suggested accounts are popular, and the unbounded version pulled their
-      // ENTIRE post history to keep 3 thumbnails each.
-      const { data: posts } = await supabase
-        .from('posts')
-        .select('user_id, thumbnail_url, created_at')
-        .in('user_id', ids)
-        .eq('visibility', 'public')
-        .eq('moderation_status', 'approved')
-        .order('created_at', { ascending: false })
-        .limit(SUGGESTION_LIMIT * THUMBS_PER_ACCOUNT * 4);
-      const postRows = (posts ?? []) as { user_id: string; thumbnail_url: string }[];
-      // thumbnail_url is a key in the private media bucket — unsigned they never rendered.
-      const signed = await signMediaPaths(postRows.map((p) => p.thumbnail_url));
-      const byUser: Record<string, string[]> = {};
-      for (const p of postRows) {
-        const list = (byUser[p.user_id] ??= []);
-        const url = signed.get(p.thumbnail_url) ?? p.thumbnail_url;
-        if (list.length < THUMBS_PER_ACCOUNT) list.push(url);
-      }
-      setThumbs(byUser);
-    } else {
-      setThumbs({});
-    }
-    setLoading(false);
-  }, [uid]);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void load();
-  }, [load]);
-
-  async function toggleFollow(account: SuggestedAccount) {
-    if (!uid) return;
-    setActionError(null);
-    const following = account.follow_status !== null;
-    const show = (status: SuggestedAccount['follow_status']) =>
-      setAccounts((prev) => prev.map((a) => (a.id === account.id ? { ...a, follow_status: status } : a)));
-
-    show(following ? null : account.is_private ? 'pending' : 'accepted');
-    setBusyIds((prev) => new Set(prev).add(account.id));
-
-    const revert = () => {
-      show(account.follow_status);
-      setActionError('Could not update follow. Try again.');
-    };
-
-    try {
-      if (following) {
-        const { error } = await supabase
-          .from('follows')
-          .delete()
-          .eq('follower_id', uid)
-          .eq('followee_id', account.id);
-        if (error) {
-          revert();
-          return;
-        }
-      } else {
-        try {
-          show(await followUser(account)); // the server decides whether it waits for approval
-        } catch {
-          revert();
-          return;
-        }
-      }
-      // Accepting a public follow can immediately surface postable content → reload.
-      onFollowChange();
-    } finally {
-      setBusyIds((prev) => {
-        const next = new Set(prev);
-        next.delete(account.id);
-        return next;
-      });
-    }
-  }
-
-  return (
-    // Not a scroll view: this sits inside the feed's own list, and one inside the other
-    // left both unable to scroll.
-    <View style={styles.findContent}>
-      <View style={styles.findHeader}>
-        <Ionicons name="people-outline" size={40} color={theme.textSecondary} />
-        <ThemedText type="subtitle" style={styles.center}>
-          {title}
-        </ThemedText>
-        <ThemedText type="default" themeColor="textSecondary" style={styles.center}>
-          {subtitle}
-        </ThemedText>
-        <Button title="Search for people" onPress={onSearch} style={styles.searchButton} />
-      </View>
-
-      {actionError ? <FormMessage tone="error">{actionError}</FormMessage> : null}
-
-      {loading ? (
-        <View style={styles.spinner}>
-          <ActivityIndicator color={theme.textSecondary} />
-        </View>
-      ) : accounts.length > 0 ? (
-        <View style={styles.list}>
-          <ThemedText type="smallBold">Suggested for you</ThemedText>
-          {accounts.map((account) => (
-            <SuggestedAccountCard
-              key={account.id}
-              account={account}
-              thumbnails={thumbs[account.id] ?? []}
-              busy={busyIds.has(account.id)}
-              onToggleFollow={() => toggleFollow(account)}
-            />
-          ))}
-        </View>
-      ) : null}
+    <View style={styles.centered}>
+      <Ionicons name="people-outline" size={44} color={theme.textSecondary} />
+      <ThemedText type="subtitle" style={styles.center}>
+        {isNobody ? 'Find people to follow' : 'Nobody you follow has posted yet'}
+      </ThemedText>
+      <ThemedText type="default" themeColor="textSecondary" style={styles.center}>
+        {isNobody
+          ? 'Your Following feed fills up with posts from people you follow.'
+          : 'The accounts you follow haven’t shared anything yet. Follow a few more people, or check Home in the meantime.'}
+      </ThemedText>
+      <Button title="Find people" onPress={onFindPeople} style={styles.stretch} />
+      <Button title="Search for people" variant="secondary" onPress={() => router.push('/search')} style={styles.stretch} />
     </View>
   );
 }
@@ -275,9 +109,5 @@ function FindPeople({
 const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 32 },
   center: { textAlign: 'center' },
-  findContent: { padding: 20, gap: 20 },
-  findHeader: { alignItems: 'center', gap: 12, paddingTop: 24 },
-  spinner: { alignItems: 'center', paddingVertical: 24 },
-  searchButton: { alignSelf: 'stretch', marginTop: 4 },
-  list: { gap: 12 },
+  stretch: { alignSelf: 'stretch' },
 });
