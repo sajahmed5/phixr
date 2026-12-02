@@ -68,7 +68,6 @@ export default function SettingsScreen() {
 
   const [isPrivate, setIsPrivate] = useState(profile?.is_private ?? false);
   const [simOffline, setSimOffline] = useState(isSimulatingOffline());
-  const [privacyPromptOpen, setPrivacyPromptOpen] = useState(false);
   // Posts that went private with the account, when it's made public again.
   const [bringBack, setBringBack] = useState(0);
   const [approveFollowers, setApproveFollowers] = useState(profile?.require_follow_approval ?? true);
@@ -121,12 +120,21 @@ export default function SettingsScreen() {
   async function togglePrivacy(v: boolean) {
     setIsPrivate(v);
     try {
+      // Going private turns "Everyone" posts into "Followers" on the server (and remembers
+      // them); say how many. Going public offers to bring the remembered ones back.
+      const before = v ? await countPostsMadePrivate().catch(() => 0) : 0;
       await setPrivacy(v);
       reload();
-      // Going private doesn't hide existing PUBLIC posts (they still surface in the
-      // feed), so offer to make them private too.
-      if (v) setPrivacyPromptOpen(true);
-      else setBringBack(await countPostsMadePrivate().catch(() => 0));
+      const after = await countPostsMadePrivate().catch(() => 0);
+      if (v) {
+        const n = after - before;
+        if (n > 0) {
+          Alert.alert(
+            'Your account is private',
+            `${n === 1 ? 'Your public post is' : `Your ${n} public posts are`} now for followers only. If you go public again, you can make ${n === 1 ? 'it' : 'them'} public again.`,
+          );
+        }
+      } else setBringBack(after);
     } catch {
       setIsPrivate(!v);
     }
@@ -233,7 +241,7 @@ export default function SettingsScreen() {
         <Group title="Privacy">
           <ToggleRow
             label="Private account"
-            sublabel="Only accepted followers can see your posts."
+            sublabel="Only accepted followers can see your posts, old and new."
             value={isPrivate}
             onValueChange={togglePrivacy}
           />
@@ -510,25 +518,6 @@ export default function SettingsScreen() {
           Phixr {Application.nativeApplicationVersion ?? '1.0.0'} ({Application.nativeBuildVersion ?? '—'})
         </ThemedText>
       </ScrollView>
-      <ActionMenu
-        visible={privacyPromptOpen}
-        title="Your existing posts are still public. Make them private too?"
-        onClose={() => setPrivacyPromptOpen(false)}
-        options={[
-          {
-            label: 'Make all posts private',
-            onPress: async () => {
-              try {
-                const n = await setAllPostsVisibility('private');
-                Alert.alert('Done', n ? `${n} post${n === 1 ? '' : 's'} set to private.` : 'No public posts to change.');
-              } catch {
-                Alert.alert('Something went wrong', 'Could not update your posts. Try again.');
-              }
-            },
-          },
-          { label: 'Keep them public', onPress: () => {} },
-        ]}
-      />
       <ActionMenu
         visible={bringBack > 0}
         title={`${bringBack === 1 ? '1 post was' : `${bringBack} posts were`} made private with your account. Make ${bringBack === 1 ? 'it' : 'them'} public again?`}
