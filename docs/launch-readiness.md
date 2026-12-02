@@ -83,6 +83,8 @@ Checked: Supabase security advisors, every function's EXECUTE ACL, RLS policies 
 
 7. **Overnight hold for under-18s (`20261202150000`, 2 December 2026)** — teens' pushes wait 10pm–7am in their own time zone everywhere (the app now sends the phone's time zone); alerts still land in the bell; security alerts always come through. Quiet hours now use local time instead of UK time. (The push function's permission to run the quiet-hours check is now written into the migrations; live already had it.) Tested in `99h_teen_overnight_hold_test.sql`.
 
+8. **Age-rules review fixes (`20261202160000`, 2 December 2026)** — from `docs/review-age-rules-2026-12-02.md`: adults' @mentions no longer reach teens who don't follow them; likes, swipes, comments and reactions need the same visibility as reading the post; under-18s can't change their country; waiting accounts can't swipe, like, react, invite, add highlights/links, join chats or edit their name/bio; no sensitive posts in teens' Following deck; teens never in likers lists; teens offered areas only (no named places) everywhere; analytics never starts for no-tracking teens. Tested in `99i_age_rules_fixes_test.sql`.
+
 Re-verified holding: left swipes readable only by their owner; group membership owner-only; post locations coarse cells only; minors never in advertiser/brand data; minors can't be featured/targeted/boosted-at.
 
 Advisor notes for Saj (dashboard, not SQL): enable leaked-password protection (HaveIBeenPwned) in Auth settings; `pg_net` sits in the `public` schema (move only with care — cron jobs use it).

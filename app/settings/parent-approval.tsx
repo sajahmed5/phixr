@@ -10,6 +10,7 @@ import { FormMessage } from '@/components/ui/form-message';
 import { TextField } from '@/components/ui/text-field';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
+import { useMyTeenRules } from '@/lib/teen-rules';
 import {
   approvalError,
   askParentAccount,
@@ -29,7 +30,10 @@ import {
 export default function ParentApprovalScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { reload } = useAuth();
+  const { reload, user } = useAuth();
+  // Where a parent must agree from their own Phixr account (India), there's no email option.
+  const teenRules = useMyTeenRules(user?.id, true);
+  const accountOnly = teenRules?.consent_account_only === true;
   const [info, setInfo] = useState<MyParentApproval | null>(null);
   const [failed, setFailed] = useState(false);
   const [how, setHow] = useState<'account' | 'email'>('account');
@@ -134,11 +138,19 @@ export default function ParentApprovalScreen() {
                 ) : status === 'withdrawn' ? (
                   <FormMessage tone="info">{`${parent} withdrew their approval, so your account is private.`}</FormMessage>
                 ) : null}
-                <ThemedText type="smallBold">How should we ask them?</ThemedText>
-                <View style={styles.chips}>
-                  <Chip label="They’re on Phixr" selected={how === 'account'} onPress={() => setHow('account')} />
-                  <Chip label="Email them" selected={how === 'email'} onPress={() => setHow('email')} />
-                </View>
+                {accountOnly ? (
+                  <ThemedText themeColor="textSecondary">
+                    Where you live, your parent or guardian needs to agree from their own Phixr account.
+                  </ThemedText>
+                ) : (
+                  <>
+                    <ThemedText type="smallBold">How should we ask them?</ThemedText>
+                    <View style={styles.chips}>
+                      <Chip label="They’re on Phixr" selected={how === 'account'} onPress={() => setHow('account')} />
+                      <Chip label="Email them" selected={how === 'email'} onPress={() => setHow('email')} />
+                    </View>
+                  </>
+                )}
                 <TextField
                   label={how === 'account' ? 'Their username' : 'Their email address'}
                   hint={

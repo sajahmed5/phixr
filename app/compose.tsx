@@ -659,7 +659,9 @@ export default function ComposeScreen() {
             ) : null}
             <ThemedText type="small" themeColor="textSecondary">
               {draft.visibility === 'public'
-                ? 'Anyone can discover this in the deck.'
+                ? profile?.age_band === 'minor'
+                  ? 'People who visit your profile can see it. It isn’t shown to adults in Home or Search.'
+                  : 'Anyone can discover this in the deck.'
                 : draft.visibility === 'private'
                   ? isPrivate
                     ? 'Your account is private, so only your accepted followers can see it.'
@@ -675,6 +677,7 @@ export default function ComposeScreen() {
               switches teen locations off (UK: Ofcom ICU F1.6; the server drops it too). */}
           {teenRules === null || teenRules.no_location ? null : (
             <LocationField
+              areasOnly={profile?.age_band === 'minor'}
               attachLocation={draft.attachLocation}
               label={draft.locationLabel}
               mediaGps={result?.suggestions.gps ?? media.gps ?? null}

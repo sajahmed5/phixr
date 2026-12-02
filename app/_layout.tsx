@@ -162,7 +162,7 @@ function useAuthGuard(status: AuthStatus, isMinor: boolean, awaitingParent: bool
     const isPublic =
       (parts[0] === 'legal' && parts[1] !== 'accept') ||
       parts[0] === 'account-deletion' ||
-      // A parent answering their under-16's request (no Phixr account needed).
+      // A parent answering their child's request (no Phixr account needed).
       parts[0] === 'parent' ||
       // Email confirmation links land here signed out; the screen signs the person in.
       (parts[0] === 'auth' && parts[1] === 'confirm');
@@ -219,8 +219,9 @@ function RootNavigator() {
   // version is behind the current one, require re-acceptance once. New signups accept the
   // current version at signup, so they are not prompted.
   useEffect(() => {
-    // Not over the "choose a new password" screen; they show once it's done.
-    if (resettingPassword || webAppClosed) return;
+    // Not over the "choose a new password" screen; they show once it's done. Not while
+    // an account waits for a parent either: they show once it's approved.
+    if (resettingPassword || webAppClosed || profile?.account_status === 'awaiting_parent') return;
     if (status === 'ready' && profile && profile.terms_version !== TERMS_VERSION && !termsShown.current) {
       termsShown.current = true;
       router.push('/legal/accept');
@@ -269,37 +270,48 @@ function RootNavigator() {
     if (status !== 'loading') SplashScreen.hideAsync();
   }, [status]);
 
-  // Start analytics once (honours the opt-out before any event fires) and emit a
-  // session_start. init() no-ops when opted out or no key is set. Also load the persisted
-  // video mute preference so the first video card honours it.
+  // Load the persisted video and theme preferences so the first screens honour them.
   useEffect(() => {
-    void analytics.init().then((on) => {
-      if (on) track('session_start');
-    });
     void loadMutePreference();
     void loadAutoplayPreference();
     void loadThemePreference();
   }, []);
 
   // Where a teen's country bans tracking children (India: DPDP s.9(3)), usage analytics
-  // are switched off for them.
-  const teenRules = useMyTeenRules(user?.id, profile?.age_band === 'minor');
+  // never start for them. So analytics waits until we know: signed out (no account yet),
+  // an adult, or a teen whose switches have loaded.
+  const isMinor = profile?.age_band === 'minor';
+  const teenRules = useMyTeenRules(user?.id, isMinor);
   const noTracking = teenRules?.no_tracking === true;
+  const analyticsDecided =
+    status === 'signedOut' || (!!profile && (!isMinor || teenRules !== null));
+  const analyticsStarted = useRef(false);
   useEffect(() => {
-    if (noTracking) void analytics.setOptOut(true);
-  }, [noTracking]);
+    if (!analyticsDecided) return;
+    if (noTracking) {
+      // Drops anything queued rather than sending it.
+      void analytics.setOptOut(true, { discard: true });
+      return;
+    }
+    if (analyticsStarted.current) return;
+    analyticsStarted.current = true;
+    // init() honours the person's own opt-out and no-ops with no key.
+    void analytics.init().then((on) => {
+      if (on) track('session_start');
+    });
+  }, [analyticsDecided, noTracking]);
 
-  // Identify by user id ONLY once signed in; also set the Sentry user to just the id.
-  // Reset both on sign-out so identities never bleed across accounts.
+  // Identify by user id ONLY once signed in (and never a no-tracking teen); also set the
+  // Sentry user to just the id. Reset both on sign-out so identities never bleed across accounts.
   useEffect(() => {
     if (user?.id) {
-      analytics.identify(user.id);
+      if (analyticsDecided && !noTracking) analytics.identify(user.id);
       Sentry.setUser({ id: user.id });
     } else if (status === 'signedOut') {
       analytics.reset();
       Sentry.setUser(null);
     }
-  }, [user?.id, status]);
+  }, [user?.id, status, analyticsDecided, noTracking]);
 
   return (
     <Stack

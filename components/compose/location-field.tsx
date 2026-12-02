@@ -16,6 +16,11 @@ const AREA_TYPES = new Set([
   'administrative_area_level_3', 'colloquial_area',
 ]);
 
+/** A shop, café, school… (has a provider id and isn't an area type). */
+function isNamedPlace(p: NearbyPlace): boolean {
+  return !!(p.provider && p.provider_place_id && !(p.category && AREA_TYPES.has(p.category)));
+}
+
 export type LocationValue = {
   attachLocation: boolean;
   locationCell: string | null;
@@ -33,11 +38,14 @@ export function LocationField({
   label,
   mediaGps,
   onChange,
+  areasOnly = false,
 }: {
   attachLocation: boolean;
   label: string | null;
   mediaGps: { latitude: number; longitude: number } | null;
   onChange: (v: LocationValue) => void;
+  /** Under-18s: an area (town, neighbourhood) only, never a named place. */
+  areasOnly?: boolean;
 }) {
   const theme = useTheme();
   const [busy, setBusy] = useState(false);
@@ -62,7 +70,8 @@ export function LocationField({
     // A city, region or address isn't a place to tag the post to (it would be
     // a pin at the city centre); the post keeps just the area. Apple gives
     // those no id at all; Google does, with these types.
-    const isPlace = !!(p.provider && p.provider_place_id && !(p.category && AREA_TYPES.has(p.category)));
+    const isPlace = isNamedPlace(p);
+    if (areasOnly && isPlace) return;
     onChange({
       attachLocation: true,
       locationCell: coarseCell(p.lat, p.lon),
@@ -123,6 +132,8 @@ export function LocationField({
         origin={origin}
         onClose={() => setPickerOpen(false)}
         onSelect={select}
+        only={areasOnly ? (p) => !isNamedPlace(p) : undefined}
+        onlyNote="You can add an area, like a town or neighbourhood, but not a named place."
       />
     </View>
   );
