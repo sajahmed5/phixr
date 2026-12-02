@@ -28,7 +28,7 @@ import { loadMutePreference } from '@/lib/mute-preference';
 // Side-effect import: applies the light-by-default appearance before the first frame.
 import { loadThemePreference } from '@/lib/theme-preference';
 import { awardActiveDay } from '@/lib/points';
-import { noteMyCountry } from '@/lib/country';
+import { noteMyCountry, syncMyTimezone } from '@/lib/country';
 import { AuthProvider, useAuth, type AuthStatus } from '@/lib/auth-context';
 import { ConfirmEmailProvider } from '@/lib/confirm-email';
 import { NotificationsProvider } from '@/lib/notifications-provider';
@@ -254,6 +254,7 @@ function RootNavigator() {
   useEffect(() => {
     if (status !== 'ready' || !profileId || !hasCountry || webAppClosed || resettingPassword) return;
     let alive = true;
+    void syncMyTimezone(profileId);
     void noteMyCountry(profileId, adult).then((ask) => {
       if (alive && ask) router.push({ pathname: '/country', params: { seen: ask } });
     });

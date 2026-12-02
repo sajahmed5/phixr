@@ -86,3 +86,16 @@ export async function noteMyCountry(userId: string, adult: boolean): Promise<str
   const ask = (data as { ask: string | null } | null)?.ask ?? null;
   return isCountry(ask) ? ask : null;
 }
+
+/**
+ * The phone's time zone, so night-time rules use the person's own clock (under-18s'
+ * notifications wait 10pm-7am; everyone's quiet hours). Sent when it changes.
+ */
+export async function syncMyTimezone(userId: string): Promise<void> {
+  const tz = Localization.getCalendars()[0]?.timeZone ?? null;
+  if (!tz) return;
+  const key = `tz-sent:${userId}`;
+  if ((await AsyncStorage.getItem(key).catch(() => null)) === tz) return;
+  const { error } = await supabase.rpc('set_my_timezone', { _tz: tz });
+  if (!error) await AsyncStorage.setItem(key, tz).catch(() => {});
+}
