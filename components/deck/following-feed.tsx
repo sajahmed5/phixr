@@ -303,6 +303,8 @@ export function FollowingFeed() {
             setOpenPlayer(player);
             setOpenCard(c);
           }}
+          onOpenComments={setCommentsFor}
+          onLiked={onLiked}
         />
         {openCard ? null : sheets}
       </>
