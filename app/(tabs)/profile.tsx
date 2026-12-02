@@ -49,7 +49,7 @@ export default function ProfileScreen() {
   const theme = useTheme();
   const router = useRouter();
   const { width } = useWindowDimensions();
-  const { profile: authProfile, user } = useAuth();
+  const { profile: authProfile, user, refreshProfile } = useAuth();
   const handle = authProfile?.handle;
   const isBusiness = isBusinessProfile(authProfile);
 
@@ -138,12 +138,13 @@ export default function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       void load();
+      refreshProfile(); // points earned or spent elsewhere
       if (tabRef.current === 'liked' || tabRef.current === 'skipped') void loadSwipes(tabRef.current);
       else if (tabRef.current === 'saved') {
         void getCollections().then(setCollections).catch(() => setCollections([]));
         void loadSaved(filterRef.current);
       }
-    }, [load, loadSwipes, loadSaved]),
+    }, [load, loadSwipes, loadSaved, refreshProfile]),
   );
 
   if (!overview) {
