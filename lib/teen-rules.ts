@@ -15,6 +15,10 @@ export type TeenRules = {
   no_location?: boolean;
   public_teens_only?: boolean;
   needs_parent?: boolean;
+  /** No behavioural monitoring of this under-18 (India). */
+  no_tracking?: boolean;
+  /** A parent must agree from their own Phixr account (India). */
+  consent_account_only?: boolean;
 };
 
 // Per account: switching accounts never shows another account's switches.

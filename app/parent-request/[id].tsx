@@ -53,9 +53,13 @@ export default function ParentRequestScreen() {
       const r = await respondParentRequest(req.id, approve, relation, confirmed);
       setDone(
         r === 'approved'
-          ? `Done. @${req.child_handle}’s account is now public to other under-18s. You can withdraw this any time in Settings → Teen accounts you approved.`
+          ? req.purpose === 'join'
+            ? `Done. @${req.child_handle}’s account is active, private by default. You can pause or delete it any time in Settings → Teen accounts you approved.`
+            : `Done. @${req.child_handle}’s account is now public. You can withdraw this any time in Settings → Teen accounts you approved.`
           : r === 'declined'
-            ? 'Done. Their account stays private. We’ve let them know.'
+            ? req.purpose === 'join'
+              ? 'Done. Their account stays hidden. We’ve let them know.'
+              : 'Done. Their account stays private. We’ve let them know.'
             : 'This request has already been answered or has expired.',
       );
     } catch (e) {
@@ -78,7 +82,7 @@ export default function ParentRequestScreen() {
             <View style={styles.child}>
               <Avatar uri={req.child_avatar_url} name={req.child_name} size={64} />
               <ThemedText type="subtitle" style={styles.center}>
-                {`${req.child_name} (@${req.child_handle}) wants a public account`}
+                {`${req.child_name} (@${req.child_handle}) wants ${req.purpose === 'join' ? 'a Phixr account' : 'a public account'}`}
               </ThemedText>
             </View>
             {done ? (
@@ -93,9 +97,9 @@ export default function ParentRequestScreen() {
             ) : (
               <>
                 <ThemedText themeColor="textSecondary">
-                  Where your child lives, accounts at their age stay private unless a parent or guardian
-                  agrees. If you allow it, people who don’t follow them will be able to see their posts.
-                  Adults still can’t message them. You can withdraw this at any time.
+                  {req.purpose === 'join'
+                    ? 'Where your child lives, a parent or guardian needs to agree before they can use Phixr. Until you do, their account is hidden. Teen accounts start private, and adults can’t message them. You can pause or delete their account at any time.'
+                    : 'Where your child lives, accounts at their age stay private unless a parent or guardian agrees. If you allow it, people who don’t follow them will be able to see their posts. Adults still can’t message them. You can withdraw this at any time.'}
                 </ThemedText>
                 <ThemedText type="smallBold">How are you related?</ThemedText>
                 <View style={styles.chips}>
@@ -109,7 +113,9 @@ export default function ParentRequestScreen() {
                   onPress={() => setConfirmed((c) => !c)}
                   style={styles.tick}>
                   <Ionicons name={confirmed ? 'checkbox' : 'square-outline'} size={22} color={confirmed ? BRAND.accent : theme.text} />
-                  <ThemedText style={styles.tickText}>{`I’m ${req.child_name}’s parent or legal guardian.`}</ThemedText>
+                  <ThemedText style={styles.tickText}>
+                    {`I’m ${req.child_name}’s parent or legal guardian.${req.purpose === 'join' ? ' I agree to them having a Phixr account.' : ''}`}
+                  </ThemedText>
                 </Pressable>
                 {error ? <FormMessage tone="error">{error}</FormMessage> : null}
                 <Button title="Allow" onPress={() => answer(true)} loading={busy} />

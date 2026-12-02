@@ -35,7 +35,9 @@ Not built yet, also meant for everywhere: holding teens' notifications overnight
 | `teen_no_location` | No area on teen posts. |
 | `teen_public_teens_only` | A public teen is public to under-18s only; adults who aren't accepted followers see name and photo; share links refuse. |
 | `parent_public_below` | Under this age, going public needs a parent (by Phixr account or email). |
-| `parent_join_below` | Under this age, joining needs a parent. **Phixr has no parent-consent sign-up yet, so sign-up is closed below this age until it does.** |
+| `parent_join_below` | Under this age, joining needs a parent: the account waits — invisible, unable to post, follow or message — until a parent agrees (by their Phixr account or email). Unanswered for 14 days, it's deleted. The parent can later pause or delete it. |
+| `parent_consent_account_only` | A parent must agree from their own Phixr account (identity and age Phixr already holds); no email route. |
+| `teen_no_tracking` | No behavioural monitoring of under-18s: Home doesn't learn from their swipes, views or follows (interests they choose still count), and app analytics are off. |
 
 ## Values set now
 
@@ -48,8 +50,8 @@ Not built yet, also meant for everywhere: holding teens' notifications overnight
 | France | min 15 | Under-15 law passed July 2026; check the Constitutional Council ruling. |
 | Greece | min 15 | Under-15 ban planned from 1 January 2027. |
 | Brazil | parent to join under 16 | ECA Digital (in force March 2026): under-16 accounts linked to a guardian. |
-| India | parent to join under 18 | DPDP Act: verifiable parental consent for under-18s (rules phasing in to 2027). |
-| US – Florida | parent to join under 16 | HB 3: no accounts under 14, parental consent 14–15 (enforceable). |
+| India | parent to join under 18, **Phixr-account consent only**, **no tracking** | DPDP Act (from 13 May 2027): verifiable consent of an identifiable adult (Rule 10) — Phixr uses the parent's own account; the email route stays off until a government token (e.g. DigiLocker) or an age check is added. Section 9(3): no tracking or behavioural monitoring of children. **Lawyer to confirm** that the parent's Phixr account (self-declared date of birth) is enough, and that interests the teen picks themselves are allowed. |
+| US – Florida | min 14; parent to join under 16 | HB 3: no accounts under 14, parental consent 14–15 (enforceable). |
 | US – Georgia | parent to join under 16 | SB 351 (court status unclear). |
 | US – Tennessee | parent to join under 18 | HB 1891 (in effect; challenge ongoing). |
 | US – Mississippi | parent to join under 18 | HB 1126 (enforceable). |
@@ -73,7 +75,7 @@ country found requires it. The parent-approval feature stays ready for when one 
 
 ## Next to build
 
-1. Parent-consent sign-up (reusing parent approval), so Brazil, India, Florida, Georgia,
-   Tennessee, Mississippi and Nebraska can open to teens with a parent's OK.
+1. ~~Parent-consent sign-up~~ — built (`20261202140000_parent_consent_signup`).
 2. Overnight notification hold for all teens.
-3. Age checks for the countries that need them.
+3. Age checks for the countries that need them; a verified parent route for India (DigiLocker
+   token or a provider's age check) to turn its email route back on.

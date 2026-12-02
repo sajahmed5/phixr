@@ -8,7 +8,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/hooks/use-theme';
 import { confirm, notify } from '@/lib/confirm';
-import { getMyTeenApprovals, withdrawTeenApproval, type TeenApproval } from '@/lib/parent-approval';
+import { deleteChildAccount, getMyTeenApprovals, withdrawTeenApproval, type TeenApproval } from '@/lib/parent-approval';
 
 /** Settings → Teen accounts you approved: a parent can withdraw an approval at any time. */
 export default function TeenApprovalsScreen() {
@@ -24,10 +24,13 @@ export default function TeenApprovalsScreen() {
   }, [load]);
 
   async function withdraw(r: TeenApproval) {
+    const join = r.purpose === 'join';
     const ok = await confirm(
-      'Withdraw approval?',
-      `@${r.child_handle}’s account will go back to private, and we’ll let them know.`,
-      'Withdraw',
+      join ? 'Pause their account?' : 'Withdraw approval?',
+      join
+        ? `Nobody will be able to see @${r.child_handle}’s account until a parent agrees again. We’ll let them know.`
+        : `@${r.child_handle}’s account will go back to private, and we’ll let them know.`,
+      join ? 'Pause' : 'Withdraw',
     );
     if (!ok) return;
     try {
@@ -35,6 +38,21 @@ export default function TeenApprovalsScreen() {
       await load();
     } catch {
       notify('Couldn’t withdraw', 'Something went wrong. Try again.');
+    }
+  }
+
+  async function remove(r: TeenApproval) {
+    const ok = await confirm(
+      'Delete their account?',
+      `@${r.child_handle}’s account and everything in it will be deleted. This can’t be undone.`,
+      'Delete',
+    );
+    if (!ok) return;
+    try {
+      await deleteChildAccount(r.id);
+      await load();
+    } catch {
+      notify('Couldn’t delete', 'Something went wrong. Try again.');
     }
   }
 
@@ -58,7 +76,16 @@ export default function TeenApprovalsScreen() {
                 <ThemedText type="smallBold">{item.child_name}</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">{`@${item.child_handle}`}</ThemedText>
               </View>
-              <Button title="Withdraw" variant="secondary" onPress={() => withdraw(item)} />
+              {item.status === 'withdrawn' ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Paused
+                </ThemedText>
+              ) : (
+                <Button title={item.purpose === 'join' ? 'Pause' : 'Withdraw'} variant="secondary" onPress={() => withdraw(item)} />
+              )}
+              {item.purpose === 'join' ? (
+                <Button title="Delete" variant="secondary" onPress={() => remove(item)} />
+              ) : null}
             </View>
           )}
         />

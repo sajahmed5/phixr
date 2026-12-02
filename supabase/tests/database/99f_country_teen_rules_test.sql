@@ -69,7 +69,7 @@ reset role;
 -- Joining ages.
 select is(public._min_age('TH'), 13, 'Thailand: 13');
 select is(public._min_age('GB'), 16, 'UK: 16');
-select is(public._min_age('US', 'FL'), 16, 'Florida: 16 until Phixr has a parent-consent sign-up');
+select is(public._min_age('US', 'FL'), 14, 'Florida: 14 (younger can''t join at all; 14-15 need a parent)');
 select is(public._min_age('US', 'CA'), 13, 'Control: California: 13');
 
 select * from finish();

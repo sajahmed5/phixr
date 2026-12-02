@@ -2,11 +2,14 @@
 // parent-approval — an under-16 asks a parent by email; the parent answers on
 // joinphixr.com/parent (20261202120000_parent_approval).
 //
-//   POST { action: 'request', email }          signed-in under-16 → { ok: true }
+//   POST { action: 'request', email, purpose }  signed-in teen → { ok: true }
+//        purpose 'public' (go public) or 'join' (a waiting account; 20261202140000)
 //   POST { action: 'view', token }             the parent's page  → { status, expired, child_* }
 //   POST { action: 'decide', token, approve, name, relation, email, dob, confirmed }
 //                                              → { result: 'approved' | 'declined' | 'closed' }
 //   POST { action: 'withdraw', token }         → { ok: boolean }
+//   POST { action: 'delete', token }           the parent deletes their child's account ('join' only)
+//   POST { action: 'delete', approval_id }     same, signed in as the parent who was asked
 //
 // The private link goes only to the parent's inbox: the teen never sees it, and the
 // database keeps only its SHA-256. Email is sent with Resend (Supabase blocks the
@@ -16,6 +19,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 import { hashToken, looksLikeEmail, looksLikeToken, newToken, parentEmail, readDecision } from '../_shared/parent-approval.ts';
+import { eraseUser } from '../_shared/erase.ts';
 import { reportError, withSentry } from '../_shared/sentry.ts';
 
 const CORS = {
@@ -72,11 +76,13 @@ Deno.serve(withSentry('parent-approval', async (req) => {
     const email = String(body.email ?? '').trim().toLowerCase();
     if (!looksLikeEmail(email)) return json({ error: 'Enter your parent’s email address.' }, 400);
 
+    const purpose = body.purpose === 'join' ? 'join' : 'public';
     const token = newToken();
     const { data: made, error } = await svc.rpc('parent_email_request', {
       _child: child.id,
       _email: email,
       _token_hash: await hashToken(token),
+      _purpose: purpose,
     });
     if (error) {
       const why = refusal(error);
@@ -92,6 +98,7 @@ Deno.serve(withSentry('parent-approval', async (req) => {
         childName: me.child_name,
         childHandle: me.child_handle,
         link: `${base}?t=${token}`,
+        purpose,
       }),
     );
     if (!sent) {
@@ -99,6 +106,15 @@ Deno.serve(withSentry('parent-approval', async (req) => {
       return json({ error: 'We couldn’t send the email just now. Try again later.' }, 503);
     }
     return json({ ok: true });
+  }
+
+  // ---- A parent signed in to Phixr deletes their child's account ----
+  if (body.action === 'delete' && typeof body.approval_id === 'string') {
+    const auth = req.headers.get('Authorization') ?? '';
+    const { data: who } = auth.startsWith('Bearer ') ? await svc.auth.getUser(auth.slice(7)) : { data: null };
+    const parent = who?.user;
+    if (!parent) return json({ error: 'unauthorized' }, 401);
+    return await deleteChild(svc, null, body.approval_id, parent.id);
   }
 
   // ---- The parent's page ----
@@ -145,5 +161,34 @@ Deno.serve(withSentry('parent-approval', async (req) => {
     return json({ ok: data === true });
   }
 
+  if (body.action === 'delete') return await deleteChild(svc, tokenHash, null, null);
+
   return json({ error: 'bad_request' }, 400);
 }));
+
+// Only an account the parent was asked to agree to (purpose 'join'). Same full erase as
+// deleting your own account: storage first, then the account and everything in it.
+async function deleteChild(
+  svc: ReturnType<typeof createClient>,
+  tokenHash: string | null,
+  approvalId: string | null,
+  parentId: string | null,
+): Promise<Response> {
+  const { data: child, error } = await svc.rpc('parent_delete_target', {
+    _token_hash: tokenHash,
+    _approval_id: approvalId,
+    _parent: parentId,
+  });
+  if (error) {
+    reportError(error, { fn: 'parent-approval' });
+    return json({ error: 'failed' }, 500);
+  }
+  if (!child) return json({ error: 'This account can’t be deleted from here.' }, 404);
+  try {
+    await eraseUser(svc, child as string);
+    return json({ ok: true });
+  } catch (e) {
+    reportError(e, { fn: 'parent-approval' });
+    return json({ error: 'We couldn’t delete the account just now. Try again later.' }, 500);
+  }
+}
