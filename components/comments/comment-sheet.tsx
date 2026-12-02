@@ -339,6 +339,7 @@ export function CommentSheet({
                 : undefined
           }
           initialText={editTarget?.body ?? ''}
+          postId={postId}
           autoFocus={!!(editTarget || replyTarget)}
         />
       </Animated.View>
