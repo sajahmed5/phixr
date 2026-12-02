@@ -23,14 +23,20 @@ const TYPES: EmailOtpType[] = ['signup', 'email', 'email_change', 'invite', 'mag
 
 export default function ConfirmEmailScreen() {
   const router = useRouter();
-  const { refreshEmailCheck } = useAuth();
+  const { refreshEmailCheck, session } = useAuth();
   const { token_hash: tokenHash, type } = useLocalSearchParams<{ token_hash?: string; type?: string }>();
-  const ran = useRef(false);
+  // The link this screen is working on. A second link tapped while the screen is still open
+  // (say after an old one failed) arrives as new params on the same screen, so each new link
+  // starts again instead of being ignored.
+  const current = useRef<string | null>(null);
   const [state, setState] = useState<'working' | 'done' | 'half' | 'failed'>('working');
 
   useEffect(() => {
-    if (ran.current) return;
-    ran.current = true;
+    const link = `${tokenHash ?? ''}|${type ?? ''}`;
+    if (current.current === link) return;
+    current.current = link;
+    const stale = () => current.current !== link;
+    setState('working');
     void (async () => {
       const otpType = (TYPES.includes(type as EmailOtpType) ? type : 'email') as EmailOtpType;
       if (!tokenHash) {
@@ -38,6 +44,7 @@ export default function ConfirmEmailScreen() {
         return;
       }
       const { data, error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: otpType });
+      if (stale()) return;
       if (error) {
         setState('failed');
         return;
@@ -51,11 +58,13 @@ export default function ConfirmEmailScreen() {
       // Phixr's own record (20261202070000): this login came from the email link, which is
       // what confirm_my_email() needs to see before it ends the wait.
       const { data: ok, error: checkError } = await supabase.rpc('confirm_my_email');
+      if (stale()) return;
       if (checkError || ok !== true) {
         setState('failed');
         return;
       }
       await refreshEmailCheck().catch(() => {});
+      if (stale()) return;
       track('email_verified');
       setState('done');
       // The auth guard picks up the new session; nudge it along in case this screen is
@@ -69,9 +78,17 @@ export default function ConfirmEmailScreen() {
       <AuthScreen
         brand
         title="This link didn’t work"
-        subtitle="It may have expired or already been used. If you’ve already confirmed your email, just log in.">
+        subtitle={
+          session
+            ? 'It may have expired, been used already, or been sent to an address you’ve since changed. The newest link we sent will work.'
+            : 'It may have expired or already been used. If you’ve already confirmed your email, just log in.'
+        }>
         <View style={{ gap: 12 }}>
-          <Button title="Log in" onPress={() => router.replace('/(auth)/login')} />
+          {session ? (
+            <Button title="Continue" onPress={() => router.replace('/(tabs)')} />
+          ) : (
+            <Button title="Log in" onPress={() => router.replace('/(auth)/login')} />
+          )}
         </View>
       </AuthScreen>
     );
