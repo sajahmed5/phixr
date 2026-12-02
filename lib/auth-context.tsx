@@ -21,6 +21,7 @@ import {
   updateSlotTokens,
 } from '@/lib/accounts';
 import { recordDevicePresence } from '@/lib/device-id';
+import { emailLooksConfirmed, type EmailCheck } from '@/lib/email-check';
 import { registerPushToken, unregisterPushToken } from '@/lib/notifications';
 import { resetSettingsCache } from '@/lib/settings';
 import { revokeSession, type SignOutScope } from '@/lib/sign-out';
@@ -154,13 +155,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const userId = session?.user?.id ?? null;
   // Phixr's own record of a confirmed email (20261202070000): Supabase lets everyone in and
   // treats every address as confirmed, so its email_confirmed_at can't say.
-  const [emailCheck, setEmailCheck] = useState<{ uid: string; email: string; ok: boolean } | null>(null);
-  const emailVerified =
-    !session ||
-    !emailCheck ||
-    emailCheck.uid !== session.user.id ||
-    emailCheck.email !== (session.user.email ?? '') ||
-    emailCheck.ok;
+  const [emailCheck, setEmailCheck] = useState<EmailCheck | null>(null);
+  const emailVerified = emailLooksConfirmed(session?.user, emailCheck);
 
   // Session bootstrap + live updates.
   useEffect(() => {
