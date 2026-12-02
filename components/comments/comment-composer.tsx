@@ -3,10 +3,12 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { CommentStickerTray } from '@/components/comments/comment-sticker-tray';
+import { TagSuggestions } from '@/components/comments/tag-suggestions';
 import { ThemedText } from '@/components/themed-text';
 import { BRAND } from '@/constants/config';
 import { gifComment, stickerComment } from '@/lib/comment-media';
 import { COMMENT_MAX_LENGTH } from '@/lib/comments';
+import { insertMention, mentionAtCursor } from '@/lib/mentions';
 import { useTheme } from '@/hooks/use-theme';
 import { AppTextInput } from '@/components/ui/app-text';
 
@@ -19,6 +21,8 @@ type ComposerProps = {
   autoFocus?: boolean;
   /** Sticker / GIF tray (off while editing: a text comment can't turn into a sticker). */
   stickers?: boolean;
+  /** The post being commented on: people to tag after "@" are only those who can see it. */
+  postId?: string | null;
 };
 
 const COUNTER_SHOWS_AT = COMMENT_MAX_LENGTH - 100;
@@ -30,11 +34,32 @@ export function CommentComposer({
   initialText = '',
   autoFocus,
   stickers = true,
+  postId,
 }: ComposerProps) {
   const theme = useTheme();
   // The sheet remounts this composer (keyed by mode) when switching to reply/edit,
   // so the initial text is picked up here without a syncing effect.
   const [text, setText] = useState(initialText);
+  // Where the cursor is, to spot an "@word" being typed. `placeCursor` moves it once,
+  // after a tag is put in, then the box goes back to handling the cursor itself.
+  const [cursor, setCursor] = useState(initialText.length);
+  const [placeCursor, setPlaceCursor] = useState<{ start: number; end: number } | undefined>();
+  const mention = mentionAtCursor(text, cursor);
+
+  function changeText(next: string) {
+    // Typing at the end: the cursor follows straight away, so the list doesn't lag a letter.
+    setCursor((c) => (c >= text.length ? next.length : c));
+    setText(next);
+  }
+
+  function pickTag(handle: string) {
+    if (!mention) return;
+    const r = insertMention(text, mention, handle);
+    setText(r.text.slice(0, COMMENT_MAX_LENGTH + 20));
+    setCursor(r.cursor);
+    setPlaceCursor({ start: r.cursor, end: r.cursor });
+  }
+
   // Part 12E: saved quick replies, insertable with one tap. The Part 5
   // duplicate rules still apply server-side, so pasted replies earn ~nothing.
   const [quickReplies, setQuickReplies] = useState<{ id: string; shortcut: string; body: string }[]>([]);
@@ -66,6 +91,7 @@ export function CommentComposer({
     try {
       await onSubmit(text);
       setText('');
+      setCursor(0);
     } finally {
       setSubmitting(false);
     }
@@ -87,11 +113,13 @@ export function CommentComposer({
         </View>
       ) : null}
 
-      {stickers ? (
+      {mention ? (
+        <TagSuggestions query={mention.query} postId={postId} onPick={pickTag} />
+      ) : stickers ? (
         <CommentStickerTray
           onSticker={(g) => void sendCode(stickerComment(g))}
           onGif={(g) => void sendCode(gifComment(g))}
-          onEmoji={(e) => setText((t) => (t + e).slice(0, COMMENT_MAX_LENGTH))}
+          onEmoji={(e) => changeText((text + e).slice(0, COMMENT_MAX_LENGTH))}
         />
       ) : null}
       {quickReplies.length > 0 && !text ? (
@@ -100,7 +128,7 @@ export function CommentComposer({
             <Pressable
               key={q.id}
               accessibilityRole="button"
-              onPress={() => setText(q.body.slice(0, COMMENT_MAX_LENGTH))}
+              onPress={() => changeText(q.body.slice(0, COMMENT_MAX_LENGTH))}
               style={{ borderWidth: StyleSheet.hairlineWidth, borderColor: '#8884', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3 }}>
               <ThemedText type="small">⚡ {q.shortcut}</ThemedText>
             </Pressable>
@@ -112,7 +140,12 @@ export function CommentComposer({
       <View style={styles.row}>
         <AppTextInput
           value={text}
-          onChangeText={setText}
+          onChangeText={changeText}
+          selection={placeCursor}
+          onSelectionChange={(e) => {
+            setCursor(e.nativeEvent.selection.end);
+            if (placeCursor) setPlaceCursor(undefined);
+          }}
           placeholder="Add a comment…"
           // Typed by hand: no email or contact suggestions above the keyboard. A tapped
           // suggestion is how a login email ended up as a public comment.
