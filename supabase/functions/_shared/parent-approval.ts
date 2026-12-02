@@ -1,0 +1,78 @@
+// Helpers for the parent-approval Edge Function: the private link, its hash, the email,
+// and checking what the parent's web page sends. Kept here so they can be tested.
+
+export const RELATIONS = ['mother', 'father', 'parent', 'step_parent', 'guardian', 'grandparent', 'carer'] as const;
+export type Relation = (typeof RELATIONS)[number];
+
+/** A fresh private link token: 32 random bytes, URL-safe. Never stored — only its hash. */
+export function newToken(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
+}
+
+/** SHA-256 of the token, as hex. This is what the database keeps. */
+export async function hashToken(token: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Tokens we hand out are exactly 43 URL-safe characters; anything else is refused early. */
+export function looksLikeToken(t: unknown): t is string {
+  return typeof t === 'string' && /^[A-Za-z0-9_-]{43}$/.test(t);
+}
+
+export function looksLikeEmail(e: string): boolean {
+  return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+}
+
+const escapeHtml = (s: string) =>
+  s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+
+/** The email to the parent. The teen's name is their own words, so it's escaped in the HTML. */
+export function parentEmail(o: { childName: string; childHandle: string; link: string }) {
+  const who = `${o.childName} (@${o.childHandle})`;
+  const subject = 'Your child asked to make their Phixr account public';
+  const text = [
+    `${who} has asked you to let their Phixr account be public.`,
+    '',
+    'Phixr accounts for under-16s are private unless a parent or guardian agrees. If you agree,',
+    'other under-18s will be able to find and see their posts. Adults still won’t, and adults',
+    'can’t message them.',
+    '',
+    `To allow or decline, open this link (it works for 7 days): ${o.link}`,
+    '',
+    'You can change your mind at any time with the same link.',
+    'If you don’t know who this is, you can ignore this email.',
+  ].join('\n');
+  const html = `<p>${escapeHtml(who)} has asked you to let their Phixr account be public.</p>
+<p>Phixr accounts for under-16s are private unless a parent or guardian agrees. If you agree, other
+under-18s will be able to find and see their posts. Adults still won’t, and adults can’t message them.</p>
+<p><a href="${escapeHtml(o.link)}">Allow or decline</a> (the link works for 7 days).</p>
+<p>You can change your mind at any time with the same link. If you don’t know who this is, you can
+ignore this email.</p>`;
+  return { subject, text, html };
+}
+
+export type Decision = {
+  approve: boolean;
+  name: string;
+  relation: Relation | null;
+  email: string;
+  dob: string | null; // YYYY-MM-DD
+  confirmed: boolean;
+};
+
+/** Reads the web page's answer. Returns null when it's malformed; the database checks the rest. */
+export function readDecision(body: Record<string, unknown>): Decision | null {
+  if (typeof body.approve !== 'boolean') return null;
+  const relation = RELATIONS.includes(body.relation as Relation) ? (body.relation as Relation) : null;
+  const dob = typeof body.dob === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.dob) ? body.dob : null;
+  return {
+    approve: body.approve,
+    name: typeof body.name === 'string' ? body.name.trim().slice(0, 80) : '',
+    relation,
+    email: typeof body.email === 'string' ? body.email.trim().toLowerCase() : '',
+    dob,
+    confirmed: body.confirmed === true,
+  };
+}

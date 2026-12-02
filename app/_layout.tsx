@@ -161,6 +161,8 @@ function useAuthGuard(status: AuthStatus, isMinor: boolean) {
     const isPublic =
       (parts[0] === 'legal' && parts[1] !== 'accept') ||
       parts[0] === 'account-deletion' ||
+      // A parent answering their under-16's request (no Phixr account needed).
+      parts[0] === 'parent' ||
       // Email confirmation links land here signed out; the screen signs the person in.
       (parts[0] === 'auth' && parts[1] === 'confirm');
 
