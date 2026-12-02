@@ -669,13 +669,16 @@ export default function ComposeScreen() {
           </View>
 
           {/* Location — off by default. Uses the photo's GPS or the device's, then offers
-              nearby places to tag; stores only a coarse area. */}
-          <LocationField
-            attachLocation={draft.attachLocation}
-            label={draft.locationLabel}
-            mediaGps={result?.suggestions.gps ?? media.gps ?? null}
-            onChange={(v) => updateDraft(v)}
-          />
+              nearby places to tag; stores only a coarse area. Never for under-18s: their
+              posts carry no place or area (Ofcom ICU F1.6; the server drops it too). */}
+          {profile?.age_band === 'minor' ? null : (
+            <LocationField
+              attachLocation={draft.attachLocation}
+              label={draft.locationLabel}
+              mediaGps={result?.suggestions.gps ?? media.gps ?? null}
+              onChange={(v) => updateDraft(v)}
+            />
+          )}
 
           {/* Tags */}
           <TagPicker

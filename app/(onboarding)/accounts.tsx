@@ -18,7 +18,9 @@ const THUMBS_PER_ACCOUNT = 3;
 
 export default function OnboardingAccountsScreen() {
   const theme = useTheme();
-  const { user, reload } = useAuth();
+  const { user, profile, reload } = useAuth();
+  // Under-18s are shown no people suggestions (Ofcom ICU F1.2); the server returns none.
+  const minor = profile?.age_band === 'minor';
   const uid = user?.id;
 
   const [accounts, setAccounts] = useState<SuggestedAccount[]>([]);
@@ -166,8 +168,9 @@ export default function OnboardingAccountsScreen() {
         </View>
       ) : accounts.length === 0 ? (
         <FormMessage tone="info">
-          No suggestions yet — as more people post with your tags, they&apos;ll show up here. You
-          can skip this for now.
+          {minor
+            ? 'To find friends, search for their name or username once you’re in.'
+            : 'No suggestions yet — as more people post with your tags, they’ll show up here. You can skip this for now.'}
         </FormMessage>
       ) : (
         <View style={styles.list}>

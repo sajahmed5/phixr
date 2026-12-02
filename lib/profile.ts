@@ -22,6 +22,12 @@ export type ProfileOverview = {
   cover_color?: string | null;
   cover_position?: number | null;
   verified?: boolean;
+  /** An adult looking at an under-18 who hasn't accepted them: name and photo only, and no
+   *  Follow button (counts and bio come back empty). */
+  shielded?: boolean;
+  /** An under-18 looking at an adult who doesn't follow them: offer "Invite to follow you". */
+  can_invite?: boolean;
+  invite_pending?: boolean;
 };
 
 export type GridPost = {
@@ -141,8 +147,33 @@ export async function followUser(target: { id: string }): Promise<'pending' | 'a
     .insert({ follower_id: uid, followee_id: target.id, status: 'pending' })
     .select('status')
     .single();
-  if (error && error.code !== '23505') throw error;
+  if (error && error.code !== '23505') {
+    if (error.message?.includes('teen_follow')) throw new Error('Adults can’t follow under-18s.');
+    throw error;
+  }
   return ((data as { status?: string } | null)?.status as 'pending' | 'accepted') ?? 'pending';
+}
+
+/** An under-18 invites an adult to follow them (adults can't ask to follow under-18s). */
+export async function inviteToFollow(userId: string): Promise<'sent' | 'following'> {
+  const { data, error } = await supabase.rpc('invite_to_follow', { _user: userId });
+  if (error) throw error;
+  return data as 'sent' | 'following';
+}
+
+export async function cancelFollowInvite(userId: string): Promise<void> {
+  const { error } = await supabase.rpc('cancel_follow_invite', { _user: userId });
+  if (error) throw error;
+}
+
+/** The adult's answer to an under-18's invite. Accepting makes them a follower. */
+export async function respondToFollowInvite(inviterId: string, accept: boolean): Promise<boolean> {
+  const { data, error } = await supabase.rpc('respond_to_follow_invite', {
+    _inviter: inviterId,
+    _accept: accept,
+  });
+  if (error) throw error;
+  return data === true;
 }
 
 /** Require new followers to be approved, even when the profile is public. */
