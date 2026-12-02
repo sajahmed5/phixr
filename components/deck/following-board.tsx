@@ -40,7 +40,7 @@ const NONE: string[] = [];
 /** Two taps closer together than this are a double tap (a like), not an open. */
 const DOUBLE_TAP_MS = 250;
 /** This much of a tile must still be on screen to keep its sound. */
-const HEARD = 0.3;
+const HEARD = 0.5;
 
 const clampRatio = (r: number) => Math.min(MAX_RATIO, Math.max(MIN_RATIO, r));
 
