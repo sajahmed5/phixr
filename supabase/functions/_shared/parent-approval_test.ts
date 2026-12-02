@@ -47,3 +47,11 @@ Deno.test('a decision is read carefully', () => {
   assertEquals(bad?.dob, null);
   assertEquals(bad?.confirmed, false);
 });
+
+Deno.test('a joining request is worded as joining, not going public', () => {
+  const join = parentEmail({ childName: 'Maya', childHandle: 'maya', link: 'https://joinphixr.com/parent?t=x', purpose: 'join' });
+  assert(join.subject.includes('join Phixr'));
+  assert(join.text.includes('have a Phixr account'));
+  const pub = parentEmail({ childName: 'Maya', childHandle: 'maya', link: 'https://joinphixr.com/parent?t=x' });
+  assert(pub.subject.includes('public'));
+});

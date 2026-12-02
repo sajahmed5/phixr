@@ -29,24 +29,33 @@ const escapeHtml = (s: string) =>
   s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
 /** The email to the parent. The teen's name is their own words, so it's escaped in the HTML. */
-export function parentEmail(o: { childName: string; childHandle: string; link: string }) {
+export function parentEmail(o: { childName: string; childHandle: string; link: string; purpose?: 'public' | 'join' }) {
   const who = `${o.childName} (@${o.childHandle})`;
-  const subject = 'Your child asked to make their Phixr account public';
+  const join = o.purpose === 'join';
+  const subject = join ? 'Your child asked to join Phixr' : 'Your child asked to make their Phixr account public';
+  const why = join
+    ? [
+        'Where your child lives, a parent or guardian needs to agree before they can use Phixr.',
+        'Until you do, their account is hidden and they can’t post or message. Teen accounts are',
+        'private by default, and adults can’t message them.',
+      ]
+    : [
+        'Where your child lives, Phixr accounts at their age stay private unless a parent or guardian',
+        'agrees. If you agree, people who don’t follow them will be able to see their posts. Adults',
+        'still can’t message them.',
+      ];
   const text = [
-    `${who} has asked you to let their Phixr account be public.`,
+    join ? `${who} has asked you to let them have a Phixr account.` : `${who} has asked you to let their Phixr account be public.`,
     '',
-    'Where your child lives, Phixr accounts at their age stay private unless a parent or guardian',
-    'agrees. If you agree, people who don’t follow them will be able to see their posts. Adults',
-    'still can’t message them.',
+    ...why,
     '',
     `To allow or decline, open this link (it works for 7 days): ${o.link}`,
     '',
     'You can change your mind at any time with the same link.',
     'If you don’t know who this is, you can ignore this email.',
   ].join('\n');
-  const html = `<p>${escapeHtml(who)} has asked you to let their Phixr account be public.</p>
-<p>Where your child lives, Phixr accounts at their age stay private unless a parent or guardian agrees.
-If you agree, people who don’t follow them will be able to see their posts. Adults still can’t message them.</p>
+  const html = `<p>${escapeHtml(who)} has asked you to let ${join ? 'them have a Phixr account' : 'their Phixr account be public'}.</p>
+<p>${why.join(' ')}</p>
 <p><a href="${escapeHtml(o.link)}">Allow or decline</a> (the link works for 7 days).</p>
 <p>You can change your mind at any time with the same link. If you don’t know who this is, you can
 ignore this email.</p>`;

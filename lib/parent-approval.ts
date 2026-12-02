@@ -46,22 +46,25 @@ export async function getMyParentApproval(): Promise<MyParentApproval | null> {
   return ((data as MyParentApproval[] | null) ?? [])[0] ?? null;
 }
 
-/** Ask a parent who has a Phixr account. */
-export async function askParentAccount(handle: string): Promise<void> {
-  const { error } = await supabase.rpc('request_parent_approval', { _parent_handle: handle });
+export type ApprovalPurpose = 'public' | 'join';
+
+/** Ask a parent who has a Phixr account: to go public, or (a waiting account) to join. */
+export async function askParentAccount(handle: string, purpose: ApprovalPurpose = 'public'): Promise<void> {
+  const { error } = await supabase.rpc('request_parent_approval', { _parent_handle: handle, _purpose: purpose });
   if (error) throw error;
 }
 
 /** Ask a parent by email. The link goes only to their inbox. */
-export async function askParentEmail(email: string): Promise<void> {
+export async function askParentEmail(email: string, purpose: ApprovalPurpose = 'public'): Promise<void> {
   const { data, error } = await supabase.functions.invoke('parent-approval', {
-    body: { action: 'request', email },
+    body: { action: 'request', email, purpose },
   });
   if (error) {
     // The function's own words are in the response body.
     const ctx = (error as { context?: Response }).context;
     const body = ctx ? await ctx.json().catch(() => null) : null;
-    throw new Error((body as { error?: string } | null)?.error ?? 'Couldn’t send the email.');
+    const why = (body as { error?: string } | null)?.error ?? 'Couldn’t send the email.';
+    throw new Error(why.charAt(0).toUpperCase() + why.slice(1));
   }
   if ((data as { error?: string } | null)?.error) throw new Error((data as { error: string }).error);
 }
@@ -80,6 +83,7 @@ export type ParentRequest = {
   child_name: string;
   child_avatar_url: string | null;
   expired: boolean;
+  purpose: ApprovalPurpose;
 };
 
 export async function getParentRequest(id: string): Promise<ParentRequest | null> {
@@ -110,6 +114,9 @@ export type TeenApproval = {
   child_name: string;
   child_avatar_url: string | null;
   decided_at: string;
+  purpose: ApprovalPurpose;
+  /** 'withdrawn' here means a joined account the parent paused. */
+  status: 'approved' | 'withdrawn';
 };
 
 export async function getMyTeenApprovals(): Promise<TeenApproval[]> {
@@ -132,6 +139,7 @@ export type EmailLinkView = {
   child_handle: string;
   child_name: string;
   child_avatar_url: string | null;
+  purpose: ApprovalPurpose;
 };
 
 async function callLink<T>(body: Record<string, unknown>): Promise<T> {
@@ -152,3 +160,28 @@ export const decideEmailLink = (
 ) => callLink<{ result: 'approved' | 'declined' | 'closed' }>({ action: 'decide', token, ...d });
 
 export const withdrawEmailLink = (token: string) => callLink<{ ok: boolean }>({ action: 'withdraw', token });
+
+export const deleteChildByLink = (token: string) => callLink<{ ok: boolean }>({ action: 'delete', token });
+
+/** A parent signed in to Phixr deletes the child account they were asked to agree to. */
+export const deleteChildAccount = (approvalId: string) =>
+  callLink<{ ok: boolean }>({ action: 'delete', approval_id: approvalId });
+
+// ---- The waiting screen ----
+
+export type JoinStatus = {
+  waiting: boolean;
+  paused?: boolean;
+  account_only?: boolean;
+  delete_after?: string;
+  status?: 'pending' | 'approved' | 'declined' | 'withdrawn' | 'cancelled' | null;
+  route?: 'account' | 'email' | null;
+  parent_handle?: string | null;
+  asked_at?: string | null;
+};
+
+export async function getMyJoinStatus(): Promise<JoinStatus> {
+  const { data, error } = await supabase.rpc('my_join_status');
+  if (error) throw error;
+  return (data ?? { waiting: false }) as JoinStatus;
+}

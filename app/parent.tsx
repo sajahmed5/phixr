@@ -16,6 +16,7 @@ import {
   decideEmailLink,
   RELATIONS,
   viewEmailLink,
+  deleteChildByLink,
   withdrawEmailLink,
   type EmailLinkView,
   type Relation,
@@ -65,7 +66,9 @@ export default function ParentApprovalPage() {
   }, [load]);
 
   const dob = (() => {
-    const d = Number(day), m = Number(month), y = Number(year);
+    const d = Number(day),
+      m = Number(month),
+      y = Number(year);
     if (!d || !m || !y || year.length !== 4 || m > 12 || d > 31) return null;
     return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
   })();
@@ -82,12 +85,23 @@ export default function ParentApprovalPage() {
     }
     setBusy(true);
     try {
-      const { result } = await decideEmailLink(token, { approve, name, relation, email, dob, confirmed });
+      const { result } = await decideEmailLink(token, {
+        approve,
+        name,
+        relation,
+        email,
+        dob,
+        confirmed,
+      });
       setDone(
         result === 'approved'
-          ? `Done. ${view?.child_name ? `${view.child_name}’s` : 'Their'} account is now public to other under-18s. You can withdraw this at any time from the same link.`
+          ? join
+            ? `Done. ${view?.child_name ? `${view.child_name}’s` : 'Their'} account is now active, private by default. You can pause or delete it at any time from the same link.`
+            : `Done. ${view?.child_name ? `${view.child_name}’s` : 'Their'} account is now public. You can withdraw this at any time from the same link.`
           : result === 'declined'
-            ? 'Done. Their account stays private. We’ve let them know.'
+            ? join
+              ? 'Done. Their account stays hidden, and we’ve let them know.'
+              : 'Done. Their account stays private. We’ve let them know.'
             : 'This request has already been answered or has expired.',
       );
       await load();
@@ -103,7 +117,13 @@ export default function ParentApprovalPage() {
     setBusy(true);
     try {
       const { ok } = await withdrawEmailLink(token);
-      setDone(ok ? 'Approval withdrawn. Their account is private again, and we’ve let them know.' : 'There was no approval to withdraw.');
+      setDone(
+        !ok
+          ? 'There was no approval to withdraw.'
+          : join
+            ? 'Their account is paused: nobody can see it until a parent agrees again. We’ve let them know.'
+            : 'Approval withdrawn. Their account is private again, and we’ve let them know.',
+      );
       await load();
     } catch (e) {
       setError(cap(e instanceof Error ? e.message : 'Something went wrong. Try again.'));
@@ -112,6 +132,27 @@ export default function ParentApprovalPage() {
     }
   }
 
+  async function deleteChild() {
+    if (busy) return;
+    if (
+      typeof window !== 'undefined' &&
+      !window.confirm('Delete their account and everything in it? This can’t be undone.')
+    )
+      return;
+    setBusy(true);
+    try {
+      await deleteChildByLink(token);
+      setDone('Their account and everything in it has been deleted.');
+      setView(null);
+      setLoadError('This account has been deleted.');
+    } catch (e) {
+      setError(cap(e instanceof Error ? e.message : 'Something went wrong. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const join = view?.purpose === 'join';
   const who = view ? `${view.child_name} (@${view.child_handle})` : '';
 
   return (
@@ -128,9 +169,13 @@ export default function ParentApprovalPage() {
               <Avatar uri={view.child_avatar_url} name={view.child_name} size={64} />
               <ThemedText type="subtitle" style={styles.center}>
                 {view.status === 'approved'
-                  ? `${who} has a public account`
+                  ? join
+                    ? `${who} has a Phixr account`
+                    : `${who} has a public account`
                   : view.status === 'pending' && !view.expired
-                    ? `${who} wants a public account`
+                    ? join
+                      ? `${who} wants a Phixr account`
+                      : `${who} wants a public account`
                     : who}
               </ThemedText>
             </View>
@@ -140,16 +185,26 @@ export default function ParentApprovalPage() {
             {view.status === 'pending' && !view.expired ? (
               <>
                 <ThemedText themeColor="textSecondary">
-                  Where your child lives, Phixr accounts at their age stay private unless a parent or
-                  guardian agrees. If you allow it, people who don’t follow them will be able to see
-                  their posts. Adults still can’t message them. You can change your mind at any time
-                  with this same link.
+                  {join
+                    ? 'Where your child lives, a parent or guardian needs to agree before they can use Phixr. Until you do, their account is hidden. Teen accounts start private, and adults can’t message them. You can pause or delete their account at any time with this same link.'
+                    : 'Where your child lives, Phixr accounts at their age stay private unless a parent or guardian agrees. If you allow it, people who don’t follow them will be able to see their posts. Adults still can’t message them. You can change your mind at any time with this same link.'}
                 </ThemedText>
-                <TextField label="Your name" value={name} onChangeText={setName} autoComplete="name" maxLength={80} />
+                <TextField
+                  label="Your name"
+                  value={name}
+                  onChangeText={setName}
+                  autoComplete="name"
+                  maxLength={80}
+                />
                 <ThemedText type="smallBold">How are you related?</ThemedText>
                 <View style={styles.chips}>
                   {RELATIONS.map((r) => (
-                    <Chip key={r.value} label={r.label} selected={relation === r.value} onPress={() => setRelation(r.value)} />
+                    <Chip
+                      key={r.value}
+                      label={r.label}
+                      selected={relation === r.value}
+                      onPress={() => setRelation(r.value)}
+                    />
                   ))}
                 </View>
                 <TextField
@@ -163,43 +218,103 @@ export default function ParentApprovalPage() {
                 />
                 <ThemedText type="smallBold">Your date of birth</ThemedText>
                 <View style={styles.dob}>
-                  <TextField label="" placeholder="DD" value={day} onChangeText={setDay} keyboardType="number-pad" maxLength={2} style={styles.dobPart} />
-                  <TextField label="" placeholder="MM" value={month} onChangeText={setMonth} keyboardType="number-pad" maxLength={2} style={styles.dobPart} />
-                  <TextField label="" placeholder="YYYY" value={year} onChangeText={setYear} keyboardType="number-pad" maxLength={4} style={styles.dobYear} />
+                  <TextField
+                    label=""
+                    placeholder="DD"
+                    value={day}
+                    onChangeText={setDay}
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    style={styles.dobPart}
+                  />
+                  <TextField
+                    label=""
+                    placeholder="MM"
+                    value={month}
+                    onChangeText={setMonth}
+                    keyboardType="number-pad"
+                    maxLength={2}
+                    style={styles.dobPart}
+                  />
+                  <TextField
+                    label=""
+                    placeholder="YYYY"
+                    value={year}
+                    onChangeText={setYear}
+                    keyboardType="number-pad"
+                    maxLength={4}
+                    style={styles.dobYear}
+                  />
                 </View>
                 <Pressable
                   accessibilityRole="checkbox"
                   accessibilityState={{ checked: confirmed }}
                   onPress={() => setConfirmed((c) => !c)}
                   style={styles.tick}>
-                  <Ionicons name={confirmed ? 'checkbox' : 'square-outline'} size={22} color={confirmed ? BRAND.accent : theme.text} />
+                  <Ionicons
+                    name={confirmed ? 'checkbox' : 'square-outline'}
+                    size={22}
+                    color={confirmed ? BRAND.accent : theme.text}
+                  />
                   <ThemedText style={styles.tickText}>
                     I’m {view.child_name}’s parent or legal guardian, and I’m 18 or over.
+                    {join ? ' I agree to them having a Phixr account.' : ''}
                   </ThemedText>
                 </Pressable>
                 {error ? <FormMessage tone="error">{error}</FormMessage> : null}
                 <Button title="Allow" onPress={() => decide(true)} loading={busy} />
-                <Button title="Don’t allow" variant="secondary" onPress={() => decide(false)} disabled={busy} />
+                <Button
+                  title="Don’t allow"
+                  variant="secondary"
+                  onPress={() => decide(false)}
+                  disabled={busy}
+                />
               </>
             ) : view.status === 'approved' ? (
               <>
                 <ThemedText themeColor="textSecondary">
-                  You allowed this. If you change your mind, withdraw it and their account goes back to
-                  private.
+                  {join
+                    ? 'You agreed to this account. Pausing it hides it until a parent agrees again; deleting removes it and everything in it.'
+                    : 'You allowed this. If you change your mind, withdraw it and their account goes back to private.'}
                 </ThemedText>
                 {error ? <FormMessage tone="error">{error}</FormMessage> : null}
-                <Button title="Withdraw approval" variant="secondary" onPress={withdraw} loading={busy} />
+                <Button
+                  title={join ? 'Pause their account' : 'Withdraw approval'}
+                  variant="secondary"
+                  onPress={withdraw}
+                  loading={busy}
+                />
+                {join ? (
+                  <Button
+                    title="Delete their account"
+                    variant="secondary"
+                    onPress={deleteChild}
+                    disabled={busy}
+                  />
+                ) : null}
               </>
             ) : done ? null : (
-              <FormMessage tone="info">
-                {view.expired
-                  ? 'This request has expired. They can send a new one from the app.'
-                  : view.status === 'declined'
-                    ? 'You didn’t allow this. Their account stays private.'
-                    : view.status === 'withdrawn'
-                      ? 'You withdrew this approval. Their account is private.'
-                      : 'This request was taken back.'}
-              </FormMessage>
+              <>
+                <FormMessage tone="info">
+                  {view.expired
+                    ? 'This request has expired. They can send a new one from the app.'
+                    : view.status === 'declined'
+                      ? 'You didn’t allow this. Their account stays private.'
+                      : view.status === 'withdrawn'
+                        ? join
+                          ? 'You paused their account. Nobody can see it until a parent agrees again.'
+                          : 'You withdrew this approval. Their account is private.'
+                        : 'This request was taken back.'}
+                </FormMessage>
+                {join && view.status === 'withdrawn' ? (
+                  <Button
+                    title="Delete their account"
+                    variant="secondary"
+                    onPress={deleteChild}
+                    disabled={busy}
+                  />
+                ) : null}
+              </>
             )}
           </>
         )}

@@ -301,12 +301,14 @@ export default function SettingsScreen() {
               onPress={() => router.push('/settings/teen-approvals')}
             />
           ) : null}
-          <ToggleRow
-            label="Share anonymous usage data"
-            sublabel="Helps improve Phixr. Never your identity, and never which posts you swipe."
-            value={shareUsage}
-            onValueChange={toggleUsage}
-          />
+          {teenRules?.no_tracking ? null : (
+            <ToggleRow
+              label="Share anonymous usage data"
+              sublabel="Helps improve Phixr. Never your identity, and never which posts you swipe."
+              value={shareUsage}
+              onValueChange={toggleUsage}
+            />
+          )}
           <ToggleRow
             label="Hide my likes"
             sublabel="Creators won't see your name in their likers lists or notifications. Your likes still count in totals."

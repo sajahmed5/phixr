@@ -60,7 +60,8 @@ export default function NotificationsScreen() {
     if (n.type === 'follow_request') return router.push('/profile/requests');
     if (n.type === 'parent_request' && typeof n.payload.approval_id === 'string')
       return router.push(`/parent-request/${n.payload.approval_id}`);
-    if (n.type === 'parent_update') return router.push('/settings/parent-approval');
+    if (n.type === 'parent_update')
+      return router.push(n.payload.purpose === 'join' ? '/(tabs)' : '/settings/parent-approval');
     if (n.type === 'follow_invite' && n.actor_handle) {
       // An under-18 asked this adult to follow them (adults can't ask to follow under-18s).
       const handle = n.actor_handle;
@@ -330,10 +331,18 @@ function message(n: InboxNotification): string {
     case 'follow_invite':
       return 'invited you to follow them — tap to respond';
     case 'parent_request':
-      return 'asked you, as their parent, to let their account be public — tap to answer';
+      return n.payload.purpose === 'join'
+        ? 'asked you, as their parent, to agree to their Phixr account — tap to answer'
+        : 'asked you, as their parent, to let their account be public — tap to answer';
     case 'parent_update':
+      if (n.payload.purpose === 'join')
+        return n.payload.outcome === 'approved'
+          ? 'Your parent agreed — your account is ready'
+          : n.payload.outcome === 'declined'
+            ? 'Your parent didn’t agree to your account'
+            : 'Your parent paused your account';
       return n.payload.outcome === 'approved'
-        ? 'Your parent agreed — your account is now public to other under-18s'
+        ? 'Your parent agreed — your account is now public'
         : n.payload.outcome === 'declined'
           ? 'Your parent didn’t agree to a public account'
           : 'Your parent withdrew their approval, so your account is private again';

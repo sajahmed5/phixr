@@ -19,6 +19,7 @@ import { UploadBanner } from '@/components/upload-banner';
 import { TERMS_VERSION } from '@/constants/legal';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { analytics, track } from '@/lib/analytics';
+import { useMyTeenRules } from '@/lib/teen-rules';
 import { BRAND_FONT_ASSETS } from '@/lib/brand-font';
 // Side-effect import: starts listening for incoming links at launch (password reset).
 import '@/lib/incoming-link';
@@ -134,7 +135,7 @@ function takeOAuthReturn(): string | null {
   }
 }
 
-function useAuthGuard(status: AuthStatus, isMinor: boolean) {
+function useAuthGuard(status: AuthStatus, isMinor: boolean, awaitingParent: boolean) {
   const segments = useSegments();
   const router = useRouter();
 
@@ -175,6 +176,10 @@ function useAuthGuard(status: AuthStatus, isMinor: boolean) {
       if (!(inAuth && parts[1] === 'code')) router.replace('/(auth)/code');
     } else if (status === 'needsProfile') {
       if (!(inSignup && signupStep === 'identity')) router.replace('/(auth)/signup/identity');
+    } else if (awaitingParent && (status === 'onboarding' || status === 'ready')) {
+      // Where the law needs a parent to agree first, the account waits on one screen until
+      // they do (the server also blocks posting, following and messaging meanwhile).
+      if (parts[0] !== 'parent-join') router.replace('/parent-join');
     } else if (status === 'onboarding') {
       // Adults choose Personal or Business first; under-18s can't have a business account.
       if (!inOnboarding) router.replace(isMinor ? '/(onboarding)/tags' : '/(onboarding)/use');
@@ -184,7 +189,10 @@ function useAuthGuard(status: AuthStatus, isMinor: boolean) {
         router.replace((back ?? '/(tabs)') as '/(tabs)');
       }
     }
-  }, [status, segments, router, isMinor]);
+    if (!awaitingParent && parts[0] === 'parent-join' && (status === 'onboarding' || status === 'ready')) {
+      router.replace(status === 'ready' ? '/(tabs)' : isMinor ? '/(onboarding)/tags' : '/(onboarding)/use');
+    }
+  }, [status, segments, router, isMinor, awaitingParent]);
 }
 
 function RootNavigator() {
@@ -192,7 +200,7 @@ function RootNavigator() {
   const router = useRouter();
   const segments = useSegments();
   const resettingPassword = (segments as string[])[0] === 'reset-password';
-  useAuthGuard(status, profile?.age_band === 'minor');
+  useAuthGuard(status, profile?.age_band === 'minor', profile?.account_status === 'awaiting_parent');
   const tutorialShown = useRef(false);
   const termsShown = useRef(false);
   const countryShown = useRef<string | null>(null);
@@ -271,6 +279,14 @@ function RootNavigator() {
     void loadAutoplayPreference();
     void loadThemePreference();
   }, []);
+
+  // Where a teen's country bans tracking children (India: DPDP s.9(3)), usage analytics
+  // are switched off for them.
+  const teenRules = useMyTeenRules(user?.id, profile?.age_band === 'minor');
+  const noTracking = teenRules?.no_tracking === true;
+  useEffect(() => {
+    if (noTracking) void analytics.setOptOut(true);
+  }, [noTracking]);
 
   // Identify by user id ONLY once signed in; also set the Sentry user to just the id.
   // Reset both on sign-out so identities never bleed across accounts.
