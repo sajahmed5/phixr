@@ -22,7 +22,8 @@ holiday keeps the UK's rules; a visitor to the UK gets them while there; a VPN c
 - Teens and adults can't message each other.
 - No exact place (venue) on teen posts.
 
-Not built yet, also meant for everywhere: holding teens' notifications overnight (10pm–7am).
+- Teens' notifications wait overnight, 10pm–7am in their own time zone (security alerts still come
+  through; everything is in the bell). Covers the UK's planned midnight–6am curfew for 16–17s.
 
 ## The switches
 
@@ -76,6 +77,6 @@ country found requires it. The parent-approval feature stays ready for when one 
 ## Next to build
 
 1. ~~Parent-consent sign-up~~ — built (`20261202140000_parent_consent_signup`).
-2. Overnight notification hold for all teens.
+2. ~~Overnight notification hold for all teens~~ — built (`20261202150000_teen_overnight_hold`).
 3. Age checks for the countries that need them; a verified parent route for India (DigiLocker
    token or a provider's age check) to turn its email route back on.

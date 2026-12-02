@@ -47,6 +47,8 @@ export default function WellbeingScreen() {
   const [hideOthers, setHideOthers] = useState(false);
   const [hideMine, setHideMine] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Under-18s: notifications wait overnight in their own time (server-side, can't be turned off).
+  const [teenNight, setTeenNight] = useState<{ start: number; end: number }>({ start: 22, end: 7 });
 
   useEffect(() => {
     void (async () => {
@@ -54,6 +56,11 @@ export default function WellbeingScreen() {
         const [w, cs] = await Promise.all([getMyWellbeing(true), getClientSettings()]);
         const teen = Number((cs as Record<string, unknown>).teen_time_reminder_minutes) || 0;
         setTeenDefault(teen);
+        const c = cs as Record<string, unknown>;
+        setTeenNight({
+          start: Number(c.teen_quiet_start_hour ?? 22),
+          end: Number(c.teen_quiet_end_hour ?? 7),
+        });
         setReminder(w.time_reminder_minutes ? String(w.time_reminder_minutes) : '');
         setQuietOn(w.quiet_start_min != null && w.quiet_end_min != null);
         if (w.quiet_start_min != null) setQuietStart(toHHMM(w.quiet_start_min));
@@ -126,6 +133,15 @@ export default function WellbeingScreen() {
           keyboardType="number-pad"
         />
 
+        {isMinor ? (
+          <View style={styles.switchLabel}>
+            <ThemedText type="smallBold">Night-time</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {`Because you’re under 18, notifications wait from ${hourLabel(teenNight.start)} to ${hourLabel(teenNight.end)} your time. Security alerts still come through, and everything is in the bell in the morning.`}
+            </ThemedText>
+          </View>
+        ) : null}
+
         <View style={styles.switchRow}>
           <View style={styles.switchLabel}>
             <ThemedText type="smallBold">Quiet mode</ThemedText>
@@ -189,3 +205,10 @@ const styles = StyleSheet.create({
   timeRow: { flexDirection: 'row', gap: 10 },
   timeField: { flex: 1 },
 });
+
+/** 22 -> "10pm", 7 -> "7am". */
+function hourLabel(h: number): string {
+  const hour = ((Math.round(h) % 24) + 24) % 24;
+  const twelve = hour % 12 === 0 ? 12 : hour % 12;
+  return `${twelve}${hour < 12 ? 'am' : 'pm'}`;
+}

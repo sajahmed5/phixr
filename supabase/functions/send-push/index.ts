@@ -111,8 +111,11 @@ Deno.serve(withSentry('send-push', async (req) => {
   }
 
   // Part 14D: quiet mode — routine pushes hold during the user's quiet hours.
-  // Security alerts always go out.
+  // Under-18s: pushes also hold 10pm-7am in their own time (20261202150000).
+  // Security alerts always go out. The bell still gets everything.
   if (!SECURITY_TYPES.has(notif.type)) {
+    const { data: night } = await svc.rpc('_in_teen_night', { _uid: notif.user_id });
+    if (night === true) return json({ skipped: 'teen_night' });
     const { data: quiet } = await svc.rpc('_in_quiet_hours', { _uid: notif.user_id });
     if (quiet === true) return json({ skipped: 'quiet_hours' });
   }
