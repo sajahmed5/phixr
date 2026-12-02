@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { FormMessage } from '@/components/ui/form-message';
 import { BRAND } from '@/constants/config';
 import { track } from '@/lib/analytics';
+import { useAuth } from '@/lib/auth-context';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -22,6 +23,7 @@ const TYPES: EmailOtpType[] = ['signup', 'email', 'email_change', 'invite', 'mag
 
 export default function ConfirmEmailScreen() {
   const router = useRouter();
+  const { refreshEmailCheck } = useAuth();
   const { token_hash: tokenHash, type } = useLocalSearchParams<{ token_hash?: string; type?: string }>();
   const ran = useRef(false);
   const [state, setState] = useState<'working' | 'done' | 'half' | 'failed'>('working');
@@ -46,13 +48,21 @@ export default function ConfirmEmailScreen() {
         setState('half');
         return;
       }
+      // Phixr's own record (20261202070000): this login came from the email link, which is
+      // what confirm_my_email() needs to see before it ends the wait.
+      const { data: ok, error: checkError } = await supabase.rpc('confirm_my_email');
+      if (checkError || ok !== true) {
+        setState('failed');
+        return;
+      }
+      await refreshEmailCheck().catch(() => {});
       track('email_verified');
       setState('done');
       // The auth guard picks up the new session; nudge it along in case this screen is
       // the only one on the stack.
       setTimeout(() => router.replace('/(tabs)'), 600);
     })();
-  }, [tokenHash, type, router]);
+  }, [tokenHash, type, router, refreshEmailCheck]);
 
   if (state === 'failed') {
     return (
