@@ -12,6 +12,7 @@ import { AccountSwitcher } from '@/components/account-switcher';
 import { useAuth } from '@/lib/auth-context';
 import { useInboxBadgeUpdater } from '@/lib/inbox-badge';
 import { useNotifications } from '@/lib/notifications-provider';
+import { useTabPressGuard } from '@/lib/tab-press-guard';
 
 export default function TabsLayout() {
   const theme = useTheme();
@@ -24,10 +25,18 @@ export default function TabsLayout() {
   const { unread } = useNotifications();
   // Part 11: long-press the profile tab for the account switcher.
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  // A tab tapped while a page is still sliding away waits for the slide to finish
+  // (iPhone: switching mid-slide left every screen ignoring taps until a restart).
+  const holdTabPress = useTabPressGuard();
 
   return (
     <>
     <Tabs
+      screenListeners={({ navigation, route }) => ({
+        tabPress: (e) => {
+          if (holdTabPress(() => navigation.navigate(route.name))) e.preventDefault();
+        },
+      })}
       screenOptions={{
         tabBarActiveTintColor: BRAND.accent,
         tabBarInactiveTintColor: theme.textSecondary,
