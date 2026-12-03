@@ -1,4 +1,5 @@
 {
+  "installCommand": "npm ci",
   "buildCommand": "npx expo export --platform web && node scripts/patch-web-head.js && node scripts/install-landing.js",
   "outputDirectory": "dist",
   "framework": null,

@@ -144,6 +144,7 @@ export default function VerifyScreen() {
         title="Your request"
         subtitle={req.known_as}
         onBack={() => router.back()}
+        closeIcon
         footer={
           editable ? (
             <Button

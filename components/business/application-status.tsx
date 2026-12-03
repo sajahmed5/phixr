@@ -63,6 +63,7 @@ export function ApplicationStatusView({
       title="Your application"
       subtitle={a.trading_name}
       onBack={atSignup ? undefined : onExit}
+      closeIcon
       footer={
         editable || atSignup || a.status === 'approved' ? (
           <>

@@ -233,6 +233,13 @@ export default function RecordProofScreen() {
             </ThemedText>
           </View>
         ) : null}
+        {live && shots.length > 1 ? (
+          <View style={styles.stepBadge}>
+            <ThemedText type="smallBold" style={styles.numbersHint}>
+              Step {step + 1} of {shots.length}
+            </ThemedText>
+          </View>
+        ) : null}
       </View>
 
       <ScrollView style={styles.panel} contentContainerStyle={styles.panelContent}>
@@ -267,15 +274,13 @@ export default function RecordProofScreen() {
       </ScrollView>
 
       <View style={styles.actions}>
-        {live && step < shots.length - 1 ? (
-          <Button title={`Next step (${step + 2} of ${shots.length})`} onPress={() => setStep((n) => n + 1)} />
-        ) : null}
+        {/* One button that moves on: "Next step" until the last step, then "Finish". */}
         {live ? (
-          <Button
-            title="Finish"
-            variant={step < shots.length - 1 ? 'secondary' : undefined}
-            onPress={() => camera.current?.stopRecording()}
-          />
+          step < shots.length - 1 ? (
+            <Button title="Next step" onPress={() => setStep((n) => n + 1)} />
+          ) : (
+            <Button title="Finish" onPress={() => camera.current?.stopRecording()} />
+          )
         ) : stage === 'retry' ? (
           <Button title="Try sending again" onPress={send} />
         ) : stage === 'ready' || stage === 'starting' ? (
@@ -307,6 +312,15 @@ const styles = StyleSheet.create({
   },
   numbersHint: { color: '#fff' },
   numbersText: { color: BRAND.accent, letterSpacing: 2 },
+  stepBadge: {
+    position: 'absolute',
+    top: 12,
+    left: 12,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
   timer: {
     position: 'absolute',
     top: 12,

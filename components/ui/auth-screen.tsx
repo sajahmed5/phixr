@@ -23,6 +23,8 @@ type AuthScreenProps = {
   children: ReactNode;
   /** Show a back chevron top-left. */
   onBack?: () => void;
+  /** An X instead of the back chevron, for a page you're done with (e.g. a sent request). */
+  closeIcon?: boolean;
   /** Show the phixr lockup centered above the title (entry screens). */
   brand?: boolean;
   /** Sticky footer content (e.g. primary button + links). */
@@ -47,7 +49,7 @@ function useKeyboardVisible() {
 }
 
 /** Consistent scaffold for auth screens: safe area, keyboard avoidance, title block. */
-export function AuthScreen({ title, subtitle, children, onBack, brand, footer }: AuthScreenProps) {
+export function AuthScreen({ title, subtitle, children, onBack, closeIcon, brand, footer }: AuthScreenProps) {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
   // While typing, the footer scrolls with the form instead of sticking above the keyboard.
@@ -92,11 +94,11 @@ export function AuthScreen({ title, subtitle, children, onBack, brand, footer }:
             {onBack ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Go back"
+                accessibilityLabel={closeIcon ? 'Close' : 'Go back'}
                 onPress={onBack}
                 hitSlop={10}
                 style={styles.back}>
-                <Ionicons name="chevron-back" size={26} color={theme.text} />
+                <Ionicons name={closeIcon ? 'close' : 'chevron-back'} size={26} color={theme.text} />
               </Pressable>
             ) : null}
 

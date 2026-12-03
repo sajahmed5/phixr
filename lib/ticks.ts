@@ -1,4 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 
 import { supabase } from '@/lib/supabase';
 
@@ -59,6 +60,25 @@ async function load(batch: string[]) {
     batch.forEach((h) => inFlight.delete(h));
   }
 }
+
+/**
+ * Check an account's tick again now, even if we asked recently — e.g. your own, each time
+ * your profile opens, so a tick just given (or taken away) shows without restarting.
+ * What's on screen stays until the answer comes back, so nothing flickers.
+ */
+export function recheckTick(handle: string | null | undefined) {
+  if (!handle) return;
+  const known = cache.get(handle);
+  if (known) known.at = 0;
+  ask(handle);
+}
+
+// Names stay on screen while the app is in the background, and a tick is only asked for
+// when a name appears. So on coming back, ask again for any on screen that are out of date.
+AppState.addEventListener('change', (s) => {
+  if (s !== 'active') return;
+  for (const handle of listeners.keys()) ask(handle);
+});
 
 /** The tick for an account, or null (also while it's being looked up). */
 export function useTick(handle: string | null | undefined): TickKind | null {

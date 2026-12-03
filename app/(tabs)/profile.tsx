@@ -41,6 +41,7 @@ import {
 } from '@/lib/profile';
 import { useOutbox } from '@/lib/outbox-provider';
 import { shareProfile } from '@/lib/share';
+import { recheckTick } from '@/lib/ticks';
 import { useVideoJobs } from '@/lib/use-video-jobs';
 
 type Tab = 'posts' | 'liked' | 'skipped' | 'saved';
@@ -144,12 +145,13 @@ export default function ProfileScreen() {
     useCallback(() => {
       void load();
       refreshProfile(); // points earned or spent elsewhere
+      recheckTick(handle); // a tick just given or taken away shows straight away
       if (tabRef.current === 'liked' || tabRef.current === 'skipped') void loadSwipes(tabRef.current);
       else if (tabRef.current === 'saved') {
         void getCollections().then(setCollections).catch(() => setCollections([]));
         void loadSaved(filterRef.current);
       }
-    }, [load, loadSwipes, loadSaved, refreshProfile]),
+    }, [load, loadSwipes, loadSaved, refreshProfile, handle]),
   );
 
   if (!overview) {

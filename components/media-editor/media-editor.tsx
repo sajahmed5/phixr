@@ -318,6 +318,27 @@ export function MediaEditor({
     [brushColor, brushSize, update],
   );
 
+  // The sticker tray's handle: drag it up for more stickers and down for fewer, or tap it.
+  // (It was only a tap before, so dragging it did nothing — camera-round test, 3 Dec.)
+  const stickerHandleGesture = useMemo(() => {
+    const slop = { top: 10, bottom: 10, left: 16, right: 16 };
+    const drag = Gesture.Pan()
+      .runOnJS(true)
+      .hitSlop(slop)
+      .activeOffsetY([-8, 8])
+      .onEnd((e) => {
+        if (e.translationY < -12 || e.velocityY < -300) setStickersExpanded(true);
+        else if (e.translationY > 12 || e.velocityY > 300) setStickersExpanded(false);
+      });
+    const tap = Gesture.Tap()
+      .runOnJS(true)
+      .hitSlop(slop)
+      .onEnd((_e, ok) => {
+        if (ok) setStickersExpanded((x) => !x);
+      });
+    return Gesture.Exclusive(drag, tap);
+  }, []);
+
   // --- drawing gesture (only mounted in draw mode) ---
   const drawGesture = useMemo(
     () =>
@@ -494,18 +515,22 @@ export function MediaEditor({
 
           {tool === 'sticker' ? (
             <View>
-              <Pressable
-                onPress={() => setStickersExpanded((e) => !e)}
-                hitSlop={8}
-                accessibilityRole="button"
-                accessibilityLabel={stickersExpanded ? 'Show fewer stickers' : 'Show more stickers'}
-                style={styles.stickerHandle}>
-                <Ionicons name="chevron-up" size={13} color={stickersExpanded ? '#666' : '#ddd'} />
-                <View style={styles.stickerHandleLine} />
-                <View style={styles.stickerHandleLine} />
-                <View style={styles.stickerHandleLine} />
-                <Ionicons name="chevron-down" size={13} color={stickersExpanded ? '#ddd' : '#666'} />
-              </Pressable>
+              <GestureDetector gesture={stickerHandleGesture}>
+                <View
+                  accessible
+                  accessibilityRole="button"
+                  accessibilityLabel={stickersExpanded ? 'Show fewer stickers' : 'Show more stickers'}
+                  accessibilityHint="Drag up or down, or tap"
+                  accessibilityActions={[{ name: 'activate' }]}
+                  onAccessibilityAction={() => setStickersExpanded((e) => !e)}
+                  style={styles.stickerHandle}>
+                  <Ionicons name="chevron-up" size={13} color={stickersExpanded ? '#666' : '#ddd'} />
+                  <View style={styles.stickerHandleLine} />
+                  <View style={styles.stickerHandleLine} />
+                  <View style={styles.stickerHandleLine} />
+                  <Ionicons name="chevron-down" size={13} color={stickersExpanded ? '#ddd' : '#666'} />
+                </View>
+              </GestureDetector>
               {/* Words / Icons / Doodles are Phixr's own; Emoji keeps the system set. */}
               <View style={styles.stickerTabs}>
                 {stickerTabs.map((t) => {
@@ -808,7 +833,7 @@ const styles = StyleSheet.create({
   stickerTabText: { color: '#bbb', fontSize: 13, fontWeight: '600' },
   stickerTabTextOn: { color: '#fff' },
   hidden: { display: 'none' },
-  stickerHandle: { alignSelf: 'center', alignItems: 'center', paddingTop: 6, paddingHorizontal: 24, gap: 2 },
+  stickerHandle: { alignSelf: 'center', alignItems: 'center', paddingTop: 6, paddingBottom: 4, paddingHorizontal: 32, gap: 2 },
   stickerHandleLine: { width: 22, height: 2, borderRadius: 1, backgroundColor: '#bbb' },
   stickerGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 6, paddingVertical: 6 },
   stickerCell: { width: '25%', height: 80, alignItems: 'center', justifyContent: 'center' },
