@@ -24,12 +24,16 @@ import { markInboxSeen } from '@/lib/inbox-badge';
 import { loadInbox, saveInbox } from '@/lib/message-cache';
 import { ownWords } from '@/lib/stories';
 import { useRefresh } from '@/lib/use-refresh';
-import { TAB_BAR_CLEARANCE, BRAND } from '@/constants/config';
+import { BRAND } from '@/constants/config';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppTextInput } from '@/components/ui/app-text';
 import { NameWithTick } from '@/components/ui/tick';
 
 export default function MessagesScreen() {
   const theme = useTheme();
+  // A page of its own now (no tab bar): keep the list and the new-message button above
+  // the home indicator.
+  const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const uid = user?.id;
   const [items, setItems] = useState<Conversation[]>([]);
@@ -184,7 +188,7 @@ export default function MessagesScreen() {
           onLayout={(e) => setListH(e.nativeEvent.layout.height)}
           onScrollBeginDrag={closeOpenRow}
           contentContainerStyle={[
-            { paddingBottom: TAB_BAR_CLEARANCE, flexGrow: 1 },
+            { paddingBottom: insets.bottom + 96, flexGrow: 1 },
             // Tall enough to scroll the archived row out of sight even with few chats.
             archivedRowShown && listH ? { minHeight: listH + ARCHIVED_ROW_H } : null,
           ]}
@@ -261,7 +265,7 @@ export default function MessagesScreen() {
 
       <Pressable
         onPress={() => router.push('/messages/new')}
-        style={[styles.fab, { backgroundColor: BRAND.accent, bottom: TAB_BAR_CLEARANCE }]}
+        style={[styles.fab, { backgroundColor: BRAND.accent, bottom: insets.bottom + 16 }]}
         accessibilityLabel="New message">
         <Ionicons name="create-outline" size={24} color="#fff" />
       </Pressable>

@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import { useState } from 'react';
 import { CameraTabButton } from '@/components/camera-tab-button';
-import { HeaderSearchButton } from '@/components/header-search-button';
+import { MessagesButton } from '@/components/messages-button';
 import { BRAND, TAB_BAR } from '@/constants/config';
 import { TAB_BAR_FILL } from '@/constants/theme';
 import { floatingTabBarStyle, HOME_TAB_BAR_FILL } from '@/lib/tab-bar-style';
@@ -10,15 +10,15 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 import { AccountSwitcher } from '@/components/account-switcher';
 import { useAuth } from '@/lib/auth-context';
-import { useInboxBadge, useInboxBadgeUpdater } from '@/lib/inbox-badge';
+import { useInboxBadgeUpdater } from '@/lib/inbox-badge';
 import { useNotifications } from '@/lib/notifications-provider';
 
 export default function TabsLayout() {
   const theme = useTheme();
   const scheme = useColorScheme();
   const { user } = useAuth();
+  // Keeps the unread count behind the Messages icon (top right) up to date.
   useInboxBadgeUpdater(user?.id);
-  const inboxBadge = useInboxBadge();
   // #28: notifications live under Profile (the bell is in its header), so the tab
   // mirrors the bell's actionable-only count.
   const { unread } = useNotifications();
@@ -65,7 +65,7 @@ export default function TabsLayout() {
           tabBarIcon: ({ color, size, focused }) => (
             <Ionicons name={focused ? 'people' : 'people-outline'} size={size} color={color} />
           ),
-          headerRight: () => <HeaderSearchButton />,
+          headerRight: () => <MessagesButton style={{ marginRight: 12 }} />,
         }}
       />
 
@@ -83,19 +83,15 @@ export default function TabsLayout() {
         }}
       />
 
-      {/* 4. Messages */}
+      {/* 4. Discover — Search and the map, Phixr's main draw (Saj, 3 December). It took
+          Messages' place; Messages is the icon top right on the main screens. */}
       <Tabs.Screen
-        name="messages"
+        name="discover"
         options={{
-          title: 'Messages',
-          tabBarBadge: inboxBadge > 0 ? inboxBadge : undefined,
-          tabBarBadgeStyle: { backgroundColor: BRAND.accent, color: BRAND.onAccent, fontSize: 11 },
+          title: 'Discover',
+          headerShown: false,
           tabBarIcon: ({ color, size, focused }) => (
-            <Ionicons
-              name={focused ? 'chatbubble' : 'chatbubble-outline'}
-              size={size}
-              color={color}
-            />
+            <Ionicons name={focused ? 'compass' : 'compass-outline'} size={size} color={color} />
           ),
         }}
       />
