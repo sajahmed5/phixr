@@ -37,7 +37,7 @@ export function VerifyEmailBanner({ topInset = 0 }: { topInset?: number }) {
         <ThemedText type="smallBold">Confirm your email</ThemedText>
       </View>
       <ThemedText type="small" themeColor="textSecondary">
-        {note ?? `Then you can post, message and add a photo. We sent a link to ${user?.email}.`}
+        {note ?? `Then you can post, message and add a photo. We sent a link to ${user?.email}. If it’s not in your inbox, check Junk or Spam.`}
       </ThemedText>
       <View style={styles.actions}>
         <Pressable onPress={again} disabled={resendIn > 0} hitSlop={8} accessibilityRole="button">

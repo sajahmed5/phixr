@@ -64,7 +64,7 @@ export default function ForgotPasswordScreen() {
       {error ? <FormMessage tone="error">{error}</FormMessage> : null}
       {sent ? (
         <FormMessage tone="success">
-          If an account exists for that address, a reset link is on its way. Check your inbox.
+          If an account exists for that address, a reset link is on its way. If it’s not in your inbox, check Junk or Spam.
         </FormMessage>
       ) : null}
 

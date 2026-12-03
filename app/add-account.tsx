@@ -149,7 +149,7 @@ export default function AddAccountScreen() {
         {resetSent ? (
           <FormMessage tone="success">
             If an account exists for that address, a reset link is on its way. Open it on this
-            phone to choose a new password.
+            phone to choose a new password. If it’s not in your inbox, check Junk or Spam.
           </FormMessage>
         ) : null}
         <Button
