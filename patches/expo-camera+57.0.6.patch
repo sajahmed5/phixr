@@ -99,15 +99,19 @@ index e199463..3897965 100644
          return PictureSize.allCases.map { $0.rawValue }
        }
 diff --git a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
-index 7a6568c..7c602fd 100644
+index 7a6568c..210fc3b 100644
 --- a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 +++ b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
-@@ -209,6 +209,35 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+@@ -209,6 +209,87 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
      }
    }
  
-+  /// Phixr patch (#98): tap to focus. Points focus and exposure at a spot (device
-+  /// coordinates, 0..1) and keeps them adjusting there as the scene moves.
++  /// Phixr patch (#98, fixed 3 Dec 2026): tap to focus. Each tap starts a fresh one-off
++  /// focus and exposure at the spot (device coordinates, 0..1). Re-setting continuous
++  /// autofocus didn't start a new scan, so a second tap often did nothing. Once the scene
++  /// changes (the phone moves), focus goes back to following the middle on its own.
++  private var subjectAreaObserver: NSObjectProtocol?
++
 +  func focus(at devicePoint: CGPoint) {
 +    guard let device = captureDeviceInput?.device else {
 +      return
@@ -118,18 +122,66 @@ index 7a6568c..7c602fd 100644
 +      defer { device.unlockForConfiguration() }
 +      if device.isFocusPointOfInterestSupported {
 +        device.focusPointOfInterest = devicePoint
-+        if device.isFocusModeSupported(.continuousAutoFocus) {
-+          device.focusMode = .continuousAutoFocus
-+        } else if device.isFocusModeSupported(.autoFocus) {
++        if device.isFocusModeSupported(.autoFocus) {
 +          device.focusMode = .autoFocus
++        } else if device.isFocusModeSupported(.continuousAutoFocus) {
++          device.focusMode = .continuousAutoFocus
 +        }
 +      }
 +      if device.isExposurePointOfInterestSupported {
 +        device.exposurePointOfInterest = devicePoint
-+        if device.isExposureModeSupported(.continuousAutoExposure) {
++        if device.isExposureModeSupported(.autoExpose) {
++          device.exposureMode = .autoExpose
++        } else if device.isExposureModeSupported(.continuousAutoExposure) {
 +          device.exposureMode = .continuousAutoExposure
 +        }
 +      }
++      device.isSubjectAreaChangeMonitoringEnabled = true
++    } catch {
++      log.info("\(#function): \(error.localizedDescription)")
++      return
++    }
++
++    if let old = subjectAreaObserver {
++      NotificationCenter.default.removeObserver(old)
++    }
++    subjectAreaObserver = NotificationCenter.default.addObserver(
++      forName: AVCaptureDevice.subjectAreaDidChangeNotification,
++      object: device,
++      queue: nil
++    ) { [weak self] _ in
++      guard let self, let queue = self.delegate?.sessionQueue else {
++        return
++      }
++      queue.async {
++        self.resumeAutoFocus(device)
++      }
++    }
++  }
++
++  /// Back to following the scene by itself, after a tap-to-focus.
++  private func resumeAutoFocus(_ device: AVCaptureDevice) {
++    if let old = subjectAreaObserver {
++      NotificationCenter.default.removeObserver(old)
++      subjectAreaObserver = nil
++    }
++    do {
++      try device.lockForConfiguration()
++      defer { device.unlockForConfiguration() }
++      let middle = CGPoint(x: 0.5, y: 0.5)
++      if device.isFocusPointOfInterestSupported {
++        device.focusPointOfInterest = middle
++      }
++      if device.isFocusModeSupported(.continuousAutoFocus) {
++        device.focusMode = .continuousAutoFocus
++      }
++      if device.isExposurePointOfInterestSupported {
++        device.exposurePointOfInterest = middle
++      }
++      if device.isExposureModeSupported(.continuousAutoExposure) {
++        device.exposureMode = .continuousAutoExposure
++      }
++      device.isSubjectAreaChangeMonitoringEnabled = false
 +    } catch {
 +      log.info("\(#function): \(error.localizedDescription)")
 +    }
@@ -138,6 +190,16 @@ index 7a6568c..7c602fd 100644
    func updateZoom() {
      guard let device = captureDeviceInput?.device, let delegate else {
        return
+@@ -323,6 +404,9 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+ 
+   deinit {
+     runtimeErrorTask?.cancel()
++    if let old = subjectAreaObserver {
++      NotificationCenter.default.removeObserver(old)
++    }
+   }
+ 
+   var currentPhotoOutput: AVCapturePhotoOutput? { photoOutput }
 diff --git a/node_modules/expo-camera/ios/Current/CameraView.swift b/node_modules/expo-camera/ios/Current/CameraView.swift
 index 4692d00..bb4f319 100644
 --- a/node_modules/expo-camera/ios/Current/CameraView.swift
