@@ -17,13 +17,14 @@ export function confirm(
   // Red confirm button by default (most confirms here guard a delete/block/leave).
   // Pass false for harmless confirms such as "Download".
   destructive = true,
+  cancelLabel = 'Cancel',
 ): Promise<boolean> {
   if (Platform.OS === 'web') {
     return Promise.resolve(typeof window !== 'undefined' && window.confirm(message ?? title));
   }
   return new Promise((resolve) => {
     Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+      { text: cancelLabel, style: 'cancel', onPress: () => resolve(false) },
       { text: confirmLabel, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
     ]);
   });

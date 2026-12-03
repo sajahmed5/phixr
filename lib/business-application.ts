@@ -124,6 +124,7 @@ export function applicationError(e: unknown): string {
   if (raw.includes('unknown country')) return 'Choose the country it’s registered in.';
   if (raw.includes('missing works')) return 'Choose how you work.';
   if (raw.includes('missing areas')) return 'Add at least one area you cover.';
+  if (raw.includes('missing video')) return 'Record a new live video first. One from before a decision doesn’t count.';
   if (raw.includes('nothing to submit')) return 'This application has already been sent.';
   if (raw.includes('too many messages')) return 'You’ve sent several messages today. Try again tomorrow.';
   if (raw.includes('about')) return `Keep what you do under ${MAX_ABOUT} letters.`;

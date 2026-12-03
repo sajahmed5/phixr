@@ -105,6 +105,10 @@ select is(public.save_business_application('{"trading_name":"A","registered_name
   '00-12345/A', 'Another country''s number is kept as it is');
 select throws_ok($$select public.save_business_application('{"country":"GB"}')$$, '23514', null,
   'It isn''t a UK number');
+-- A business application needs a live video before it's sent (20261203160000).
+insert into public.proof_files (user_id, subject, subject_id, kind, path, numbers, status)
+select business_id, 'company', id, 'video', business_id || '/country-test.mp4', '1 2 3 4 5', 'ready'
+  from public.business_applications where business_id = 'b8222222-2222-2222-2222-222222222222';
 select lives_ok($$select public.submit_business_application()$$, 'It can be sent');
 select throws_ok($$select public.record_register_check(
     (select id from public.business_applications where business_id = 'b8222222-2222-2222-2222-222222222222'),
