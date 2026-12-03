@@ -4,6 +4,7 @@
 //   dist/index.html  (Expo web app)  ->  dist/app.html
 //   web/landing/index.html           ->  dist/index.html   (Supabase URL + anon key filled in)
 //   web/landing/img/*                ->  dist/landing/img/*
+//   web/landing/promote.html         ->  dist/promote.html  (Promote on the map, Stripe)
 //
 // vercel.json then sends every other path that isn't a real file to /app.html, so
 // /login, /legal/..., /account-deletion, /reset-password, /auth/confirm, /u/..., /post/...
@@ -40,5 +41,13 @@ html = html
 fs.writeFileSync(path.join(dist, 'index.html'), html);
 
 fs.cpSync(path.join(landing, 'img'), path.join(dist, 'landing', 'img'), { recursive: true });
+
+// Promote on the map (3 December): businesses pay for a sponsored spot with Stripe at
+// /promote (vercel.json points /promote here). Same public URL + key as the landing page.
+let promote = fs.readFileSync(path.join(landing, 'promote.html'), 'utf8');
+promote = promote
+  .replace('__SUPABASE_URL__', env('SUPABASE_URL'))
+  .replace('__SUPABASE_ANON_KEY__', env('SUPABASE_ANON_KEY'));
+fs.writeFileSync(path.join(dist, 'promote.html'), promote);
 
 console.log('[install-landing] landing page at /, web app moved to /app.html');

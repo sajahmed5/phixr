@@ -63,6 +63,12 @@ const SECTIONS: { title: string; tools: Tool[] }[] = [
         href: '/business/places',
       },
       {
+        icon: 'megaphone-outline',
+        label: 'Promote on the map',
+        hint: 'Show as Sponsored to people near your place',
+        href: '/business/promote',
+      },
+      {
         icon: 'time-outline',
         label: 'Hours, links & offers',
         hint: 'What customers see on your profile',

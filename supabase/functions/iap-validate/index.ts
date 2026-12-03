@@ -9,6 +9,12 @@
 //
 // Products (consumables, build 8): six impression packages, same IDs in both
 // stores — phixr.boost.{mini,basic,standard,premium,business,maximum}.
+//
+// Promote on the map (3 December): four area products, one week each, bought with a
+// quantity of 1-4 weeks — phixr.sponsor.{area1,area5,area10,area25}. The app first makes a
+// pending order (create_sponsor_order); here we check the receipt is for that order's
+// area and number of weeks, then fulfil_sponsor_order puts the spot live (once per
+// store transaction).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
 import { withSentry } from '../_shared/sentry.ts';
@@ -32,12 +38,22 @@ const PRODUCT_IMPRESSIONS: Record<string, number> = {
   'phixr.boost.maximum': 50000,
 };
 
+/** Map sponsorship products: store product id -> area in miles (one week each). */
+const SPONSOR_PRODUCTS: Record<string, number> = {
+  'phixr.sponsor.area1': 1,
+  'phixr.sponsor.area5': 5,
+  'phixr.sponsor.area10': 10,
+  'phixr.sponsor.area25': 25,
+};
+
 type Body = {
   platform: 'apple' | 'google';
   productId: string;
   /** Apple: the base64 app receipt. Google: the purchase token. */
   receipt: string;
-  boost: {
+  /** Map sponsorship: the pending order this purchase pays for. */
+  sponsor?: { order_id: string };
+  boost?: {
     post_id: string;
     age_bands?: string[];
     region_label?: string | null;
@@ -70,6 +86,7 @@ async function verifyApple(receipt: string, productId: string) {
     configured: true as const,
     ok: true as const,
     transactionId: String(txn.transaction_id),
+    quantity: Number(txn.quantity ?? 1) || 1,
     raw: { environment: res.environment, purchase_date_ms: txn.purchase_date_ms },
   };
 }
@@ -123,6 +140,7 @@ async function verifyGoogle(purchaseToken: string, productId: string) {
     configured: true as const,
     ok: true as const,
     transactionId: String(res.orderId ?? purchaseToken),
+    quantity: Number(res.quantity ?? 1) || 1,
     raw: { purchaseTimeMillis: res.purchaseTimeMillis, acknowledged: res.acknowledgementState },
   };
 }
@@ -142,10 +160,45 @@ Deno.serve(
     const uid = userData.user.id;
 
     const body = (await req.json().catch(() => null)) as Body | null;
-    const impressions = body ? PRODUCT_IMPRESSIONS[body.productId] : undefined;
-    if (!body || !body.receipt || !body.boost?.post_id || !impressions || !['apple', 'google'].includes(body.platform)) {
+    if (!body || !body.receipt || !['apple', 'google'].includes(body.platform)) {
       return json({ error: 'bad_request' }, 400);
     }
+
+    // --- Map sponsorship --------------------------------------------------------------
+    const area = SPONSOR_PRODUCTS[body.productId];
+    if (area) {
+      if (!body.sponsor?.order_id) return json({ error: 'bad_request' }, 400);
+      const { data: order } = await svc
+        .from('sponsor_orders')
+        .select('id, business_id, radius_miles, weeks, provider, status, sponsored_id')
+        .eq('id', body.sponsor.order_id)
+        .maybeSingle();
+      if (!order || order.business_id !== uid || order.provider !== body.platform) {
+        return json({ error: 'order_not_found' }, 404);
+      }
+      if (order.radius_miles !== area) return json({ error: 'wrong_product' }, 422);
+      const v =
+        body.platform === 'apple'
+          ? await verifyApple(body.receipt, body.productId)
+          : await verifyGoogle(body.receipt, body.productId);
+      if (!v.configured) return json({ error: 'iap_not_configured' }, 503);
+      if (!v.ok) return json({ error: 'receipt_invalid', detail: v.detail }, 402);
+      const { data: sponsoredId, error } = await svc.rpc('fulfil_sponsor_order', {
+        _order_id: order.id,
+        _provider_ref: `${body.platform}:${v.transactionId}`,
+        _paid_amount_pence: null, // the store's price; it reports it separately
+        _weeks_paid: v.quantity,
+      });
+      if (error) {
+        const used = /unique|already paid/.test(error.message);
+        return json({ error: used ? 'already_redeemed' : 'sponsor_failed', detail: error.message }, used ? 409 : 422);
+      }
+      return json({ sponsored_id: sponsoredId });
+    }
+
+    // --- Boost --------------------------------------------------------------------------
+    const impressions = PRODUCT_IMPRESSIONS[body.productId];
+    if (!body.boost?.post_id || !impressions) return json({ error: 'bad_request' }, 400);
 
     const verdict =
       body.platform === 'apple'

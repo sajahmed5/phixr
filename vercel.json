@@ -9,5 +9,8 @@
       "headers": [{ "key": "Content-Type", "value": "application/json" }]
     }
   ],
-  "rewrites": [{ "source": "/((?!\\.well-known/).*)", "destination": "/app.html" }]
+  "rewrites": [
+    { "source": "/promote", "destination": "/promote.html" },
+    { "source": "/((?!\\.well-known/).*)", "destination": "/app.html" }
+  ]
 }

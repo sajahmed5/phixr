@@ -328,6 +328,18 @@ export default function DiscoverScreen() {
   // #90: the Local map opens with nothing typed too — browse the area, most popular
   // places first. Recents only stand in for the grid.
   const mapOpen = mode === 'local' && localView === 'map';
+  // Promote on the map: while browsing the map with nothing typed, one bought spot near
+  // you shows (labelled Sponsored). Typing a search swaps in that search's spots instead.
+  useEffect(() => {
+    if (!mapOpen || !noQuery) return;
+    let alive = true;
+    void getSponsoredResults('').then((rows) => {
+      if (alive) setSponsored(rows);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [mapOpen, noQuery, frameNonce]);
   const searching = active || query.length > 0 || chips.length > 0;
   const showRecents = searching && noQuery && !mapOpen && mode !== 'tags' && recents.length > 0;
 
