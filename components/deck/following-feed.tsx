@@ -106,6 +106,13 @@ export function FollowingFeed() {
   // Done was tapped: an empty feed shows its message, not the list again, until the tab is left.
   const dismissed = useRef(false);
   const navigation = useNavigation();
+  // The header button and a second tap on the Following tab both close the list again
+  // (report 125: it could only be left with Done). Read through a ref by the header.
+  const discoverRef = useRef(discover);
+  useEffect(() => {
+    discoverRef.current = discover;
+  }, [discover]);
+  const toggleRef = useRef<() => void>(() => {});
   useLayoutEffect(() => {
     navigation.setOptions({
       headerRight: () => (
@@ -115,7 +122,7 @@ export function FollowingFeed() {
               accessibilityRole="button"
               accessibilityLabel="Find people to follow"
               hitSlop={8}
-              onPress={() => setDiscover('more')}
+              onPress={() => toggleRef.current()}
               style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
               <Ionicons name="person-add-outline" size={22} color={theme.text} />
             </Pressable>
@@ -225,6 +232,17 @@ export function FollowingFeed() {
     void refresh();
   }, [refresh]);
   const findPeople = useCallback(() => setDiscover('more'), []);
+  useEffect(() => {
+    toggleRef.current = () => (discoverRef.current ? doneDiscovering() : setDiscover('more'));
+  }, [doneDiscovering]);
+  useEffect(() => {
+    const unsubscribe = (
+      navigation as unknown as { addListener: (e: 'tabPress', cb: () => void) => () => void }
+    ).addListener('tabPress', () => {
+      if (navigation.isFocused() && discoverRef.current) doneDiscovering();
+    });
+    return unsubscribe;
+  }, [navigation, doneDiscovering]);
 
   const loadMore = useCallback(async () => {
     if (loadingMore || atEnd || !cards || cards.length === 0) return;

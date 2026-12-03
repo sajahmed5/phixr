@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, Stack, useFocusEffect } from 'expo-router';
+import { usePreventRemove } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -61,7 +62,9 @@ import {
 } from '@/lib/search';
 import { LocalMap } from '@/components/search/local-map';
 import { AppTextInput } from '@/components/ui/app-text';
+import { LikedBadge } from '@/components/ui/liked-badge';
 import { NameWithTick } from '@/components/ui/tick';
+import { useMyLikes } from '@/lib/my-likes';
 
 const MODES: { key: SearchMode; label: string }[] = [
   { key: 'worldwide', label: 'Worldwide' },
@@ -312,6 +315,10 @@ export default function SearchScreen() {
     Keyboard.dismiss();
   };
 
+  // While typing, back (the arrow, a swipe or Android's button) closes the search and
+  // stays on Discover, like Cancel. It used to leave the page altogether (report 126).
+  usePreventRemove(searching, () => cancelSearch());
+
   return (
     <ThemedView style={{ flex: 1 }}>
       <Stack.Screen options={{ title: '' }} />
@@ -372,11 +379,15 @@ export default function SearchScreen() {
       {/* Mode toggles */}
       <View style={styles.toggles}>
         {MODES.map((m) => {
-          const active = m.key === mode;
+          // The map is Local's other view; its own chip makes it easy to find (report 129).
+          const active = m.key === mode && !(m.key === 'local' && localView === 'map');
           return (
             <Pressable
               key={m.key}
-              onPress={() => setMode(m.key)}
+              onPress={() => {
+                setMode(m.key);
+                if (m.key === 'local') setLocalView('grid');
+              }}
               style={[
                 styles.toggle,
                 { borderColor: theme.border },
@@ -388,6 +399,24 @@ export default function SearchScreen() {
             </Pressable>
           );
         })}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ selected: mapOpen }}
+          onPress={() => {
+            setMode('local');
+            setLocalView('map');
+          }}
+          style={[
+            styles.toggle,
+            styles.mapToggle,
+            { borderColor: theme.border },
+            mapOpen && { backgroundColor: BRAND.accent, borderColor: BRAND.accent },
+          ]}>
+          <Ionicons name="map-outline" size={13} color={mapOpen ? '#fff' : theme.textSecondary} />
+          <ThemedText type="small" style={{ color: mapOpen ? '#fff' : theme.textSecondary, fontWeight: '700' }}>
+            Map
+          </ThemedText>
+        </Pressable>
       </View>
 
       {/* Local relocation bar */}
@@ -910,6 +939,8 @@ function PostsGrid({
   loadingMore: boolean;
   bottomInset: number;
 }) {
+  // Posts you've already liked get a small orange heart (report 116).
+  const liked = useMyLikes(data.map((p) => p.id));
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const cell = Math.floor((width - GRID_PAD * 2) / 3);
@@ -1066,6 +1097,7 @@ function PostsGrid({
               <Ionicons name="play" size={12} color="#fff" />
             </View>
           ) : null}
+          {liked.has(item.id) ? <LikedBadge /> : null}
           {item.location_label ? (
             <View style={styles.gridLocBadge}>
               <Ionicons name="location" size={8} color="#fff" />
@@ -1229,6 +1261,7 @@ function DiscoverGrid({
   const [near, setNear] = useState<DeckCard[]>([]);
   const [popular, setPopular] = useState<DeckCard[] | null>(null);
   const [nearFailed, setNearFailed] = useState(false);
+  const liked = useMyLikes([...near, ...(popular ?? [])].map((p) => p.id));
   // #110: interest bubbles above Trending.
   const [interests, setInterests] = useState<ExploreInterest[]>([]);
   // On focus, so coming back from editing them shows the change.
@@ -1301,6 +1334,7 @@ function DiscoverGrid({
           <Ionicons name="play" size={12} color="#fff" />
         </View>
       ) : null}
+      {liked.has(item.id) ? <LikedBadge /> : null}
     </Pressable>
   );
   const heading = (icon: 'trending-up' | 'flame-outline', text: string) => (
