@@ -28,6 +28,8 @@ export type ProfileOverview = {
   /** An under-18 looking at an adult who doesn't follow them: offer "Invite to follow you". */
   can_invite?: boolean;
   invite_pending?: boolean;
+  /** False when a share link to this profile wouldn't open (e.g. a UK teen). */
+  can_share?: boolean;
 };
 
 export type GridPost = {

@@ -11,20 +11,12 @@ export type SharePerson = { id: string; handle: string; display_name: string; av
 
 /** People I follow + my existing conversations, for the in-app share picker. */
 export async function getShareTargets(): Promise<{ conversations: Conversation[]; people: SharePerson[] }> {
-  const { data: u } = await supabase.auth.getUser();
-  const me = u.user?.id;
-  const [conversations, followRows] = await Promise.all([
+  // Only people you could actually message (20261203100000): teens and adults never.
+  const [conversations, { data }] = await Promise.all([
     getConversations(),
-    me
-      ? supabase.from('follows').select('followee_id').eq('follower_id', me).eq('status', 'accepted')
-      : Promise.resolve({ data: [] as { followee_id: string }[] }),
+    supabase.rpc('messageable_follows'),
   ]);
-  const ids = (followRows.data ?? []).map((r) => r.followee_id);
-  let people: SharePerson[] = [];
-  if (ids.length) {
-    const { data } = await supabase.from('profiles').select('id, handle, display_name, avatar_url').in('id', ids);
-    people = (data ?? []) as SharePerson[];
-  }
+  const people = (data ?? []) as SharePerson[];
   return { conversations, people };
 }
 

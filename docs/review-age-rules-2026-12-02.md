@@ -41,3 +41,17 @@ named places are never offered to teens anywhere (areas only); the likers list k
 who liked, but never under-18s (rule 1 exception recorded in AGENTS.md). 7 (time zone) is accepted as
 low risk. 6: `_teen_rule` is no longer callable by signed-in users; `_teen_shielded_from` must stay
 callable because the posts read rule uses it. 8: age group and status removed from the staged lock.
+
+## Found on the iPhone (country test accounts, 2–3 December) — fixed in 20261203100000_teen_test_fixes
+
+- "X liked your post" could name an under-18 (the likers list didn't). Now it never does.
+- The new-message and share lists offered teens to adults. Now they only offer people you can message.
+- An adult's ⋯ menu offered "Share profile" for a UK teen (the link wouldn't open). Now hidden.
+- A teen saw an adult's post count including a sensitive post hidden from them. Now left out.
+- A UK teen trying to change country was told to "check your connection". The screen now shows the
+  country as fixed, with "contact support".
+- The waiting-for-parent screen kept the previous account's "We've asked…" after switching accounts.
+- A teen accepting a follower was told "if you follow each other you can message" — wrong for adults.
+
+Decided by Saj: a teen's comment on a public post stays visible to everyone, as on Instagram (test 359).
+Still open: outside the UK, teens are shown adults in "People to follow".

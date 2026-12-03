@@ -29,6 +29,13 @@ import { deleteAccount } from '@/lib/profile';
  * post, follow or message until they do. Unanswered for 14 days, it's deleted.
  */
 export default function ParentJoinScreen() {
+  // A fresh screen for each account, so switching between two waiting accounts never
+  // shows one's request on the other.
+  const { session } = useAuth();
+  return <WaitingForParent key={session?.user.id ?? 'none'} />;
+}
+
+function WaitingForParent() {
   const theme = useTheme();
   const { reload, signOut } = useAuth();
   const [info, setInfo] = useState<JoinStatus | null>(null);

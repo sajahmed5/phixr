@@ -39,7 +39,7 @@ export default function RequestsScreen() {
       const handle = rows?.find((r) => r.follower_id === followerId)?.handle;
       const ok = await confirm(
         'Accept this follower?',
-        `${handle ? `@${handle}` : 'They'} will see your posts and stories, and if you follow each other you can message. You can remove a follower, block or report them at any time from their profile.`,
+        `${handle ? `@${handle}` : 'They'} will see your posts and stories. Adults can never message you. You can remove a follower, block or report them at any time from their profile.`,
         'Accept',
       );
       if (!ok) return;
