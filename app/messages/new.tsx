@@ -9,7 +9,7 @@ import { BRAND } from '@/constants/config';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useTheme } from '@/hooks/use-theme';
-import { createGroup, startDirect } from '@/lib/messages';
+import { createGroup, messagingErrorText, startDirect } from '@/lib/messages';
 import { getShareTargets, type SharePerson } from '@/lib/share';
 import { searchAccounts } from '@/lib/search';
 import { AppTextInput } from '@/components/ui/app-text';
@@ -64,7 +64,7 @@ export default function NewMessageScreen() {
       router.replace({ pathname: '/conversation/[id]', params: { id: cid } });
     } catch (e) {
       setBusy(false);
-      Alert.alert('Messages', e instanceof Error && e.message.includes('not_allowed') ? "You can't message this account." : 'Could not start the conversation.');
+      Alert.alert('Messages', messagingErrorText(e, 'Could not start the conversation.'));
     }
   }, [busy]);
 
@@ -80,7 +80,15 @@ export default function NewMessageScreen() {
       router.replace({ pathname: '/conversation/[id]', params: { id: cid } });
     } catch (e) {
       setBusy(false);
-      Alert.alert('Messages', e instanceof Error && e.message.includes('not_allowed') ? 'Some members can’t be added (age or block restrictions).' : 'Could not create the group.');
+      Alert.alert(
+        'Messages',
+        (e as { message?: string } | null)?.message?.includes('teen_messages')
+          ? 'Under-18s can only be added by people they follow and who follow them back.'
+          : messagingErrorText(e, 'Could not create the group.').replace(
+              'You can’t message this account.',
+              'Some members can’t be added (age or block restrictions).',
+            ),
+      );
     }
   }, [busy, selected, groupName]);
 

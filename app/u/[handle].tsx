@@ -19,9 +19,11 @@ import { confirm, notify } from '@/lib/confirm';
 import { ACCOUNT_REPORT_REASONS, confirmReported } from '@/lib/reports';
 import {
   blockUser,
+  cancelFollowInvite,
   followUser,
   getProfileOverview,
   getProfilePosts,
+  inviteToFollow,
   muteUser,
   reportUser,
   unblockUser,
@@ -97,13 +99,39 @@ export default function PublicProfileScreen() {
       if (wasFollowing) await unfollowUser(overview.id);
       else await followUser(overview);
       await load();
-    } catch {
+    } catch (e) {
       // Without this the rejection was swallowed and the button simply did nothing —
       // which is exactly how a rejected follow insert looked to reporters (#8).
       notify(
         wasFollowing ? 'Couldn’t unfollow' : 'Couldn’t follow',
-        'Something went wrong. Please try again.',
+        e instanceof Error && e.message.startsWith('Adults')
+          ? e.message
+          : 'Something went wrong. Please try again.',
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Under-18s can't be followed by adults, so they invite the adults they want instead.
+  async function onInvitePress() {
+    if (!overview || busy) return;
+    setBusy(true);
+    try {
+      if (overview.invite_pending) {
+        await cancelFollowInvite(overview.id);
+      } else {
+        const ok = await confirm(
+          'Invite to follow you',
+          `@${overview.handle} will be asked to follow you. If they accept, they’ll see your posts and stories. You can remove a follower or block them at any time.`,
+          'Send invite',
+        );
+        if (!ok) return;
+        await inviteToFollow(overview.id);
+      }
+      await load();
+    } catch {
+      notify('Couldn’t send the invite', 'Something went wrong. Please try again.');
     } finally {
       setBusy(false);
     }
@@ -175,18 +203,6 @@ export default function PublicProfileScreen() {
       category={category}
       profile={overview}
       topInset={topInset}
-      onPressFollowers={() =>
-        router.push({
-          pathname: '/connections',
-          params: { userId: overview.id, type: 'followers', title: overview.handle },
-        })
-      }
-      onPressFollowing={() =>
-        router.push({
-          pathname: '/connections',
-          params: { userId: overview.id, type: 'following', title: overview.handle },
-        })
-      }
       action={
         overview.is_self ? (
           <Button
@@ -196,13 +212,24 @@ export default function PublicProfileScreen() {
           />
         ) : (
           <View style={styles.actionRow}>
-            <Button
-              title={followLabel}
-              variant={overview.follow_status ? 'secondary' : 'primary'}
-              onPress={onFollowPress}
-              loading={busy}
-              style={styles.followBtn}
-            />
+            {overview.shielded ? null : (
+              <Button
+                title={followLabel}
+                variant={overview.follow_status ? 'secondary' : 'primary'}
+                onPress={onFollowPress}
+                loading={busy}
+                style={styles.followBtn}
+              />
+            )}
+            {overview.can_invite ? (
+              <Button
+                title={overview.invite_pending ? 'Invite sent' : 'Invite to follow you'}
+                variant="secondary"
+                onPress={onInvitePress}
+                loading={busy}
+                style={styles.followBtn}
+              />
+            ) : null}
             <Pressable
               onPress={openOverflow}
               accessibilityLabel="More options"
@@ -237,6 +264,9 @@ export default function PublicProfileScreen() {
         onRetry={load}
         header={header}
         locked={overview.locked}
+        lockedNote={
+          overview.shielded ? 'Only people they’ve accepted can see their posts.' : undefined
+        }
         onPressPost={(p) => router.push(`/post/${p.id}`)}
       />
 
@@ -248,14 +278,18 @@ export default function PublicProfileScreen() {
           overview.is_blocked
             ? [{ label: 'Unblock', onPress: unblockFlow }]
             : [
-                {
-                  label: 'Share profile',
-                  onPress: () => {
-                    void import('@/lib/share').then(({ shareProfile }) =>
-                      shareProfile(overview.handle, overview.display_name),
-                    );
-                  },
-                },
+                ...(overview.can_share === false
+                  ? []
+                  : [
+                      {
+                        label: 'Share profile',
+                        onPress: () => {
+                          void import('@/lib/share').then(({ shareProfile }) =>
+                            shareProfile(overview.handle, overview.display_name),
+                          );
+                        },
+                      },
+                    ]),
                 { label: 'Report', onPress: () => setReportOpen(true) },
                 { label: overview.is_muting ? 'Unmute' : 'Mute', onPress: toggleMute },
                 { label: 'Block', destructive: true, onPress: blockFlow },

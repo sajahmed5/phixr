@@ -209,6 +209,28 @@ export async function findPlaces(lat: number, lon: number, query?: string): Prom
 }
 
 /**
+ * Towns and areas matching a search ("Didsbury, Manchester"), labelled at town level only —
+ * never a street or postcode. The only kind of location an under-18 can add to a post.
+ * Never fails the picker.
+ */
+export async function findAreas(query: string): Promise<NearbyPlace[]> {
+  const { data, error } = await supabase.functions.invoke('places', { body: { action: 'areas', query } });
+  if (error) return [];
+  return (((data as { areas?: unknown[] })?.areas ?? []) as { label?: string; lat?: number; lon?: number }[])
+    .filter((a) => a.label && a.lat != null && a.lon != null)
+    .map((a) => ({
+      name: a.label as string,
+      address: null,
+      lat: a.lat as number,
+      lon: a.lon as number,
+      distanceM: null,
+      provider: null,
+      provider_place_id: null,
+      category: 'locality',
+    }));
+}
+
+/**
  * Places Google and Apple don't list, added by a business and approved by Phixr. With no
  * `query`, those close by; with one, by name anywhere. Never fails the picker.
  */

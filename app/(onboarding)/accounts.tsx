@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { FormMessage } from '@/components/ui/form-message';
 import { track } from '@/lib/analytics';
 import { useAuth } from '@/lib/auth-context';
+import { useMyTeenRules } from '@/lib/teen-rules';
 import { signMediaPaths } from '@/lib/media';
 import { followUser } from '@/lib/profile';
 import { supabase } from '@/lib/supabase';
@@ -18,7 +19,10 @@ const THUMBS_PER_ACCOUNT = 3;
 
 export default function OnboardingAccountsScreen() {
   const theme = useTheme();
-  const { user, reload } = useAuth();
+  const { user, profile, reload } = useAuth();
+  // Where a teen's country switches suggestions off (UK: Ofcom ICU F1.2), the server returns none.
+  const teenRules = useMyTeenRules(user?.id, profile?.age_band === 'minor');
+  const minor = teenRules?.no_suggestions === true;
   const uid = user?.id;
 
   const [accounts, setAccounts] = useState<SuggestedAccount[]>([]);
@@ -166,8 +170,9 @@ export default function OnboardingAccountsScreen() {
         </View>
       ) : accounts.length === 0 ? (
         <FormMessage tone="info">
-          No suggestions yet — as more people post with your tags, they&apos;ll show up here. You
-          can skip this for now.
+          {minor
+            ? 'To find friends, search for their name or username once you’re in.'
+            : 'No suggestions yet — as more people post with your tags, they’ll show up here. You can skip this for now.'}
         </FormMessage>
       ) : (
         <View style={styles.list}>

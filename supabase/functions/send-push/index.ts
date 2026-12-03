@@ -30,6 +30,9 @@ const CATEGORY: Record<string, string | null> = {
   new_follower: 'follows',
   follow_accepted: 'follows',
   follow_request: 'requests',
+  follow_invite: 'requests',
+  parent_request: 'requests',
+  parent_update: 'requests',
   reach_milestone: 'reach',
   message: 'messages',
   schedule_update: 'posts',
@@ -108,8 +111,11 @@ Deno.serve(withSentry('send-push', async (req) => {
   }
 
   // Part 14D: quiet mode — routine pushes hold during the user's quiet hours.
-  // Security alerts always go out.
+  // Under-18s: pushes also hold 10pm-7am in their own time (20261202150000).
+  // Security alerts always go out. The bell still gets everything.
   if (!SECURITY_TYPES.has(notif.type)) {
+    const { data: night } = await svc.rpc('_in_teen_night', { _uid: notif.user_id });
+    if (night === true) return json({ skipped: 'teen_night' });
     const { data: quiet } = await svc.rpc('_in_quiet_hours', { _uid: notif.user_id });
     if (quiet === true) return json({ skipped: 'quiet_hours' });
   }
@@ -205,6 +211,27 @@ function compose(n: Notification, actor: string): { title: string; body: string 
   switch (n.type) {
     case 'new_follower': return { title: 'New follower', body: `${at} started following you` };
     case 'follow_request': return { title: 'Follow request', body: `${at} wants to follow you` };
+    case 'follow_invite': return { title: 'Follow invite', body: `${at} invited you to follow them` };
+    case 'parent_request': return {
+      title: 'Parent approval',
+      body: n.payload.purpose === 'join'
+        ? `${at} asked you to agree to their Phixr account`
+        : `${at} asked you to let their account be public`,
+    };
+    case 'parent_update': return {
+      title: 'Parent approval',
+      body: n.payload.purpose === 'join'
+        ? n.payload.outcome === 'approved'
+          ? 'Your parent agreed — your account is ready'
+          : n.payload.outcome === 'declined'
+            ? 'Your parent didn’t agree to your account'
+            : 'Your parent paused your account'
+        : n.payload.outcome === 'approved'
+          ? 'Your parent agreed — your account is now public'
+          : n.payload.outcome === 'declined'
+            ? 'Your parent didn’t agree to a public account'
+            : 'Your parent withdrew their approval, so your account is private again',
+    };
     case 'follow_accepted': return { title: 'Request accepted', body: `${at} accepted your follow request` };
     case 'comment': return { title: 'New comment', body: n.count > 1 ? `${n.count} new comments on your post` : `${at} commented on your post` };
     case 'reply': return { title: 'New reply', body: n.count > 1 ? `${n.count} new replies to your comment` : `${at} replied to your comment` };

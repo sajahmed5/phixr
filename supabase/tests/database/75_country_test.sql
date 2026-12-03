@@ -35,7 +35,7 @@ $$;
 -- The lowest age
 -- ---------------------------------------------------------------------------
 select is((select min_age from public.country_rules where code = 'AU'), 16::smallint, 'Australia is 16');
-select is((select min_age from public.country_rules where code = 'GB'), 13::smallint, 'The UK is 13');
+select is((select min_age from public.country_rules where code = 'GB'), 16::smallint, 'The UK is 16 (under-16 ban)');
 
 select pg_temp.seen('GB');
 select throws_ok(pg_temp.join_at_15('AU'), '23514', 'Account holders must be at least 16 years old',
@@ -45,11 +45,11 @@ select throws_ok(pg_temp.join_at_15('GB'), '23514', 'Account holders must be at 
   'Saying another country doesn''t get round the one they seem to be in');
 select is(public.country_check('GB') ->> 'min_age', '16', 'The app is told the stricter age');
 select throws_ok(pg_temp.join_at_15('ZZ'), null, null, 'An unknown country is refused');
-select pg_temp.seen('GB');
+select pg_temp.seen('TH');
 select throws_ok($$insert into public.profiles (id, handle, display_name, date_of_birth, country, us_state)
   values ('a8111111-1111-1111-1111-111111111111', 'country_teen', 'Teen', '1990-01-01', 'GB', 'CA')$$,
   '23514', null, 'A US state only goes with the US');
-select lives_ok(pg_temp.join_at_15('GB'), 'Fifteen can join in the UK');
+select lives_ok(pg_temp.join_at_15('TH'), 'Fifteen can join in Thailand');
 -- Old app versions don't send a country.
 select lives_ok($$insert into public.profiles (id, handle, display_name, date_of_birth)
   values ('b8222222-2222-2222-2222-222222222222', 'country_adult', 'Adult', '1990-01-01')$$,
@@ -68,7 +68,7 @@ select throws_ok('select * from public.account_country_changes', '42501', null, 
 select throws_ok('select * from public.business_register_checks', '42501', null, 'So is what staff found');
 select throws_ok('select * from public.place_presence', '42501', null, 'So is who was where');
 select throws_ok('select * from public.country_rules', '42501', null, 'The rules aren''t listed');
-select is((public.get_my_profile()).country, 'GB', 'You can read your own');
+select is((public.get_my_profile()).country, 'TH', 'You can read your own');
 
 -- ---------------------------------------------------------------------------
 -- The signs
@@ -78,7 +78,7 @@ reset role;
 select is((select gps from public.account_country_checks where user_id = 'a8111111-1111-1111-1111-111111111111'),
   null, 'Location is never kept for an under-18');
 select is((select internet from public.account_country_checks where user_id = 'a8111111-1111-1111-1111-111111111111'),
-  'GB', 'The connection''s country is');
+  'TH', 'The connection''s country is');
 
 select pg_temp.be('b8222222-2222-2222-2222-222222222222');
 select public.set_my_country('GB');

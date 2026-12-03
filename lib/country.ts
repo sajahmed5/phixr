@@ -52,6 +52,7 @@ export function countryError(e: unknown): string {
   const raw = e && typeof e === 'object' && 'message' in e ? String(e.message) : '';
   if (raw.includes('changed too often')) return 'You’ve changed this a few times lately. Try again next month.';
   if (raw.includes('choose a state')) return 'Choose your state.';
+  if (raw.includes('under-18s can')) return 'Under-18s can’t change their country. If you’ve moved, contact support.';
   return 'Couldn’t save that. Check your connection and try again.';
 }
 
@@ -85,4 +86,17 @@ export async function noteMyCountry(userId: string, adult: boolean): Promise<str
   await AsyncStorage.setItem(key, today).catch(() => {});
   const ask = (data as { ask: string | null } | null)?.ask ?? null;
   return isCountry(ask) ? ask : null;
+}
+
+/**
+ * The phone's time zone, so night-time rules use the person's own clock (under-18s'
+ * notifications wait 10pm-7am; everyone's quiet hours). Sent when it changes.
+ */
+export async function syncMyTimezone(userId: string): Promise<void> {
+  const tz = Localization.getCalendars()[0]?.timeZone ?? null;
+  if (!tz) return;
+  const key = `tz-sent:${userId}`;
+  if ((await AsyncStorage.getItem(key).catch(() => null)) === tz) return;
+  const { error } = await supabase.rpc('set_my_timezone', { _tz: tz });
+  if (!error) await AsyncStorage.setItem(key, tz).catch(() => {});
 }

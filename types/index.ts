@@ -45,7 +45,8 @@ export type Profile = {
   country?: string | null;
   us_state?: string | null;
   /** Moderation state (client-read only; written by admins). */
-  account_status: 'active' | 'suspended' | 'banned' | 'frozen';
+  /** 'awaiting_parent': a parent must agree before the account can be used (20261202140000). */
+  account_status: 'active' | 'suspended' | 'banned' | 'frozen' | 'awaiting_parent';
   status_reason: string | null;
   created_at: string;
   updated_at: string;

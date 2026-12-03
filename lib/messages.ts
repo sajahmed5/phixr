@@ -104,6 +104,15 @@ export async function resolveMessageMedia(msgs: Message[]): Promise<Message[]> {
 }
 
 // ---- mutations --------------------------------------------------------------
+/** Words for a chat that can't be started: under-18s message only people they follow and
+ *  who follow them back (Ofcom ICU F1.4); under-18s and adults never message each other. */
+export function messagingErrorText(e: unknown, fallback: string): string {
+  const msg = (e as { message?: string } | null)?.message ?? '';
+  if (msg.includes('teen_messages')) return 'You can message them once you follow each other.';
+  if (msg.includes('not_allowed') || msg.includes('age_gate')) return 'You can’t message this account.';
+  return fallback;
+}
+
 export async function startDirect(otherId: string): Promise<string> {
   const { data, error } = await supabase.rpc('start_direct', { _other: otherId });
   if (error) throw error;

@@ -19,11 +19,13 @@
 // claim places without naming a provider (it defaults to 'google'), so flip
 // PLACES_PROVIDER to 'apple' only once those builds are retired. `attach`
 // takes the provider the client names. Keys stay SERVER-SIDE.
-// We store the public venue, never the caller's raw GPS. Venue tagging is
-// refused for minors (also a DB trigger backstop).
+// We store the public venue, never the caller's raw GPS. Under-18s may tag a
+// place too (20261203120000): adults never see their posts on place pages or
+// the map, and the app makes a teen search by name (never their position).
 // ============================================================================
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 
+import { areaLabel, GOOGLE_AREA_TYPES, type StructuredAddress, uniqueByLabel } from '../_shared/area-label.ts';
 import { reportError, withSentry } from '../_shared/sentry.ts';
 
 const GOOGLE_KEY = Deno.env.get('GOOGLE_PLACES_API_KEY') ?? '';
@@ -104,6 +106,8 @@ type AppleResult = {
   displayMapRegion?: { northLatitude?: number; southLatitude?: number; eastLongitude?: number; westLongitude?: number };
   formattedAddressLines?: string[];
   poiCategory?: string;
+  structuredAddress?: StructuredAddress;
+  country?: string;
 };
 
 // Apple's poiCategory is PascalCase ("NationalPark"); the DB's category groups
@@ -282,6 +286,35 @@ async function googleGeocode(query: string, limit: number): Promise<{ label: str
       return { label: [name, addr].filter(Boolean).join(' · '), lat: loc.latitude ?? null, lon: loc.longitude ?? null };
     })
     .filter((p: { lat: number | null; lon: number | null }) => p.lat != null && p.lon != null);
+}
+
+type Area = { label: string; lat: number; lon: number };
+
+/** Towns and areas matching a search, labelled at town level only (never a street). */
+async function appleAreas(query: string, limit: number): Promise<Area[]> {
+  const j = await appleGet('/v1/search', { q: query, resultTypeFilter: 'Address' });
+  return uniqueByLabel(
+    appleResults(j)
+      .filter((r) => r.coordinate?.latitude != null && r.coordinate?.longitude != null)
+      .map((r) => ({ label: areaLabel(r.structuredAddress, r.country), lat: r.coordinate!.latitude!, lon: r.coordinate!.longitude! }))
+      .filter((a): a is Area => !!a.label),
+  ).slice(0, limit);
+}
+
+async function googleAreas(query: string, limit: number): Promise<Area[]> {
+  const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': GOOGLE_KEY, 'X-Goog-FieldMask': 'places.formattedAddress,places.location,places.types' },
+    body: JSON.stringify({ textQuery: query, maxResultCount: 10 }),
+  });
+  if (!res.ok) throw new Error(`areas ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const j = await res.json();
+  const rows = ((j.places ?? []) as { formattedAddress?: string; location?: { latitude?: number; longitude?: number }; types?: string[] }[])
+    // Only results that are themselves areas, so the address is area-level too.
+    .filter((p) => (p.types ?? []).some((t) => GOOGLE_AREA_TYPES.has(t)))
+    .filter((p) => p.formattedAddress && p.location?.latitude != null && p.location?.longitude != null)
+    .map((p) => ({ label: p.formattedAddress!, lat: p.location!.latitude!, lon: p.location!.longitude! }));
+  return uniqueByLabel(rows).slice(0, limit);
 }
 
 async function googleDetails(placeId: string): Promise<Candidate | null> {
@@ -487,6 +520,13 @@ Deno.serve(withSentry('places', async (req) => {
       return json({ venues: venues.filter((v) => v.provider_place_id && v.name) });
     }
 
+    if (body.action === 'areas') {
+      // Towns and areas for a post's location (under-18s may only pick one of these).
+      if (!body.query || typeof body.query !== 'string') return json({ error: 'query_required' }, 400);
+      const limit = Math.min(Math.max(body.limit ?? 6, 1), 10);
+      return json({ areas: PROVIDER === 'apple' ? await appleAreas(body.query, limit) : await googleAreas(body.query, limit) });
+    }
+
     if (body.action === 'geocode') {
       if (!body.query || typeof body.query !== 'string') return json({ error: 'query_required' }, 400);
       const limit = Math.min(Math.max(body.limit ?? 8, 1), 12);
@@ -498,11 +538,9 @@ Deno.serve(withSentry('places', async (req) => {
       const provider = body.provider === 'google' || body.provider === 'apple' ? body.provider : PROVIDER;
       if (!postId || !provider_place_id) return json({ error: 'missing_fields' }, 400);
 
-      // ownership + minor gate (server-side)
+      // ownership (server-side)
       const { data: post } = await svc.from('posts').select('user_id').eq('id', postId).maybeSingle();
       if (!post || post.user_id !== uid) return json({ error: 'not_your_post' }, 403);
-      const { data: prof } = await svc.from('profiles').select('age_band').eq('id', uid).maybeSingle();
-      if (prof?.age_band === 'minor') return json({ error: 'not_available', message: 'Place tagging isn’t available on your account.' }, 403);
 
       // authoritative details (server-side key), never the client's word for it
       const details = provider === 'apple'
@@ -528,9 +566,8 @@ Deno.serve(withSentry('places', async (req) => {
       const { provider_place_id } = body;
       const provider = body.provider === 'google' || body.provider === 'apple' ? body.provider : PROVIDER;
       if (!provider_place_id || typeof provider_place_id !== 'string') return json({ error: 'missing_fields' }, 400);
-      const { data: prof } = await svc.from('profiles').select('age_band, account_status').eq('id', uid).maybeSingle();
+      const { data: prof } = await svc.from('profiles').select('account_status').eq('id', uid).maybeSingle();
       if (prof?.account_status !== 'active') return json({ error: 'not_available' }, 403);
-      if (prof.age_band === 'minor') return json({ error: 'not_available', message: 'Place tagging isn’t available on your account.' }, 403);
 
       // authoritative details (server-side key), never the client's word for it
       const details = provider === 'apple'

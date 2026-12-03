@@ -759,6 +759,7 @@ function AccountRow({ account, onOpen }: { account: AccountHit; onOpen: (a: Acco
   const [status, setStatus] = useState(account.follow_status);
   const [busy, setBusy] = useState(false);
   const label = status === 'accepted' ? 'Following' : status === 'pending' ? 'Requested' : account.is_private ? 'Request' : 'Follow';
+  const shielded = account.follower_count === null;
   const filled = status === null;
 
   const toggle = async () => {
@@ -771,9 +772,12 @@ function AccountRow({ account, onOpen }: { account: AccountHit; onOpen: (a: Acco
         await unfollowAccount(account.id);
         setStatus(null);
       }
-    } catch {
+    } catch (e) {
       setStatus(prev);
-      notify('Couldn’t update follow', 'Try again.');
+      notify(
+        'Couldn’t update follow',
+        e instanceof Error && e.message.startsWith('Adults') ? e.message : 'Try again.',
+      );
     } finally {
       setBusy(false);
     }
@@ -795,20 +799,26 @@ function AccountRow({ account, onOpen }: { account: AccountHit; onOpen: (a: Acco
           </ThemedText>
         </NameWithTick>
         <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-          @{account.handle} · {account.follower_count} {account.follower_count === 1 ? 'follower' : 'followers'}
+          {shielded
+            ? `@${account.handle}`
+            : `@${account.handle} · ${account.follower_count} ${account.follower_count === 1 ? 'follower' : 'followers'}`}
         </ThemedText>
       </View>
-      <Pressable
-        onPress={toggle}
-        disabled={busy}
-        style={[
-          styles.followBtn,
-          filled ? { backgroundColor: BRAND.accent, borderColor: BRAND.accent } : { borderColor: theme.border },
-        ]}>
-        <ThemedText type="small" style={{ color: filled ? '#fff' : theme.text, fontWeight: '700' }}>
-          {label}
-        </ThemedText>
-      </Pressable>
+      {/* An under-18 this adult can't see (UK rules): no count and no Follow button. The
+          server sends no follower count for them. */}
+      {shielded && status === null ? null : (
+        <Pressable
+          onPress={toggle}
+          disabled={busy}
+          style={[
+            styles.followBtn,
+            filled ? { backgroundColor: BRAND.accent, borderColor: BRAND.accent } : { borderColor: theme.border },
+          ]}>
+          <ThemedText type="small" style={{ color: filled ? '#fff' : theme.text, fontWeight: '700' }}>
+            {label}
+          </ThemedText>
+        </Pressable>
+      )}
     </Pressable>
   );
 }

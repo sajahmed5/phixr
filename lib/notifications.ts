@@ -34,7 +34,10 @@ export type NotificationType =
   | 'new_login'
   | 'backup_code_attempts'
   | 'creator_digest'
-  | 'video_update';
+  | 'video_update'
+  | 'follow_invite'
+  | 'parent_request'
+  | 'parent_update';
 
 export type InboxNotification = {
   id: string;

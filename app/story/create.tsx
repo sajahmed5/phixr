@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BRAND } from '@/constants/config';
 import { ThemedText } from '@/components/themed-text';
+import { useAuth } from '@/lib/auth-context';
 import { listGroups, type AudienceGroup } from '@/lib/groups';
 import { createStory } from '@/lib/stories';
 import { UploadFailed, UploadRejected, uploadToPipeline } from '@/lib/upload';
@@ -27,6 +28,8 @@ export default function StoryCreateScreen() {
   }>();
   const trim = useMemo(() => trimFromParams(from, to), [from, to]);
   const insets = useSafeAreaInsets();
+  // A private account's stories only ever reach its followers.
+  const isPrivate = useAuth().profile?.is_private === true;
 
   const [overlay, setOverlay] = useState('');
   const [editing, setEditing] = useState(false);
@@ -190,7 +193,9 @@ export default function StoryCreateScreen() {
           <Ionicons name={groupIds.length > 0 ? 'people' : 'earth'} size={16} color="#fff" />
           <ThemedText type="smallBold" style={{ color: '#fff' }}>
             {groupIds.length === 0
-              ? 'Everyone'
+              ? isPrivate
+                ? 'Followers'
+                : 'Everyone'
               : groups
                   .filter((g) => groupIds.includes(g.id))
                   .map((g) => g.name)

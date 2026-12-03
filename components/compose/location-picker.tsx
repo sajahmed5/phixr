@@ -15,7 +15,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/hooks/use-theme';
-import { findPlaces, phixrPlaces, type NearbyPlace } from '@/lib/location';
+import { findAreas, findPlaces, phixrPlaces, type NearbyPlace } from '@/lib/location';
 import { AppTextInput } from '@/components/ui/app-text';
 
 /** Where typed searches lean with no location: the middle of the UK. */
@@ -36,11 +36,20 @@ export function LocationPicker({
   origin,
   onClose,
   onSelect,
+  only,
+  searchHint,
+  onlyNote,
 }: {
   visible: boolean;
   origin: { lat: number; lon: number } | null;
   onClose: () => void;
   onSelect: (place: NearbyPlace) => void;
+  /** Show only results that pass this (e.g. areas only, for under-18s). */
+  only?: (place: NearbyPlace) => boolean;
+  /** Shown when `only` leaves nothing to pick. */
+  onlyNote?: string;
+  /** Replaces the "turn on location" hint when the picker opens with no position. */
+  searchHint?: string;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -64,9 +73,10 @@ export function LocationPicker({
         void Promise.all([
           phixrPlaces(near.lat, near.lon, q || undefined),
           findPlaces(near.lat, near.lon, q || undefined),
+          q ? findAreas(q) : Promise.resolve([]),
         ])
-          .then(([ours, listed]) => {
-            if (active) setResults([...ours, ...listed]);
+          .then(([ours, listed, areas]) => {
+            if (active) setResults([...ours, ...listed, ...areas]);
           })
           .catch(() => {
             if (!active) return;
@@ -81,6 +91,8 @@ export function LocationPicker({
       clearTimeout(t);
     };
   }, [visible, origin, query, attempt]);
+
+  const shown = results === null ? [] : only ? results.filter(only) : results;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -115,7 +127,7 @@ export function LocationPicker({
           <View style={styles.center}>
             <Ionicons name="search" size={36} color={theme.textSecondary} />
             <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-              Search for a place, town or country. Turn on location to see what’s nearby.
+              {searchHint ?? 'Search for a place, town or country. Turn on location to see what’s nearby.'}
             </ThemedText>
           </View>
         ) : failed ? (
@@ -129,16 +141,20 @@ export function LocationPicker({
           <View style={styles.center}>
             <ActivityIndicator color={theme.textSecondary} />
           </View>
-        ) : results.length === 0 ? (
+        ) : shown.length === 0 ? (
           <View style={styles.center}>
             <Ionicons name="location-outline" size={36} color={theme.textSecondary} />
             <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-              {query ? `No places found for “${query.trim()}”.` : 'No places nearby.'}
+              {only && results.length > 0 && onlyNote
+                ? onlyNote
+                : query
+                  ? `No places found for “${query.trim()}”.`
+                  : 'No places nearby.'}
             </ThemedText>
           </View>
         ) : (
           <FlatList
-            data={results}
+            data={shown}
             keyExtractor={(p, i) => `${p.name}-${p.lat}-${p.lon}-${i}`}
             keyboardShouldPersistTaps="handled"
             renderItem={({ item }) => {

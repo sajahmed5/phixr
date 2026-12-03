@@ -250,7 +250,8 @@ export type AccountHit = {
   handle: string;
   display_name: string;
   avatar_url: string | null;
-  follower_count: number;
+  /** null: an under-18 this viewer can't see (their rules hide it). */
+  follower_count: number | null;
   is_private: boolean;
   follow_status: 'pending' | 'accepted' | null;
 };
