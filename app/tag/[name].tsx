@@ -8,9 +8,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { useTheme } from '@/hooks/use-theme';
+import { LikeCountBadge } from '@/components/ui/like-count-badge';
 import { LikedBadge } from '@/components/ui/liked-badge';
 import { mediaSource } from '@/lib/media';
 import { useMyLikes } from '@/lib/my-likes';
+import { useHideOthersLikeCounts } from '@/lib/wellbeing';
 import { PAGE, getTagMeta, searchPostsByTag, type SearchPost, type TagMeta } from '@/lib/search';
 
 /**
@@ -32,6 +34,7 @@ export default function TagPage() {
   // EVERYTHING (they're a browse surface); the heart tells you which ones you've liked. It's
   // checked again on return, so liking one here shows straight away (report 115).
   const liked = useMyLikes(posts.map((p) => p.id));
+  const hideCounts = useHideOthersLikeCounts();
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -101,6 +104,7 @@ export default function TagPage() {
               </View>
             ) : null}
             {liked.has(item.id) ? <LikedBadge /> : null}
+            <LikeCountBadge count={item.like_count} hidden={hideCounts} />
           </Pressable>
         )}
         onEndReachedThreshold={0.5}

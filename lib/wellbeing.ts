@@ -1,3 +1,6 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -54,4 +57,25 @@ export async function setMyWellbeing(patch: Partial<Wellbeing>): Promise<void> {
 
 export function clearWellbeingCache(): void {
   cache = null;
+}
+
+/**
+ * Whether to hide like counts on other people's posts ("Hide like counts on other posts").
+ * Hidden until known, so a number never flashes up; checked again when the screen
+ * comes back into view, so a change in Settings shows straight away.
+ */
+export function useHideOthersLikeCounts(): boolean {
+  const [hide, setHide] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      getMyWellbeing()
+        .then((w) => alive && setHide(w.hide_like_counts_others))
+        .catch(() => alive && setHide(false));
+      return () => {
+        alive = false;
+      };
+    }, []),
+  );
+  return hide;
 }
