@@ -52,6 +52,7 @@ export function countryError(e: unknown): string {
   const raw = e && typeof e === 'object' && 'message' in e ? String(e.message) : '';
   if (raw.includes('changed too often')) return 'You’ve changed this a few times lately. Try again next month.';
   if (raw.includes('choose a state')) return 'Choose your state.';
+  if (raw.includes('under-18s can')) return 'Under-18s can’t change their country. If you’ve moved, contact support.';
   return 'Couldn’t save that. Check your connection and try again.';
 }
 
