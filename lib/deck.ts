@@ -120,8 +120,12 @@ export type FetchBatch = (exclude: string[], limit?: number) => Promise<DeckCard
  * NOT exclude already-swiped posts, so it stays populated — ranked by tag affinity + recent
  * popularity. Sign media with resolveDeckMedia before display.
  */
-export async function fetchDiscover(limit = 30): Promise<DeckCard[]> {
-  const { data, error } = await supabase.rpc('get_discover', { _limit: limit });
+/**
+ * Trending on Discover. `exclude` is what's already on screen: the next page leaves those
+ * out, so scrolling carries on until there's nothing left (report 137).
+ */
+export async function fetchDiscover(limit = 30, exclude: string[] = []): Promise<DeckCard[]> {
+  const { data, error } = await supabase.rpc('get_discover', { _limit: limit, _exclude: exclude });
   if (error) throw error;
   return (data ?? []) as DeckCard[];
 }

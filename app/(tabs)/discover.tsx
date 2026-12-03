@@ -1292,6 +1292,10 @@ function DiscoverGrid({
   const [near, setNear] = useState<DeckCard[]>([]);
   const [popular, setPopular] = useState<DeckCard[] | null>(null);
   const [nearFailed, setNearFailed] = useState(false);
+  // Report 137: Trending carries on as you scroll, a page at a time, until there's no more.
+  const [moreLoading, setMoreLoading] = useState(false);
+  const [allShown, setAllShown] = useState(false);
+  const fetchingMore = useRef(false);
   const liked = useMyLikes([...near, ...(popular ?? [])].map((p) => p.id));
   const hideCounts = useHideOthersLikeCounts();
   const tileState = useMemo(() => ({ liked, hideCounts }), [liked, hideCounts]);
@@ -1323,27 +1327,45 @@ function DiscoverGrid({
         }
       }
       let rest: DeckCard[] = [];
-      if (nearRows.length < TRENDING_COUNT) {
-        try {
-          const have = new Set(nearRows.map((p) => p.id));
-          const batch = (await fetchDiscover(TRENDING_COUNT))
-            .filter((p) => !have.has(p.id))
-            .slice(0, TRENDING_COUNT - nearRows.length);
-          // Thumbnail-only: the discover grid never renders full-bleed media or carousels.
-          rest = await resolveThumbMedia(batch);
-        } catch {
-          /* show whatever nearby returned */
-        }
+      let done = false;
+      try {
+        // Nearby ones already on screen aren't repeated below them.
+        const batch = await fetchDiscover(TRENDING_COUNT, nearRows.map((p) => p.id));
+        done = batch.length < TRENDING_COUNT;
+        // Thumbnail-only: the discover grid never renders full-bleed media or carousels.
+        rest = await resolveThumbMedia(batch);
+      } catch {
+        /* show whatever nearby returned */
       }
       if (!active) return;
       setNear(nearRows);
       setNearFailed(failed);
       setPopular(rest);
+      setAllShown(done);
     })();
     return () => {
       active = false;
     };
   }, [local]);
+
+  const loadMore = async () => {
+    if (fetchingMore.current || allShown || popular === null) return;
+    fetchingMore.current = true;
+    setMoreLoading(true);
+    try {
+      const shownIds = [...near, ...popular].map((p) => p.id);
+      const batch = await fetchDiscover(TRENDING_COUNT, shownIds);
+      const have = new Set(shownIds);
+      const fresh = (await resolveThumbMedia(batch)).filter((p) => !have.has(p.id));
+      setPopular((prev) => [...(prev ?? []), ...fresh]);
+      if (batch.length < TRENDING_COUNT) setAllShown(true);
+    } catch {
+      // No signal: try again on the next scroll.
+    } finally {
+      fetchingMore.current = false;
+      setMoreLoading(false);
+    }
+  };
 
   if (popular === null) {
     return (
@@ -1450,6 +1472,17 @@ function DiscoverGrid({
         </View>
       }
       renderItem={({ item }) => tile(item)}
+      onEndReachedThreshold={1.5}
+      onEndReached={() => void loadMore()}
+      ListFooterComponent={
+        moreLoading ? (
+          <ActivityIndicator color={theme.textSecondary} style={styles.moreSpinner} />
+        ) : allShown && popular.length > 0 ? (
+          <ThemedText type="small" themeColor="textSecondary" style={styles.allShown}>
+            You&apos;re all caught up.
+          </ThemedText>
+        ) : null
+      }
     />
   );
 }
@@ -1468,6 +1501,8 @@ function EmptyState({ icon, text }: { icon: keyof typeof Ionicons.glyphMap; text
 
 const styles = StyleSheet.create({
   heroRow: { flexDirection: 'row', alignItems: 'flex-start' },
+  moreSpinner: { marginVertical: 16 },
+  allShown: { textAlign: 'center', marginVertical: 16 },
   hero: { flex: 1, paddingHorizontal: 14, paddingTop: 6, gap: 2 },
   heroMessages: { marginTop: 12, marginRight: 14 },
   heroTitle: { fontSize: 26, lineHeight: 32 },

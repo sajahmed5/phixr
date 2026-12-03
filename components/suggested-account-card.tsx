@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { LikeCountBadge } from '@/components/ui/like-count-badge';
 import { NameWithTick } from '@/components/ui/tick';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
@@ -11,6 +12,10 @@ import type { SuggestedAccount } from '@/types';
 type Props = {
   account: SuggestedAccount;
   thumbnails: string[];
+  /** Like count for each thumbnail; null where the poster hides it. Omitted: no counts. */
+  likes?: (number | null)[];
+  /** The viewer chose "Hide like counts" on other people's posts. */
+  hideCounts?: boolean;
   busy?: boolean;
   onToggleFollow: () => void;
   /** Open the person's profile (from their picture, name or posts). */
@@ -23,7 +28,15 @@ function followLabel(status: SuggestedAccount['follow_status']): string {
   return 'Follow';
 }
 
-export function SuggestedAccountCard({ account, thumbnails, busy, onToggleFollow, onOpen }: Props) {
+export function SuggestedAccountCard({
+  account,
+  thumbnails,
+  likes,
+  hideCounts = false,
+  busy,
+  onToggleFollow,
+  onOpen,
+}: Props) {
   const theme = useTheme();
   const isFollowing = account.follow_status !== null;
   const label = followLabel(account.follow_status);
@@ -88,12 +101,14 @@ export function SuggestedAccountCard({ account, thumbnails, busy, onToggleFollow
       {thumbnails.length > 0 ? (
         <Pressable disabled={!onOpen} onPress={onOpen} accessibilityElementsHidden style={styles.thumbs}>
           {thumbnails.slice(0, 3).map((uri, i) => (
-            <Image
-              key={`${account.id}-${i}`}
-              source={mediaSource(uri)}
-              style={[styles.thumb, { backgroundColor: theme.backgroundSelected }]}
-              contentFit="cover"
-            />
+            <View key={`${account.id}-${i}`} style={styles.thumbBox}>
+              <Image
+                source={mediaSource(uri)}
+                style={[styles.thumb, { backgroundColor: theme.backgroundSelected }]}
+                contentFit="cover"
+              />
+              <LikeCountBadge count={likes?.[i]} hidden={hideCounts} side="left" />
+            </View>
           ))}
         </Pressable>
       ) : null}
@@ -144,8 +159,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 8,
   },
+  thumbBox: { flex: 1 },
   thumb: {
-    flex: 1,
+    width: '100%',
     aspectRatio: 1,
     borderRadius: 10,
   },
