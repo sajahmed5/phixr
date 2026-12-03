@@ -56,7 +56,7 @@ type Clip = { started: Started; uri: string; mp4?: string; sent?: boolean };
 type Stage = 'ready' | 'starting' | 'recording' | 'switching' | 'checking' | 'uploading' | 'retry';
 
 /**
- * Records proof inside Phixr only: no gallery, one take. The numbers come from the server
+ * Records proof inside Phixr only: no gallery, recorded now. The numbers come from the server
  * as recording starts, and it must be finished within minutes of that.
  */
 export default function RecordProofScreen() {
@@ -330,22 +330,27 @@ export default function RecordProofScreen() {
           <ThemedText type="default">
             Sending your video{progress > 0 && progress < 1 ? ` · ${Math.round(progress * 100)}%` : ''}. Keep Phixr open.
           </ThemedText>
+        ) : live || turning ? (
+          // While recording: just the step you're on, big, and what comes next. A list
+          // here scrolled up under the camera and hid its top line (Saj, 3 December).
+          <View style={styles.now} accessibilityLiveRegion="polite">
+            <ThemedText type="default" style={styles.nowText}>
+              {turning ? 'Turning the camera round…' : shots[step]}
+            </ThemedText>
+            {!turning && step < shots.length - 1 ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                Next: {shots[step + 1]}
+              </ThemedText>
+            ) : null}
+          </View>
         ) : (
           <>
             <ThemedText type="smallBold">{params.name ? `Video for ${params.name}` : 'Your video'}</ThemedText>
-            {shots.map((s, i) => {
-              const now = live && i === step;
-              const done = live && i < step;
-              return (
-                <ThemedText
-                  key={s}
-                  type={now ? 'smallBold' : 'small'}
-                  themeColor={now ? undefined : 'textSecondary'}
-                  accessibilityState={{ selected: now }}>
-                  {done ? '✓' : `${i + 1}.`} {s}
-                </ThemedText>
-              );
-            })}
+            {shots.map((s, i) => (
+              <ThemedText key={s} type="small" themeColor="textSecondary">
+                {i + 1}. {s}
+              </ThemedText>
+            ))}
             {twoClips ? (
               <ThemedText type="small" themeColor="textSecondary">
                 Step 1 uses the selfie camera. When you tap Next step, the camera turns round.
@@ -418,7 +423,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 4,
   },
-  panel: { flexGrow: 0, maxHeight: 210 },
-  panelContent: { padding: 16, gap: 6 },
+  // A clear gap under the camera, so the text never looks tucked behind it.
+  panel: { flexGrow: 0, maxHeight: 210, marginTop: 10 },
+  panelContent: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 12, gap: 6 },
+  now: { gap: 6 },
+  nowText: { fontWeight: '700', fontSize: 18, lineHeight: 24 },
   actions: { paddingHorizontal: 16, gap: 10 },
 });
