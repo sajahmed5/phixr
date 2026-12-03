@@ -38,7 +38,8 @@ const SHOTS: Record<ProofSubject, string[]> = {
   // worker could film the inside, so the last two steps ask for staff-only and owner-only things.
   claim: WALKTHROUGH,
   place: WALKTHROUGH,
-  person: ['Look at the camera so we can see your face.', 'Say the five numbers on screen, clearly.'],
+  // One step: you look at the camera while you say them, so there's nothing to move on to.
+  person: ['Look at the camera so we can see your face, and say the five numbers on screen clearly.'],
 };
 
 type Stage = 'ready' | 'starting' | 'recording' | 'checking' | 'uploading' | 'retry';

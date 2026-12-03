@@ -430,9 +430,9 @@ export default function CameraScreen() {
       <StatusBar style="light" />
       {/* Top controls */}
       <View style={[styles.topBar, { paddingTop: insets.top + 8 }]}>
-        {/* Equal-flex sides so the Post/Story toggle is centred on the SCREEN. With
-            space-between it drifted left, because there's one button here and two
-            opposite. */}
+        {/* Equal-flex sides so the Post/Story toggle is centred on the SCREEN, with one
+            button each side so the gaps either side of it match too (flip camera sits
+            next to the shutter). */}
         <View style={styles.topSide}>
           <IconButton name="close" onPress={() => router.back()} />
         </View>
@@ -457,10 +457,6 @@ export default function CameraScreen() {
           <IconButton
             name={flash === 'on' ? 'flash' : 'flash-off'}
             onPress={() => setFlash((f) => (f === 'on' ? 'off' : 'on'))}
-          />
-          <IconButton
-            name="camera-reverse-outline"
-            onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))}
           />
         </View>
       </View>
@@ -550,7 +546,10 @@ export default function CameraScreen() {
             onStartVideo={startRecording}
             onStopVideo={stopRecording}
           />
-          <View style={styles.spacer} />
+          <IconButton
+            name="camera-reverse-outline"
+            onPress={() => setFacing((f) => (f === 'back' ? 'front' : 'back'))}
+          />
         </View>
         <ThemedText type="small" style={styles.hint}>
           {mode === 'video'
@@ -789,7 +788,6 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     width: '80%',
   },
-  spacer: { width: 44 },
   shutterOuter: { width: 78, height: 78, alignItems: 'center', justifyContent: 'center' },
   shutterRing: {
     position: 'absolute',
