@@ -22,6 +22,8 @@ import {
 } from '@/lib/accounts';
 import { recordDevicePresence } from '@/lib/device-id';
 import { emailLooksConfirmed, type EmailCheck } from '@/lib/email-check';
+import { sendResetForHandle, signInWithHandle } from '@/lib/handle-login';
+import { parseLoginId } from '@/lib/login-id';
 import { registerPushToken, unregisterPushToken } from '@/lib/notifications';
 import { resetSettingsCache } from '@/lib/settings';
 import { revokeSession, type SignOutScope } from '@/lib/sign-out';
@@ -296,8 +298,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  /** `email` may also be a username (with or without @): see lib/handle-login.ts. */
   const signIn = useCallback(async (email: string, password: string): Promise<AuthResult> => {
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    const id = parseLoginId(email);
+    if (id.kind === 'handle') return signInWithHandle(id.handle, password);
+    const { error } = await supabase.auth.signInWithPassword({ email: id.email, password });
     return { error };
   }, []);
 
@@ -426,8 +431,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sendPasswordReset = useCallback(
     async (email: string, redirectTo?: string): Promise<AuthResult> => {
+      const id = parseLoginId(email);
+      if (id.kind === 'handle') return sendResetForHandle(id.handle, redirectTo);
       const { error } = await supabase.auth.resetPasswordForEmail(
-        email.trim(),
+        id.email,
         redirectTo ? { redirectTo } : undefined,
       );
       return { error };
