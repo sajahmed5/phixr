@@ -137,7 +137,7 @@ export function PeopleToFollow({ mode, onDone }: Props) {
       <Button
         title="Search for people"
         variant="secondary"
-        onPress={() => router.push('/search')}
+        onPress={() => router.navigate('/discover')}
         style={styles.stretch}
       />
       {actionError ? <FormMessage tone="error">{actionError}</FormMessage> : null}

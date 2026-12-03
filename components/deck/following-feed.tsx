@@ -28,7 +28,7 @@ import { FollowingBoard } from '@/components/deck/following-board';
 import { FollowingEmpty } from '@/components/deck/following-empty';
 import { PeopleToFollow } from '@/components/deck/people-to-follow';
 import { SuggestedStrip } from '@/components/deck/suggested-strip';
-import { HeaderSearchButton } from '@/components/header-search-button';
+import { MessagesButton } from '@/components/messages-button';
 import { HeartBurst } from '@/components/heart-burst';
 import { StoriesRail } from '@/components/deck/stories-rail';
 import { MentionText } from '@/components/mention-text';
@@ -127,7 +127,7 @@ export function FollowingFeed() {
               <Ionicons name="person-add-outline" size={22} color={theme.text} />
             </Pressable>
           )}
-          <HeaderSearchButton />
+          <MessagesButton />
         </View>
       ),
     });
@@ -862,7 +862,7 @@ function FeedVideo({
 
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  headerButtons: { flexDirection: 'row', alignItems: 'center', paddingLeft: 16 },
+  headerButtons: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingLeft: 16, paddingRight: 12 },
   card: { borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 12, marginBottom: 4 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 10 },
   media: { width: '100%', aspectRatio: 4 / 5, backgroundColor: '#111' },

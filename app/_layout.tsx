@@ -326,12 +326,10 @@ function RootNavigator() {
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="(auth)" />
       <Stack.Screen name="(onboarding)" />
-      {/* A regular pushed screen, NOT a modal: screens opened from Search (a
-          profile, the seeded deck, a tag page) set their own headers, and
-          changing a header's visibility on a screen presented within a modal
-          remounts it — which caused an infinite reload loop when opening a
-          profile from search. A card push avoids that entirely. */}
-      <Stack.Screen name="search" options={{ headerShown: true, title: 'Search' }} />
+      {/* Search is the Discover tab now; /search only forwards there. */}
+      <Stack.Screen name="search" options={{ headerShown: false, animation: 'none' }} />
+      {/* Messages left the tab bar for an icon top right on the main screens (3 December). */}
+      <Stack.Screen name="messages/index" options={{ headerShown: true, title: 'Messages' }} />
       <Stack.Screen
         name="compose"
         options={{ presentation: 'modal', headerShown: true, title: 'New post', headerLeft: modalCancel }}

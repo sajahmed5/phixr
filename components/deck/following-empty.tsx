@@ -105,7 +105,7 @@ export function FollowingEmpty({ onReload, onFindPeople }: Props) {
       <Button
         title="Search for people"
         variant={onFindPeople ? 'secondary' : 'primary'}
-        onPress={() => router.push('/search')}
+        onPress={() => router.navigate('/discover')}
         style={styles.stretch}
       />
     </View>

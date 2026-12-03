@@ -1,13 +1,13 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Canvas, LinearGradient, Rect, vec } from '@shopify/react-native-skia';
-import { useFocusEffect, useIsFocused, useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useIsFocused, useNavigation } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PhixrLockup } from '@/components/brand/phixr-logo';
 import { DeckView } from '@/components/deck/deck-view';
+import { MessagesButton } from '@/components/messages-button';
 import { RAIL_ICON, RAIL_TINT } from '@/components/deck/swipe-card';
 import { ErrorBoundary } from '@/components/error-boundary';
 import { TeenWellbeingBanner } from '@/components/teen-wellbeing-banner';
@@ -67,7 +67,6 @@ function HomeTopBar({ onMedia, fullView }: { onMedia: boolean; fullView: boolean
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const theme = useTheme();
-  const router = useRouter();
   const focused = useIsFocused();
   const height = insets.top + BAR_HEIGHT;
   const tint = onMedia ? RAIL_TINT : theme.text;
@@ -90,14 +89,8 @@ function HomeTopBar({ onMedia, fullView }: { onMedia: boolean; fullView: boolean
       <View style={styles.barRow} pointerEvents="box-none">
         <PhixrLockup height={24} onMedia={onMedia} />
         {fullView ? null : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Search"
-            hitSlop={10}
-            onPress={() => router.push('/search')}
-            style={({ pressed }) => pressed && { opacity: 0.5 }}>
-            <Ionicons name="search" size={RAIL_ICON} color={tint} style={onMedia ? styles.iconShadow : null} />
-          </Pressable>
+          // Messages, top right (Saj, 3 December): Search is the Discover tab now.
+          <MessagesButton color={tint} size={RAIL_ICON} shadow={onMedia ? styles.iconShadow : null} />
         )}
       </View>
     </View>

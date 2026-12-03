@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 
 import { AccountSwitcher } from '@/components/account-switcher';
+import { MessagesButton } from '@/components/messages-button';
 import { NotificationBellButton } from '@/components/notification-bell-button';
 import { CoverSheet } from '@/components/profile/cover-sheet';
 import { SettingsGearButton } from '@/components/settings-gear-button';
@@ -242,7 +243,11 @@ export default function ProfileScreen() {
                 !overview.cover_url && (overview.cover_color ?? BRAND.accent).toLowerCase() === BRAND.accent.toLowerCase()
               }
             />
-            <SettingsGearButton color="#fff" />
+            {/* Messages sits beside the gear, as on Home, Following and Discover. */}
+            <View style={styles.topRight}>
+              <MessagesButton color="#fff" />
+              <SettingsGearButton color="#fff" />
+            </View>
           </>
         }
         onEditCover={() => setCoverOpen(true)}
@@ -557,6 +562,7 @@ function QueuedPostsStrip({ onPress }: { onPress: () => void }) {
 }
 
 const styles = StyleSheet.create({
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   container: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
   actionsBlock: { gap: 10 },
