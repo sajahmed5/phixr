@@ -673,11 +673,12 @@ export default function ComposeScreen() {
           </View>
 
           {/* Location — off by default. Uses the photo's GPS or the device's, then offers
-              nearby places to tag; stores only a coarse area. Hidden for teens whose country
-              switches teen locations off (UK: Ofcom ICU F1.6; the server drops it too). */}
+              nearby places to tag; stores only a coarse area. Under-18s search by name only,
+              with a warning (20261203120000). Hidden where a country switches teen locations
+              off (teen_no_location; the server drops it too). */}
           {teenRules === null || teenRules.no_location ? null : (
             <LocationField
-              areasOnly={profile?.age_band === 'minor'}
+              minor={profile?.age_band === 'minor'}
               attachLocation={draft.attachLocation}
               label={draft.locationLabel}
               mediaGps={result?.suggestions.gps ?? media.gps ?? null}
@@ -690,7 +691,10 @@ export default function ComposeScreen() {
             analysing={analysing}
             video={!!media.jobId}
             visionSuggestions={(result?.suggestions.labels ?? []).map((l) => l.name)}
-            geoSuggestions={(result?.suggestions.places ?? []).map((p) => p.name)}
+            // Place names from the photo's GPS are never suggested to under-18s.
+            geoSuggestions={
+              profile?.age_band === 'minor' ? [] : (result?.suggestions.places ?? []).map((p) => p.name)
+            }
             selected={draft.tags}
             onChange={(tags) => updateDraft({ tags })}
             onInputFocus={reveal}

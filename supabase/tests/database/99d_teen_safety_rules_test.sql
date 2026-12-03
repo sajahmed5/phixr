@@ -78,9 +78,10 @@ $$;
 grant execute on function pg_temp.sees_post(text) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 6. Location (checked first, before anyone reads the posts)
-select is((select location_label from public.posts where id = 'f9dd0000-0000-0000-0000-000000000011'), null,
-  'An under-18''s post keeps no area');
+-- 6. Location (checked first, before anyone reads the posts). Since 20261203120000 UK teens
+-- may tag a place too (the switch is off); 99l checks the switch itself still works.
+select is((select location_label from public.posts where id = 'f9dd0000-0000-0000-0000-000000000011'), 'Manchester',
+  'A UK under-18''s post keeps the place they chose');
 select is((select location_label from public.posts where id = 'f9dd0000-0000-0000-0000-000000000002'), 'Manchester',
   'Control: an adult''s post keeps its area');
 

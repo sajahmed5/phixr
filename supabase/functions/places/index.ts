@@ -19,8 +19,9 @@
 // claim places without naming a provider (it defaults to 'google'), so flip
 // PLACES_PROVIDER to 'apple' only once those builds are retired. `attach`
 // takes the provider the client names. Keys stay SERVER-SIDE.
-// We store the public venue, never the caller's raw GPS. Venue tagging is
-// refused for minors (also a DB trigger backstop).
+// We store the public venue, never the caller's raw GPS. Under-18s may tag a
+// place too (20261203120000): adults never see their posts on place pages or
+// the map, and the app makes a teen search by name (never their position).
 // ============================================================================
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 
@@ -537,11 +538,9 @@ Deno.serve(withSentry('places', async (req) => {
       const provider = body.provider === 'google' || body.provider === 'apple' ? body.provider : PROVIDER;
       if (!postId || !provider_place_id) return json({ error: 'missing_fields' }, 400);
 
-      // ownership + minor gate (server-side)
+      // ownership (server-side)
       const { data: post } = await svc.from('posts').select('user_id').eq('id', postId).maybeSingle();
       if (!post || post.user_id !== uid) return json({ error: 'not_your_post' }, 403);
-      const { data: prof } = await svc.from('profiles').select('age_band').eq('id', uid).maybeSingle();
-      if (prof?.age_band === 'minor') return json({ error: 'not_available', message: 'Place tagging isn’t available on your account.' }, 403);
 
       // authoritative details (server-side key), never the client's word for it
       const details = provider === 'apple'
@@ -567,9 +566,8 @@ Deno.serve(withSentry('places', async (req) => {
       const { provider_place_id } = body;
       const provider = body.provider === 'google' || body.provider === 'apple' ? body.provider : PROVIDER;
       if (!provider_place_id || typeof provider_place_id !== 'string') return json({ error: 'missing_fields' }, 400);
-      const { data: prof } = await svc.from('profiles').select('age_band, account_status').eq('id', uid).maybeSingle();
+      const { data: prof } = await svc.from('profiles').select('account_status').eq('id', uid).maybeSingle();
       if (prof?.account_status !== 'active') return json({ error: 'not_available' }, 403);
-      if (prof.age_band === 'minor') return json({ error: 'not_available', message: 'Place tagging isn’t available on your account.' }, 403);
 
       // authoritative details (server-side key), never the client's word for it
       const details = provider === 'apple'
