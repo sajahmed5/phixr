@@ -22,7 +22,8 @@
       "bundleIdentifier": "com.phixr.app",
       "associatedDomains": [
         "applinks:joinphixr.com",
-        "applinks:www.joinphixr.com"
+        "applinks:www.joinphixr.com",
+        "webcredentials:joinphixr.com"
       ]
     },
     "android": {
@@ -73,6 +74,13 @@
             "DEFAULT"
           ]
         }
+      ],
+      "blockedPermissions": [
+        "android.permission.ACCESS_MEDIA_LOCATION",
+        "android.permission.READ_MEDIA_AUDIO",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ]
     },
     "web": {
@@ -96,8 +104,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Phixr uses the camera so you can capture photos and videos to post.",
-          "microphonePermission": "Phixr uses the microphone to record audio for your videos.",
+          "cameraPermission": "Phixr uses the camera so you can take photos and videos to post, and for video calls.",
+          "microphonePermission": "Phixr uses the microphone for the sound in your videos, voice notes and calls.",
           "recordAudioAndroid": true
         }
       ],
@@ -127,6 +135,43 @@
           "ios": {
             "enableSceneSupport": true
           }
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Phixr uses the microphone for the sound in your videos, voice notes and calls.",
+          "enableBackgroundPlayback": false,
+          "enableBackgroundRecording": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Phixr uses Face ID so only you can open Phixr or confirm important changes."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "Phixr saves your own photos and videos to your library when you ask it to.",
+          "granularPermissions": [],
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      [
+        "@livekit/react-native-expo-plugin",
+        {
+          "android": {
+            "audioType": "communication"
+          }
+        }
+      ],
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Phixr uses the camera so you can take photos and videos to post, and for video calls.",
+          "microphonePermission": "Phixr uses the microphone for the sound in your videos, voice notes and calls."
         }
       ]
     ],

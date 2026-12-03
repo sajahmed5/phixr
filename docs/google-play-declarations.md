@@ -56,3 +56,6 @@ itself), web browsing history, audio files.
 ## Needs Saj (personal or credential details I can't enter)
 - **Sign-in details:** Google's reviewers need a test login. Set up a dedicated reviewer account (for example handle `phixr_review`) and type its email and password into Play yourself.
 - **App-level trader status:** under EU rules, an app that makes money (ads, boosts) usually counts as a "trader". That means Play shows a contact address, email and phone on the store listing. Decide whose details to show (yours, or a company address).
+
+## Build 20 permissions (3 December 2026)
+Build 20 adds the camera/microphone/Bluetooth/wake-lock permissions video calls need, biometrics (Face ID-style unlock) and screenshot detection (Android 14+). It deliberately **blocks** READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, READ_MEDIA_AUDIO, ACCESS_MEDIA_LOCATION and SYSTEM_ALERT_WINDOW: Phixr picks photos with the system picker, so the Photo and video permissions declaration isn't needed. When voice notes or calls go live, update Data safety: "Audio files"/"Voice or sound recordings" become collected.
