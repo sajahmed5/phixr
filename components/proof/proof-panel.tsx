@@ -102,7 +102,10 @@ export function ProofPanel({
   // A place is only approved on a walkthrough video (20261202090000); a bill helps.
   const atPlace = subject === 'claim' || subject === 'place';
   const hasVideo = (proofs ?? []).some((p) => p.kind === 'video');
-  const hasDoc = (proofs ?? []).some((p) => p.kind === 'document');
+  // Only a bill or lease ticks the bill line: a licence or anything else is listed, but isn't one.
+  const hasBill = (proofs ?? []).some(
+    (p) => p.kind === 'document' && (p.doc_type === 'Bill or lease for this place' || p.doc_type === 'Business rates bill'),
+  );
   return (
     <View style={styles.wrap}>
       {atPlace && proofs !== null ? (
@@ -113,13 +116,13 @@ export function ProofPanel({
           <ThemedText type="small" themeColor="textSecondary">
             {hasVideo
               ? 'The Phixr team will watch it.'
-              : 'One take, up to 3 minutes, recorded here: outside, then somewhere only staff can go.'}
+              : 'Up to 3 minutes, recorded here: say the numbers to the selfie camera, then the camera turns round for outside and somewhere only staff can go.'}
           </ThemedText>
           <ThemedText type="smallBold" style={styles.needNext}>
-            {hasDoc ? '✓ Document sent' : 'Bill or lease · optional, but it helps'}
+            {hasBill ? '✓ Bill or lease sent' : 'Bill or lease · optional, but it helps'}
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            {hasDoc
+            {hasBill
               ? 'Thanks.'
               : 'A utility bill, business rates bill or lease in your business name at this address.'}
           </ThemedText>
