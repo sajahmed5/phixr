@@ -23,8 +23,9 @@ import { formatRelative } from '@/lib/relative-time';
 
 const DOC_TYPES: Record<Exclude<ProofSubject, 'person'>, string[]> = {
   company: ['Company registration', 'Licence or certificate', 'Bank letter or bill', 'Something else'],
-  claim: ['Lease or bill for this place', 'Licence or certificate', 'Photo inside', 'Something else'],
-  place: ['Lease or bill for this place', 'Licence or certificate', 'Photo inside', 'Something else'],
+  // No "photo inside": a customer or a worker could take one. The walkthrough video does that job.
+  claim: ['Bill or lease for this place', 'Business rates bill', 'Licence or certificate', 'Something else'],
+  place: ['Bill or lease for this place', 'Business rates bill', 'Licence or certificate', 'Something else'],
 };
 
 /** Add, see and remove proof. Only the Phixr team can ever open it. */
@@ -98,8 +99,32 @@ export function ProofPanel({
   };
 
   const full = (proofs?.length ?? 0) >= MAX_PROOF_FILES;
+  // A place is only approved on a walkthrough video (20261202090000); a bill helps.
+  const atPlace = subject === 'claim' || subject === 'place';
+  const hasVideo = (proofs ?? []).some((p) => p.kind === 'video');
+  const hasDoc = (proofs ?? []).some((p) => p.kind === 'document');
   return (
     <View style={styles.wrap}>
+      {atPlace && proofs !== null ? (
+        <View style={[styles.need, { borderColor: theme.border }]}>
+          <ThemedText type="smallBold">
+            {hasVideo ? '✓ Walkthrough video sent' : 'Walkthrough video · needed'}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {hasVideo
+              ? 'The Phixr team will watch it.'
+              : 'One take, up to 3 minutes, recorded here: outside, then somewhere only staff can go.'}
+          </ThemedText>
+          <ThemedText type="smallBold" style={styles.needNext}>
+            {hasDoc ? '✓ Document sent' : 'Bill or lease · optional, but it helps'}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {hasDoc
+              ? 'Thanks.'
+              : 'A utility bill, business rates bill or lease in your business name at this address.'}
+          </ThemedText>
+        </View>
+      ) : null}
       {proofs === null ? <ActivityIndicator color={theme.textSecondary} /> : null}
       {(proofs ?? []).map((p) => (
         <View key={p.id} style={[styles.row, { borderColor: theme.border }]}>
@@ -109,7 +134,9 @@ export function ProofPanel({
             color={theme.textSecondary}
           />
           <View style={styles.text}>
-            <ThemedText type="smallBold">{p.kind === 'video' ? 'Live video' : (p.doc_type ?? 'Photo')}</ThemedText>
+            <ThemedText type="smallBold">
+              {p.kind === 'video' ? (atPlace ? 'Walkthrough video' : 'Live video') : (p.doc_type ?? 'Photo')}
+            </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               Added {formatRelative(p.created_at)}
             </ThemedText>
@@ -121,7 +148,7 @@ export function ProofPanel({
       ))}
       {error ? <FormMessage tone="error">{error}</FormMessage> : null}
       <Button
-        title="Record a live video"
+        title={atPlace ? 'Record the walkthrough video' : 'Record a live video'}
         variant="outline"
         disabled={full || busy}
         onPress={() =>
@@ -169,6 +196,8 @@ export function ProofPanel({
 
 const styles = StyleSheet.create({
   wrap: { gap: 10 },
+  need: { borderWidth: 1, borderRadius: 12, padding: 12, gap: 2 },
+  needNext: { marginTop: 8 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

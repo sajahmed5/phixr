@@ -10,7 +10,6 @@ import { Button } from '@/components/ui/button';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import {
-  confirmHere,
   getMyPlaces,
   KIND_LINE,
   markOpen,
@@ -21,7 +20,6 @@ import {
   type BusinessPlace,
 } from '@/lib/business-places';
 import { confirm, notify } from '@/lib/confirm';
-import { getFreshCoords } from '@/lib/location';
 import { useRefresh } from '@/lib/use-refresh';
 
 /** Your places: every branch, office or shop, each with its own approval. */
@@ -77,30 +75,6 @@ function Places() {
       'Remove',
     );
     if (ok) await act(() => removePlace(p));
-  };
-
-  const [checking, setChecking] = useState<string | null>(null);
-  const here = async (p: BusinessPlace) => {
-    if (checking) return;
-    const ok = await confirm(
-      `Are you at ${p.name}?`,
-      'We’ll use your phone’s location once to see that you’re there. Only the Phixr team is told, and your position isn’t kept.',
-      'I’m here now',
-      false,
-    );
-    if (!ok) return;
-    setChecking(p.id);
-    try {
-      const at = await getFreshCoords();
-      if (!at) notify('Couldn’t get your location', 'Turn on location for Phixr in your phone’s settings, then try again.');
-      else if (await confirmHere(p, at)) notify('Thanks', 'We’ve noted that you’re there.');
-      else notify('You don’t seem to be there', 'Try again when you’re at the address, or add proof instead.');
-    } catch (e) {
-      notify('Couldn’t do that', placeError(e));
-    } finally {
-      setChecking(null);
-    }
-    await load();
   };
 
   if (places === null) {
@@ -189,15 +163,9 @@ function Places() {
                 {good && p.kind === 'opening_soon' ? (
                   <Action label="It’s open now" onPress={() => void act(() => markOpen(p.id))} />
                 ) : null}
-                {(p.status === 'waiting' || p.status === 'more_info') && p.here_at === null && p.lat !== null ? (
-                  <Action
-                    label={checking === p.id ? 'Checking…' : 'I’m here now'}
-                    onPress={() => void here(p)}
-                  />
-                ) : null}
                 {p.status === 'waiting' || p.status === 'more_info' ? (
                   <Action
-                    label="Add proof"
+                    label="Add proof video"
                     onPress={() =>
                       router.push({
                         pathname: '/business/proof',

@@ -18,7 +18,8 @@ export default function PlaceProofScreen() {
           <ScrollView contentContainerStyle={styles.content}>
             <ThemedText type="subtitle">{name ?? 'Your place'}</ThemedText>
             <ThemedText type="default" themeColor="textSecondary">
-              A live video at the place is the quickest way to show it&apos;s yours. You can add documents too.
+              To approve a place we need a walkthrough video, recorded here: the street and your door, then
+              somewhere only staff can go. A bill or lease in your business name helps too.
             </ThemedText>
             {ok ? (
               <ProofPanel subject={subject} subjectId={id} name={name ?? 'your place'} />

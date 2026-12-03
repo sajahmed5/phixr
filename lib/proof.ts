@@ -25,7 +25,8 @@ export type Started = { id: string; path: string; numbers: string | null; key: s
 type Coords = { lat: number; lon: number } | null;
 
 export const MAX_PROOF_FILES = 6;
-export const VIDEO_SECONDS: Record<ProofSubject, number> = { company: 120, claim: 120, place: 120, person: 60 };
+// A place's walkthrough goes outside and then through staff-only areas: up to 3 minutes.
+export const VIDEO_SECONDS: Record<ProofSubject, number> = { company: 120, claim: 180, place: 180, person: 60 };
 
 export async function getProofs(subject: ProofSubject, subjectId: string | null): Promise<Proof[]> {
   const { data, error } = await supabase.rpc('get_my_proofs', { _subject: subject, _subject_id: subjectId });
