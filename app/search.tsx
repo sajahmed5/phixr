@@ -962,6 +962,7 @@ function PostsGrid({
   // Posts you've already liked get a small orange heart (report 116).
   const liked = useMyLikes(data.map((p) => p.id));
   const hideCounts = useHideOthersLikeCounts();
+  const tileState = useMemo(() => ({ liked, hideCounts }), [liked, hideCounts]);
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const cell = Math.floor((width - GRID_PAD * 2) / 3);
@@ -1028,6 +1029,8 @@ function PostsGrid({
   return (
     <FlatList
       data={loose}
+      // Redraw tiles when hearts or the hide-counts setting arrive after the posts.
+      extraData={tileState}
       key="grid"
       numColumns={3}
       keyExtractor={(p) => p.id}
@@ -1285,6 +1288,7 @@ function DiscoverGrid({
   const [nearFailed, setNearFailed] = useState(false);
   const liked = useMyLikes([...near, ...(popular ?? [])].map((p) => p.id));
   const hideCounts = useHideOthersLikeCounts();
+  const tileState = useMemo(() => ({ liked, hideCounts }), [liked, hideCounts]);
   // #110: interest bubbles above Trending.
   const [interests, setInterests] = useState<ExploreInterest[]>([]);
   // On focus, so coming back from editing them shows the change.
@@ -1373,6 +1377,8 @@ function DiscoverGrid({
   return (
     <FlatList
       data={popular}
+      // Redraw tiles when hearts or the hide-counts setting arrive after the posts.
+      extraData={tileState}
       key="discover"
       numColumns={3}
       keyExtractor={(p) => p.id}

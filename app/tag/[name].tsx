@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -35,6 +35,7 @@ export default function TagPage() {
   // checked again on return, so liking one here shows straight away (report 115).
   const liked = useMyLikes(posts.map((p) => p.id));
   const hideCounts = useHideOthersLikeCounts();
+  const tileState = useMemo(() => ({ liked, hideCounts }), [liked, hideCounts]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
@@ -80,6 +81,8 @@ export default function TagPage() {
 
       <FlatList
         data={posts}
+        // Redraw tiles when hearts or the hide-counts setting arrive after the posts.
+        extraData={tileState}
         numColumns={3}
         keyExtractor={(p) => p.id}
         contentContainerStyle={{ paddingBottom: insets.bottom + 16 }}
