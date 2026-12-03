@@ -1,7 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { router, Stack, useFocusEffect } from 'expo-router';
-import { usePreventRemove } from 'expo-router/react-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -65,6 +64,7 @@ import { AppTextInput } from '@/components/ui/app-text';
 import { LikedBadge } from '@/components/ui/liked-badge';
 import { NameWithTick } from '@/components/ui/tick';
 import { useMyLikes } from '@/lib/my-likes';
+import { useAndroidBack } from '@/lib/use-android-back';
 
 const MODES: { key: SearchMode; label: string }[] = [
   { key: 'worldwide', label: 'Worldwide' },
@@ -314,14 +314,32 @@ export default function SearchScreen() {
     inputRef.current?.blur();
     Keyboard.dismiss();
   };
-
-  // While typing, back (the arrow, a swipe or Android's button) closes the search and
-  // stays on Discover, like Cancel. It used to leave the page altogether (report 126).
-  usePreventRemove(searching, () => cancelSearch());
+  // Android's back button does the same while typing.
+  useAndroidBack(searching, cancelSearch);
 
   return (
     <ThemedView style={{ flex: 1 }}>
-      <Stack.Screen options={{ title: '' }} />
+      {/* While typing, the back arrow closes the search and stays on Discover, like Cancel
+          (report 126). It's our own button then: blocking the iPhone's own back button
+          (usePreventRemove) left back doing nothing at all. The swipe back waits too. */}
+      <Stack.Screen
+        options={{
+          title: '',
+          gestureEnabled: !searching,
+          headerLeft: searching
+            ? () => (
+                <Pressable
+                  onPress={cancelSearch}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close search"
+                  style={styles.headerBack}>
+                  <Ionicons name="chevron-back" size={24} color={theme.text} />
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
       {!searching ? (
         <View style={styles.hero}>
           <ThemedText type="subtitle" style={styles.heroTitle}>
@@ -1458,6 +1476,7 @@ const styles = StyleSheet.create({
   trendNote: { paddingHorizontal: 10, paddingBottom: 8 },
   input: { flex: 1, fontSize: 15, paddingVertical: 0 },
   toggles: { flexDirection: 'row', gap: 8, paddingHorizontal: 12, marginBottom: 8 },
+  headerBack: { paddingHorizontal: 6, paddingVertical: 4 },
   filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, paddingHorizontal: 16, paddingBottom: 8, alignItems: 'center' },
   filterChip: { borderWidth: 1, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 4 },
   mapToggle: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 'auto' },
