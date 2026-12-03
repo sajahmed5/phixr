@@ -105,9 +105,11 @@ export default function BusinessSettingsScreen() {
                     </ThemedText>
                   </View>
                 ))}
-                <ThemedText type="small" themeColor="textSecondary">
-                  For over-18s. You can switch back to personal at any time.
-                </ThemedText>
+                {isMinor ? null : (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    For over-18s. You can switch back to personal at any time.
+                  </ThemedText>
+                )}
               </View>
             ) : null}
             {isMinor && !isBusiness ? (
