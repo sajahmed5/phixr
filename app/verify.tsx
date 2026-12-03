@@ -14,6 +14,8 @@ import { useAuth } from '@/lib/auth-context';
 import { useConfirmEmail } from '@/lib/confirm-email';
 import type { Proof } from '@/lib/proof';
 
+const NEED_VIDEO = 'Record your video first.';
+
 const SAY: Record<TickRequest['status'], { title: string; body: string }> = {
   draft: { title: 'Not sent yet', body: 'Finish below and send it to us.' },
   submitted: { title: 'Being checked', body: 'A person on the Phixr team looks at every request. We’ll tell you when it’s decided.' },
@@ -68,7 +70,12 @@ export default function VerifyScreen() {
     };
   }, [minor, attempt]);
 
-  const onProofs = useCallback((all: Proof[]) => setHasVideo(all.some((p) => p.kind === 'video')), []);
+  const onProofs = useCallback((all: Proof[]) => {
+    const has = all.some((p) => p.kind === 'video');
+    setHasVideo(has);
+    // "Record your video first." goes once there is one.
+    if (has) setError((e) => (e === NEED_VIDEO ? null : e));
+  }, []);
 
   const saveDetails = async () => {
     const typed = links.map((l) => l.trim()).filter(Boolean);
@@ -90,7 +97,7 @@ export default function VerifyScreen() {
   };
 
   const submit = async () => {
-    if (!hasVideo) return setError('Record your video first.');
+    if (!hasVideo) return setError(NEED_VIDEO);
     if (ask('over')) return;
     setBusy(true);
     setError(null);
