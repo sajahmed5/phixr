@@ -24,6 +24,7 @@
 // ============================================================================
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
 
+import { areaLabel, GOOGLE_AREA_TYPES, type StructuredAddress, uniqueByLabel } from '../_shared/area-label.ts';
 import { reportError, withSentry } from '../_shared/sentry.ts';
 
 const GOOGLE_KEY = Deno.env.get('GOOGLE_PLACES_API_KEY') ?? '';
@@ -104,6 +105,8 @@ type AppleResult = {
   displayMapRegion?: { northLatitude?: number; southLatitude?: number; eastLongitude?: number; westLongitude?: number };
   formattedAddressLines?: string[];
   poiCategory?: string;
+  structuredAddress?: StructuredAddress;
+  country?: string;
 };
 
 // Apple's poiCategory is PascalCase ("NationalPark"); the DB's category groups
@@ -282,6 +285,35 @@ async function googleGeocode(query: string, limit: number): Promise<{ label: str
       return { label: [name, addr].filter(Boolean).join(' · '), lat: loc.latitude ?? null, lon: loc.longitude ?? null };
     })
     .filter((p: { lat: number | null; lon: number | null }) => p.lat != null && p.lon != null);
+}
+
+type Area = { label: string; lat: number; lon: number };
+
+/** Towns and areas matching a search, labelled at town level only (never a street). */
+async function appleAreas(query: string, limit: number): Promise<Area[]> {
+  const j = await appleGet('/v1/search', { q: query, resultTypeFilter: 'Address' });
+  return uniqueByLabel(
+    appleResults(j)
+      .filter((r) => r.coordinate?.latitude != null && r.coordinate?.longitude != null)
+      .map((r) => ({ label: areaLabel(r.structuredAddress, r.country), lat: r.coordinate!.latitude!, lon: r.coordinate!.longitude! }))
+      .filter((a): a is Area => !!a.label),
+  ).slice(0, limit);
+}
+
+async function googleAreas(query: string, limit: number): Promise<Area[]> {
+  const res = await fetch('https://places.googleapis.com/v1/places:searchText', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': GOOGLE_KEY, 'X-Goog-FieldMask': 'places.formattedAddress,places.location,places.types' },
+    body: JSON.stringify({ textQuery: query, maxResultCount: 10 }),
+  });
+  if (!res.ok) throw new Error(`areas ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  const j = await res.json();
+  const rows = ((j.places ?? []) as { formattedAddress?: string; location?: { latitude?: number; longitude?: number }; types?: string[] }[])
+    // Only results that are themselves areas, so the address is area-level too.
+    .filter((p) => (p.types ?? []).some((t) => GOOGLE_AREA_TYPES.has(t)))
+    .filter((p) => p.formattedAddress && p.location?.latitude != null && p.location?.longitude != null)
+    .map((p) => ({ label: p.formattedAddress!, lat: p.location!.latitude!, lon: p.location!.longitude! }));
+  return uniqueByLabel(rows).slice(0, limit);
 }
 
 async function googleDetails(placeId: string): Promise<Candidate | null> {
@@ -485,6 +517,13 @@ Deno.serve(withSentry('places', async (req) => {
         ? await appleNearby(body.lat, body.lon, body.query, limit)
         : await googleNearby(body.lat, body.lon, body.query, limit);
       return json({ venues: venues.filter((v) => v.provider_place_id && v.name) });
+    }
+
+    if (body.action === 'areas') {
+      // Towns and areas for a post's location (under-18s may only pick one of these).
+      if (!body.query || typeof body.query !== 'string') return json({ error: 'query_required' }, 400);
+      const limit = Math.min(Math.max(body.limit ?? 6, 1), 10);
+      return json({ areas: PROVIDER === 'apple' ? await appleAreas(body.query, limit) : await googleAreas(body.query, limit) });
     }
 
     if (body.action === 'geocode') {
