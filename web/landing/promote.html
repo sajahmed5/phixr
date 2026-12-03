@@ -1,0 +1,299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Promote on the map · Phixr</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/favicon.png">
+<style>
+  :root { --o1: #FFA53A; --o2: #F5560F; --ink: #111; --mute: #5f5f66; --line: #e6e6ea; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: #fafafa; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  main { max-width: 560px; margin: 0 auto; padding: 32px 20px 64px; }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 20px; letter-spacing: -.03em; text-decoration: none; color: inherit; margin-bottom: 24px; }
+  .dot { width: 22px; height: 22px; border-radius: 6px; background: linear-gradient(135deg, var(--o1), var(--o2)); }
+  h1 { font-size: 30px; letter-spacing: -.04em; margin: 0 0 8px; }
+  p.lead { color: var(--mute); margin: 0 0 24px; line-height: 1.5; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 18px; margin-bottom: 16px; }
+  label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+  .hint { color: var(--mute); font-size: 13px; margin: 4px 0 0; }
+  input[type=text], input[type=password], input[type=email] { width: 100%; font: inherit; font-size: 16px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 12px; font: inherit; font-size: 14px; cursor: pointer; }
+  .chip.on { background: var(--o2); border-color: var(--o2); color: #fff; }
+  button.primary { width: 100%; border: 0; cursor: pointer; font: inherit; font-weight: 700; font-size: 16px; color: #fff; padding: 14px; border-radius: 999px; background: linear-gradient(135deg, var(--o1), var(--o2)); margin-top: 18px; }
+  button.primary[disabled] { opacity: .6; cursor: default; }
+  button.link { border: 0; background: none; color: var(--o2); font: inherit; cursor: pointer; padding: 0; }
+  .total { display: flex; justify-content: space-between; font-weight: 700; margin-top: 16px; }
+  .err { color: #c0392b; font-size: 14px; min-height: 1.2em; margin-top: 10px; }
+  .ok { background: #3ddc8420; border: 1px solid #3ddc84; border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; }
+  .spot { border-top: 1px solid var(--line); padding: 10px 0; font-size: 14px; }
+  .spot:first-child { border-top: 0; }
+  .muted { color: var(--mute); }
+  .hidden { display: none; }
+  .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+</style>
+</head>
+<body>
+<main>
+  <a class="brand" href="/"><span class="dot"></span>phixr</a>
+  <h1>Promote on the map</h1>
+  <p class="lead">Show your place as <b>Sponsored</b> on the Phixr map and at the top of searches, to people near it. Only people inside the area you choose ever see it.</p>
+
+  <div id="notice"></div>
+
+  <!-- Sign in -->
+  <section id="signin" class="card hidden">
+    <form id="signin-form">
+      <label for="who">Email or username</label>
+      <input id="who" type="text" autocomplete="username" autocapitalize="none" required>
+      <label for="pw">Password</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <button class="primary" type="submit">Sign in</button>
+      <div class="err" id="signin-err"></div>
+      <p class="hint"><a href="/reset-password">Forgot your password?</a></p>
+    </form>
+    <form id="code-form" class="hidden">
+      <label for="code">Six-digit code from your authenticator app</label>
+      <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+      <button class="primary" type="submit">Continue</button>
+      <div class="err" id="code-err"></div>
+    </form>
+  </section>
+
+  <!-- Buy -->
+  <section id="buy" class="hidden">
+    <div class="card">
+      <div class="row"><span class="muted">Signed in as <b id="me"></b></span><button class="link" id="signout" type="button">Sign out</button></div>
+      <div id="noplaces" class="hidden">
+        <p><b>Verify a place first.</b></p>
+        <p class="hint">Only a place you've verified can be promoted. In the Phixr app go to Business tools → Your places.</p>
+      </div>
+      <form id="buy-form" class="hidden">
+        <label>Your place</label>
+        <div class="chips" id="places"></div>
+        <label>Show to people within</label>
+        <div class="chips" id="areas"></div>
+        <p class="hint">Around your place only. Price per week.</p>
+        <label>When they search</label>
+        <div class="chips" id="words"></div>
+        <input id="word" type="text" placeholder="Add your own and press Enter" autocapitalize="none" style="margin-top:8px">
+        <p class="hint">Your place also comes up for its name and type. Up to 8 words.</p>
+        <label>How long</label>
+        <div class="chips" id="weeks"></div>
+        <div class="total"><span id="summary"></span><span id="price"></span></div>
+        <button class="primary" id="pay" type="submit">Pay with card</button>
+        <p class="hint">Secure payment by Stripe: card, Apple Pay or Google Pay. Your spot goes live as soon as the payment is through.</p>
+        <div class="err" id="buy-err"></div>
+      </form>
+      <p id="closed" class="hint hidden">Paying on the website opens soon.</p>
+    </div>
+    <div class="card">
+      <b>Your sponsored spots</b>
+      <div id="spots" class="muted" style="margin-top:8px">None yet.</div>
+    </div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+(function () {
+  var URL_ = '__SUPABASE_URL__';
+  var KEY = '__SUPABASE_ANON_KEY__';
+  var sb = window.supabase.createClient(URL_, KEY);
+  var AREAS = [1, 5, 10, 25];
+  var SUGGESTED = ['coffee', 'cafe', 'breakfast', 'brunch', 'lunch', 'dinner', 'food', 'takeaway', 'drinks', 'bar', 'dessert', 'shop', 'gym', 'beauty', 'hair', 'things to do'];
+  var state = { places: [], venue: null, area: 5, words: [], weeks: 1, prices: {}, maxWeeks: 4, open: false };
+
+  function $(id) { return document.getElementById(id); }
+  function show(id, on) { $(id).classList.toggle('hidden', !on); }
+  function pounds(p) { return '£' + (p / 100).toFixed(p % 100 === 0 ? 0 : 2); }
+  function chip(label, on, onClick) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip' + (on ? ' on' : ''); b.textContent = label;
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function notice(kind, text) {
+    var n = $('notice'); n.textContent = '';
+    if (!text) return;
+    var d = document.createElement('div'); d.className = kind; d.textContent = text; n.appendChild(d);
+  }
+
+  // ---- Sign in (email, or username via the handle-login function) ----------------------
+  $('signin-form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    $('signin-err').textContent = '';
+    var who = $('who').value.trim(), pw = $('pw').value;
+    try {
+      if (who.indexOf('@') > 0) {
+        var r = await sb.auth.signInWithPassword({ email: who, password: pw });
+        if (r.error) throw r.error;
+      } else {
+        var res = await fetch(URL_ + '/functions/v1/handle-login', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + KEY },
+          body: JSON.stringify({ action: 'sign_in', handle: who.replace(/^@/, ''), password: pw })
+        });
+        var j = await res.json().catch(function () { return {}; });
+        if (!j.ok) throw new Error(j.error === 'rate_limited' ? 'Too many tries. Wait a little and try again.' : 'Wrong username or password.');
+        var s = await sb.auth.setSession({ access_token: j.access_token, refresh_token: j.refresh_token });
+        if (s.error) throw s.error;
+      }
+      $('pw').value = '';
+      await afterSignIn();
+    } catch (err) {
+      $('signin-err').textContent = (err && /Invalid login/i.test(err.message)) ? 'Wrong email or password.' : ((err && err.message) || 'Couldn’t sign in.');
+    }
+  });
+
+  // Two-step sign-in: accounts with an authenticator app need its code too.
+  async function needsCode() {
+    var a = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    return a.data && a.data.nextLevel === 'aal2' && a.data.currentLevel !== 'aal2';
+  }
+  $('code-form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    $('code-err').textContent = '';
+    try {
+      var f = await sb.auth.mfa.listFactors();
+      var totp = f.data && f.data.totp && f.data.totp[0];
+      if (!totp) throw new Error('No authenticator app found on this account.');
+      var v = await sb.auth.mfa.challengeAndVerify({ factorId: totp.id, code: $('code').value.trim() });
+      if (v.error) throw v.error;
+      await afterSignIn();
+    } catch (err) {
+      $('code-err').textContent = 'That code didn’t work. Try the newest one.';
+    }
+  });
+
+  async function afterSignIn() {
+    if (await needsCode()) { show('signin-form', false); show('code-form', true); show('signin', true); return; }
+    show('signin', false);
+    await loadBuy();
+  }
+
+  $('signout').addEventListener('click', async function () {
+    await sb.auth.signOut();
+    show('buy', false); show('signin-form', true); show('code-form', false); show('signin', true);
+  });
+
+  // ---- The form -----------------------------------------------------------------------
+  async function loadBuy() {
+    var me = await sb.from('profiles').select('handle').eq('id', (await sb.auth.getUser()).data.user.id).maybeSingle();
+    $('me').textContent = me.data ? '@' + me.data.handle : '';
+    var settings = (await sb.rpc('get_client_settings')).data || {};
+    state.prices = settings.sponsor_week_price_pence || {};
+    state.maxWeeks = Math.max(1, Math.min(12, Number(settings.sponsor_max_weeks) || 4));
+    state.open = Number(settings.stripe_enabled) >= 1;
+    var pl = (await sb.rpc('get_my_business_places')).data || [];
+    state.places = pl.filter(function (p) { return p.source === 'claim' && p.status === 'approved'; });
+    state.venue = state.venue || (state.places[0] && state.places[0].id) || null;
+    show('noplaces', state.places.length === 0);
+    show('buy-form', state.places.length > 0 && state.open);
+    show('closed', state.places.length > 0 && !state.open);
+    render();
+    await loadSpots();
+    show('buy', true);
+  }
+
+  function render() {
+    var places = $('places'); places.textContent = '';
+    state.places.forEach(function (p) { places.appendChild(chip(p.name, state.venue === p.id, function () { state.venue = p.id; render(); })); });
+    var areas = $('areas'); areas.textContent = '';
+    AREAS.forEach(function (a) {
+      var price = state.prices[String(a)];
+      areas.appendChild(chip(a + ' mi' + (price ? ' · ' + pounds(price) : ''), state.area === a, function () { state.area = a; render(); }));
+    });
+    var words = $('words'); words.textContent = '';
+    var all = state.words.concat(SUGGESTED.filter(function (w) { return state.words.indexOf(w) < 0; }));
+    all.forEach(function (w) {
+      words.appendChild(chip(w, state.words.indexOf(w) >= 0, function () {
+        var i = state.words.indexOf(w);
+        if (i >= 0) state.words.splice(i, 1); else if (state.words.length < 8) state.words.push(w);
+        render();
+      }));
+    });
+    var weeks = $('weeks'); weeks.textContent = '';
+    for (var n = 1; n <= state.maxWeeks; n++) {
+      (function (n) { weeks.appendChild(chip(n + (n === 1 ? ' week' : ' weeks'), state.weeks === n, function () { state.weeks = n; render(); })); })(n);
+    }
+    var unit = state.prices[String(state.area)] || 0;
+    $('summary').textContent = state.area + ' mi for ' + state.weeks + (state.weeks === 1 ? ' week' : ' weeks');
+    $('price').textContent = unit ? pounds(unit * state.weeks) : '';
+  }
+
+  $('word').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var w = $('word').value.trim().toLowerCase();
+    if (w.length >= 2 && w.length <= 30 && state.words.indexOf(w) < 0 && state.words.length < 8) state.words.push(w);
+    $('word').value = ''; render();
+  });
+
+  $('buy-form').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    $('buy-err').textContent = '';
+    if (!state.venue) return;
+    $('pay').disabled = true; $('pay').textContent = 'Opening secure payment…';
+    try {
+      var session = (await sb.auth.getSession()).data.session;
+      var res = await fetch(URL_ + '/functions/v1/sponsor-checkout', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', apikey: KEY, Authorization: 'Bearer ' + session.access_token },
+        body: JSON.stringify({ venue_id: state.venue, radius_miles: state.area, weeks: state.weeks, keywords: state.words })
+      });
+      var j = await res.json().catch(function () { return {}; });
+      if (!res.ok || !j.url || !/^https:\/\/checkout\.stripe\.com\//.test(j.url)) {
+        throw new Error(j.error === 'stripe_not_configured' ? 'Paying on the website opens soon.' : (j.detail && /verified|business|over-18/i.test(j.detail) ? j.detail.replace(/^sponsor: /, '') : 'Couldn’t open the payment. Please try again.'));
+      }
+      window.location.href = j.url;
+    } catch (err) {
+      $('buy-err').textContent = err.message;
+      $('pay').disabled = false; $('pay').textContent = 'Pay with card';
+    }
+  });
+
+  // ---- Your spots ---------------------------------------------------------------------
+  async function loadSpots() {
+    var spots = (await sb.rpc('get_my_sponsorships')).data || [];
+    var box = $('spots'); box.textContent = '';
+    if (!spots.length) { box.textContent = 'None yet.'; return spots; }
+    spots.forEach(function (s) {
+      var d = document.createElement('div'); d.className = 'spot';
+      var end = new Date(s.ends_at), start = new Date(s.starts_at);
+      var left = Math.max(0, Math.ceil((end - Date.now()) / 86400000));
+      var status = s.state === 'running' ? ('Running · ' + left + (left === 1 ? ' day left' : ' days left'))
+        : s.state === 'scheduled' ? ('Starts ' + start.toLocaleDateString()) : ('Ended ' + end.toLocaleDateString());
+      var top = document.createElement('div'); top.className = 'row';
+      var name = document.createElement('b'); name.textContent = s.venue_name + (s.radius_miles ? ' · ' + s.radius_miles + ' mi' : '');
+      var st = document.createElement('span'); st.textContent = status;
+      top.appendChild(name); top.appendChild(st); d.appendChild(top);
+      var stats = document.createElement('div'); stats.className = 'muted';
+      stats.textContent = (s.keywords && s.keywords.length ? s.keywords.join(', ') + ' · ' : '') + s.impressions + ' saw it · ' + s.clicks + ' tapped';
+      d.appendChild(stats); box.appendChild(d);
+    });
+    return spots;
+  }
+
+  // ---- Start ------------------------------------------------------------------------
+  (async function start() {
+    var q = new URLSearchParams(window.location.search);
+    if (q.get('paid')) notice('ok', 'Payment received. Your sponsored spot goes live in a moment; it shows below.');
+    if (q.get('cancelled')) notice('card', 'Payment cancelled. Nothing was charged.');
+    var s = (await sb.auth.getSession()).data.session;
+    if (s) { await afterSignIn(); } else { show('signin', true); }
+    // Stripe tells us about the payment separately; check again for a few seconds.
+    if (q.get('paid') && s) {
+      for (var i = 0; i < 5; i++) {
+        await new Promise(function (r) { setTimeout(r, 2000); });
+        var spots = await loadSpots();
+        if (spots.some(function (x) { return x.paid_with === 'stripe' && x.state !== 'ended'; })) break;
+      }
+    }
+  })();
+})();
+</script>
+</body>
+</html>

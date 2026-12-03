@@ -141,3 +141,101 @@ export function buyBoost(postId: string, productId: string, targeting: BoostTarg
     })().catch((e) => reject(e instanceof Error ? e : new Error('Purchase failed.')));
   });
 }
+
+/**
+ * Promote on the map (3 December): one product per area, one week each. Same IDs in
+ * both stores. On iPhone the app asks for `weeks` of them; on Android the buyer picks the
+ * number in Google's sheet. Either way the server runs the spot for the weeks the store
+ * actually charged.
+ */
+export const SPONSOR_PRODUCTS: Record<number, string> = {
+  1: 'phixr.sponsor.area1',
+  5: 'phixr.sponsor.area5',
+  10: 'phixr.sponsor.area10',
+  25: 'phixr.sponsor.area25',
+};
+
+/** Store prices per week for each area, e.g. { 5: '£24.99' }. Empty if the store has none. */
+export async function getSponsorPrices(): Promise<Record<number, string>> {
+  const m = await iap();
+  const ids = Object.values(SPONSOR_PRODUCTS);
+  const products = (await m.fetchProducts({ skus: ids, type: 'in-app' })) as { id: string; displayPrice?: string }[];
+  const out: Record<number, string> = {};
+  for (const [miles, id] of Object.entries(SPONSOR_PRODUCTS)) {
+    const p = products.find((x) => x.id === id);
+    if (p?.displayPrice) out[Number(miles)] = p.displayPrice;
+  }
+  return out;
+}
+
+/**
+ * Pay for a pending sponsorship order in the store, send the receipt to iap-validate
+ * (which checks it and puts the spot live), then finish the transaction. Resolves with
+ * the sponsored spot's id.
+ */
+export function buySponsorship(orderId: string, radiusMiles: number, weeks: number): Promise<string> {
+  const productId = SPONSOR_PRODUCTS[radiusMiles];
+  return new Promise((resolve, reject) => {
+    if (!productId) {
+      reject(new Error('That area is not on sale in the app.'));
+      return;
+    }
+    void (async () => {
+      const m = await iap();
+      const subs: { remove: () => void }[] = [];
+      const cleanup = () => subs.forEach((s) => s.remove());
+
+      subs.push(
+        m.purchaseUpdatedListener((purchase) => {
+          void (async () => {
+            try {
+              const p = purchase as unknown as Record<string, unknown>;
+              if (p.productId !== productId) return;
+              const receipt =
+                (p.purchaseToken as string | undefined) ?? (p.transactionReceipt as string | undefined) ?? '';
+              if (!receipt) throw new Error('No receipt on the purchase.');
+
+              const { data: session } = await supabase.auth.getSession();
+              const res = await fetch(`${SUPABASE_URL}/functions/v1/iap-validate`, {
+                method: 'POST',
+                headers: {
+                  Authorization: `Bearer ${session.session?.access_token}`,
+                  apikey: SUPABASE_ANON_KEY,
+                  'content-type': 'application/json',
+                },
+                body: JSON.stringify({
+                  platform: Platform.OS === 'ios' ? 'apple' : 'google',
+                  productId,
+                  receipt,
+                  sponsor: { order_id: orderId },
+                }),
+              });
+              const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+              // Already put live from an earlier try: still finish, so the store stops re-sending it.
+              if (!res.ok && body.error !== 'already_redeemed') {
+                throw new Error(String(body.error ?? `Validation failed (${res.status}).`));
+              }
+              await m.finishTransaction({ purchase, isConsumable: true } as never);
+              cleanup();
+              resolve(String(body.sponsored_id ?? ''));
+            } catch (e) {
+              cleanup();
+              reject(e instanceof Error ? e : new Error('Purchase failed.'));
+            }
+          })();
+        }),
+      );
+      subs.push(
+        m.purchaseErrorListener((e: { message?: string }) => {
+          cleanup();
+          reject(new Error(e?.message ?? 'Purchase cancelled.'));
+        }),
+      );
+
+      await m.requestPurchase({
+        request: { apple: { sku: productId, quantity: weeks }, google: { skus: [productId] } },
+        type: 'in-app',
+      } as never);
+    })().catch((e) => reject(e instanceof Error ? e : new Error('Purchase failed.')));
+  });
+}
