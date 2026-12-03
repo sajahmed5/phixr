@@ -61,10 +61,12 @@ import {
 } from '@/lib/search';
 import { LocalMap } from '@/components/search/local-map';
 import { AppTextInput } from '@/components/ui/app-text';
+import { LikeCountBadge } from '@/components/ui/like-count-badge';
 import { LikedBadge } from '@/components/ui/liked-badge';
 import { NameWithTick } from '@/components/ui/tick';
 import { useMyLikes } from '@/lib/my-likes';
 import { useAndroidBack } from '@/lib/use-android-back';
+import { useHideOthersLikeCounts } from '@/lib/wellbeing';
 
 const MODES: { key: SearchMode; label: string }[] = [
   { key: 'worldwide', label: 'Worldwide' },
@@ -959,6 +961,7 @@ function PostsGrid({
 }) {
   // Posts you've already liked get a small orange heart (report 116).
   const liked = useMyLikes(data.map((p) => p.id));
+  const hideCounts = useHideOthersLikeCounts();
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const cell = Math.floor((width - GRID_PAD * 2) / 3);
@@ -1116,6 +1119,7 @@ function PostsGrid({
             </View>
           ) : null}
           {liked.has(item.id) ? <LikedBadge /> : null}
+          <LikeCountBadge count={item.like_count} hidden={hideCounts} />
           {item.location_label ? (
             <View style={styles.gridLocBadge}>
               <Ionicons name="location" size={8} color="#fff" />
@@ -1280,6 +1284,7 @@ function DiscoverGrid({
   const [popular, setPopular] = useState<DeckCard[] | null>(null);
   const [nearFailed, setNearFailed] = useState(false);
   const liked = useMyLikes([...near, ...(popular ?? [])].map((p) => p.id));
+  const hideCounts = useHideOthersLikeCounts();
   // #110: interest bubbles above Trending.
   const [interests, setInterests] = useState<ExploreInterest[]>([]);
   // On focus, so coming back from editing them shows the change.
@@ -1353,6 +1358,7 @@ function DiscoverGrid({
         </View>
       ) : null}
       {liked.has(item.id) ? <LikedBadge /> : null}
+      <LikeCountBadge count={item.like_count} hidden={hideCounts} />
     </Pressable>
   );
   const heading = (icon: 'trending-up' | 'flame-outline', text: string) => (
@@ -1515,7 +1521,8 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     paddingHorizontal: 4,
     paddingVertical: 1,
-    maxWidth: '90%',
+    // Leaves room for the like count in the other corner.
+    maxWidth: '58%',
   },
   gridLocText: { color: '#fff', fontSize: 9 },
   venueCard: {
