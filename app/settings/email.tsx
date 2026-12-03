@@ -80,7 +80,7 @@ export default function ChangeEmailScreen() {
 
               {sentTo ? (
                 <FormMessage tone="success">
-                  {`Check your inbox. We’ve sent a link to ${sentTo} and to ${current}. Tap both to finish. Until then you still log in with ${current}.`}
+                  {`Check your inbox. We’ve sent a link to ${sentTo} and to ${current}. Tap both to finish. Until then you still log in with ${current}. If it’s not in your inbox, check Junk or Spam.`}
                 </FormMessage>
               ) : pending ? (
                 <View style={styles.block}>

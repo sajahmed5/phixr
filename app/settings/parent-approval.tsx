@@ -67,7 +67,7 @@ export default function ParentApprovalScreen() {
         setSent(`We’ve asked @${v.replace(/^@/, '')}. They’ll get an alert in Phixr.`);
       } else {
         await askParentEmail(v);
-        setSent(`We’ve emailed ${v}. The link works for 7 days.`);
+        setSent(`We’ve emailed ${v}. The link works for 7 days. If they can’t see it, ask them to check Junk or Spam.`);
       }
       setValue('');
       await load();

@@ -96,7 +96,7 @@ export default function SignupVerifyScreen() {
   return (
     <AuthScreen
       title="Verify your email"
-      subtitle={`We sent a confirmation link to ${email}. Tap it to continue — this screen updates automatically.`}
+      subtitle={`We sent a confirmation link to ${email}. Tap it to continue — this screen updates automatically. If it’s not in your inbox, check Junk or Spam.`}
       footer={
         <>
           <Button

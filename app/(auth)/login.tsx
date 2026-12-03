@@ -86,7 +86,7 @@ export default function LoginScreen() {
     const { error } = await resendVerification(email);
     cooldown.start(RESEND_COOLDOWN_SECONDS);
     setResendNote(
-      error ? `Couldn't resend: ${error.message}` : 'Verification email sent. Check your inbox.',
+      error ? `Couldn't resend: ${error.message}` : 'Verification email sent. If it’s not in your inbox, check Junk or Spam.',
     );
   }
 

@@ -175,7 +175,7 @@ function ConfirmEmailSheet({
     const value = next.trim().toLowerCase();
     const wrong = validateEmail(value);
     if (wrong) return setNote({ tone: 'error', text: wrong });
-    if (await run(() => fixEmail(value), `If we can use ${value}, a link is on its way to it.`)) {
+    if (await run(() => fixEmail(value), `If we can use ${value}, a link is on its way to it. If it’s not in your inbox, check Junk or Spam.`)) {
       setNext('');
       setStep('why');
     }

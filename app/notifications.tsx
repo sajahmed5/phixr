@@ -152,7 +152,7 @@ export default function NotificationsScreen() {
                   await secureAccount();
                   Alert.alert(
                     'Account secured',
-                    'Every device is signed out and a password-reset email is on its way.',
+                    'Every device is signed out and a password-reset email is on its way. If it’s not in your inbox, check Junk or Spam.',
                   );
                 } catch {
                   Alert.alert(
