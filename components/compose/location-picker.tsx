@@ -15,7 +15,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Button } from '@/components/ui/button';
 import { useTheme } from '@/hooks/use-theme';
-import { findPlaces, phixrPlaces, type NearbyPlace } from '@/lib/location';
+import { findAreas, findPlaces, phixrPlaces, type NearbyPlace } from '@/lib/location';
 import { AppTextInput } from '@/components/ui/app-text';
 
 /** Where typed searches lean with no location: the middle of the UK. */
@@ -70,9 +70,10 @@ export function LocationPicker({
         void Promise.all([
           phixrPlaces(near.lat, near.lon, q || undefined),
           findPlaces(near.lat, near.lon, q || undefined),
+          q ? findAreas(q) : Promise.resolve([]),
         ])
-          .then(([ours, listed]) => {
-            if (active) setResults([...ours, ...listed]);
+          .then(([ours, listed, areas]) => {
+            if (active) setResults([...ours, ...listed, ...areas]);
           })
           .catch(() => {
             if (!active) return;

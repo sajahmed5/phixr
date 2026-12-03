@@ -56,3 +56,8 @@ callable because the posts read rule uses it. 8: age group and status removed fr
 Decided by Saj: a teen's comment on a public post stays visible to everyone, as on Instagram (test 359).
 Decided by Saj (3 December): teens are never shown adults in people suggestions, in any country
 (20261203110000_teen_no_adult_suggestions).
+
+Found on the iPhone (3 December, test 373): outside the UK a teen's "areas only" picker offered nothing,
+because the search only returned venues (towns have no place id and were dropped). Fixed: the picker now
+also searches towns and areas (new `areas` action in the places function), labelled at town level only —
+never a street, house number or postcode (`_shared/area-label.ts`, Deno-tested). Adults get towns too.
