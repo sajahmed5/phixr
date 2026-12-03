@@ -109,6 +109,20 @@ function ModalCancel() {
   );
 }
 const modalCancel = () => <ModalCancel />;
+function ModalDone() {
+  const router = useRouter();
+  return (
+    <Pressable
+      onPress={() => router.back()}
+      hitSlop={10}
+      accessibilityRole="button"
+      accessibilityLabel="Done"
+      style={{ paddingHorizontal: 8 }}>
+      <AppText style={{ color: BRAND.accent, fontSize: 17, fontWeight: '600' }}>Done</AppText>
+    </Pressable>
+  );
+}
+const modalDone = () => <ModalDone />;
 
 // The "Connect to Phixr" consent page (Publishing API) is opened by outside apps on the
 // web, often by someone who isn't signed in yet. Remember it across the login detour so
@@ -367,6 +381,17 @@ function RootNavigator() {
       <Stack.Screen
         name="add-account"
         options={{ presentation: 'modal', headerShown: true, title: 'Add account', headerLeft: modalCancel }}
+      />
+      {/* Report 143: opened from New post (itself a pop-up), the groups page came up with
+          no header and a name box that couldn't be tapped. As pop-ups of their own, with a
+          Done button, they work from New post and from Settings alike. */}
+      <Stack.Screen
+        name="settings/groups/index"
+        options={{ presentation: 'modal', headerShown: true, title: 'Audience groups', headerLeft: modalDone }}
+      />
+      <Stack.Screen
+        name="settings/groups/[id]"
+        options={{ presentation: 'modal', headerShown: true, headerLeft: modalDone }}
       />
       <Stack.Screen name="business-tools" options={{ headerShown: true, title: 'Business tools' }} />
       <Stack.Screen name="drafts" options={{ headerShown: true, title: 'Drafts' }} />

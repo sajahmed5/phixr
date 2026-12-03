@@ -42,6 +42,10 @@ export type GridPost = {
   media_count?: number;
   /** Part 12C: pinned posts lead the grid. */
   pinned_at?: string | null;
+  /** Your own grid only (report 141): totals, never who. */
+  like_count?: number;
+  comment_count?: number;
+  skip_count?: number;
 };
 
 export async function getProfileOverview(handle: string): Promise<ProfileOverview | null> {
@@ -55,20 +59,27 @@ export async function getProfileOverview(handle: string): Promise<ProfileOvervie
  * is returned only to the owner and accepted followers (see the runtime check in
  * verify_profile.js). Thumbnails are signed for the private `media` bucket.
  */
-export async function getProfilePosts(userId: string): Promise<GridPost[]> {
+export async function getProfilePosts(
+  userId: string,
+  opts: { withCounts?: boolean } = {},
+): Promise<GridPost[]> {
+  // Report 141: on your own profile each tile shows its likes, comments and skips.
+  const cols =
+    'id, thumbnail_url, media_type, visibility, moderation_status, pinned_at, created_at' +
+    (opts.withCounts ? ', like_count, comment_count, skip_count' : '');
   // Part 12C/12D: pinned posts first, and accepted collab posts appear on the
   // co-author's grid too (posts RLS still applies to every row fetched).
   const { collabPostIds } = await import('@/lib/showcase');
   const collabIds = await collabPostIds(userId).catch(() => [] as string[]);
   const own = supabase
     .from('posts')
-    .select('id, thumbnail_url, media_type, visibility, moderation_status, pinned_at, created_at')
+    .select(cols)
     .eq('user_id', userId)
     .neq('moderation_status', 'removed');
   const collab = collabIds.length
     ? supabase
         .from('posts')
-        .select('id, thumbnail_url, media_type, visibility, moderation_status, pinned_at, created_at')
+        .select(cols)
         .in('id', collabIds)
         .neq('moderation_status', 'removed')
     : Promise.resolve({ data: [], error: null } as never);
@@ -76,7 +87,7 @@ export async function getProfilePosts(userId: string): Promise<GridPost[]> {
   if (a.error) throw a.error;
   type Row = GridPost & { pinned_at: string | null; created_at: string };
   const seen = new Set<string>();
-  const rows = ([...(a.data ?? []), ...((b as { data: Row[] }).data ?? [])] as Row[])
+  const rows = ([...(a.data ?? []), ...((b as unknown as { data: Row[] }).data ?? [])] as Row[])
     .filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)))
     .sort((x, y) => {
       if (!!x.pinned_at !== !!y.pinned_at) return x.pinned_at ? -1 : 1;
@@ -111,7 +122,7 @@ export async function getProfilePostIds(userId: string): Promise<string[]> {
   if (a.error) throw a.error;
   type Row = { id: string; pinned_at: string | null; created_at: string };
   const seen = new Set<string>();
-  return ([...(a.data ?? []), ...((b as { data: Row[] }).data ?? [])] as Row[])
+  return ([...(a.data ?? []), ...((b as unknown as { data: Row[] }).data ?? [])] as Row[])
     .filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)))
     .sort((x, y) => {
       // Same order as getProfilePosts: pinned first, then newest.

@@ -94,6 +94,16 @@ export const SwipeCard = memo(function SwipeCard({
       {card.sensitive && !revealed ? <SensitiveCover onReveal={() => setRevealed(true)} /> : null}
       {card.is_ad ? <AdOverlay card={card} isActive={isActive} /> : null}
 
+      {/* In full view the pictures still turn with a sideways swipe (reports 132–133), so
+          the counter stays to show where you are. */}
+      {fullView && shots ? (
+        <View style={[styles.carousel, { top: 16 + topInset }]} pointerEvents="none">
+          <Ionicons name="copy" size={13} color="#fff" />
+          <ThemedText type="small" style={styles.carouselText}>
+            {Math.min(page, shots.length - 1) + 1}/{shots.length}
+          </ThemedText>
+        </View>
+      ) : null}
       {fullView ? null : (
       <>
       {/* Position counter — static, so it never competes with tap-to-advance. */}

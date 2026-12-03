@@ -28,6 +28,7 @@ import { registerPushToken, unregisterPushToken } from '@/lib/notifications';
 import { resetSettingsCache } from '@/lib/settings';
 import { revokeSession, type SignOutScope } from '@/lib/sign-out';
 import { getPrivate, removePrivate, setPrivate } from '@/lib/private-store';
+import { clearSignedLinks } from '@/lib/media';
 import { releaseSessionLocally, savedSession, supabase } from '@/lib/supabase';
 import { ageBandFromDob } from '@/lib/validation';
 import type { Profile, SignupIdentityMetadata } from '@/types';
@@ -186,6 +187,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Sent at start-up, and empty when there's no signal: the line above handles it.
       if (event === 'INITIAL_SESSION') return;
       known = true;
+      // Signed picture links are per account: start afresh when the account changes.
+      if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') clearSignedLinks();
       setSession(nextSession);
       setSessionLoading(false);
       // Part 11: the vault slot must always hold the LATEST token pair, or a

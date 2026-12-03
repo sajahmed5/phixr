@@ -26,6 +26,8 @@ const VELOCITY_THRESHOLD = 800;
 const PROGRESS_DISTANCE = 180; // px of drag that maps the beneath-card to full size
 const FLY_MS = 200;
 const HEART_HOLD_MS = 550;
+// How far a sideways swipe in full view must go to turn to the next picture.
+const PAGE_SWIPE = 40;
 const TAP_SLOP = 10; // px a finger may move and still count as a tap // how long the heart shows before the card flies off on a like
 
 type SwipeDeckProps = {
@@ -247,6 +249,12 @@ function DeckCardView({
     flyOut('left', 0);
   }, [committed, flyOut]);
 
+  // Full view on a carousel: step through its pictures without leaving the full view.
+  const turnPage = useCallback(
+    (step: number) => setPage((p) => (p + step + shotCount) % shotCount),
+    [shotCount],
+  );
+
   const pan = Gesture.Pan()
     .enabled(isTop)
     // One finger only: two fingers are a pinch, and must never drag the card away.
@@ -255,7 +263,9 @@ function DeckCardView({
     .activeOffsetY([-12, 12])
     .onStart(() => {
       dragExitsFullView.value = fullViewSV.value;
-      if (fullViewSV.value) runOnJS(exitFullView)();
+      // Reports 132–133: zoomed in on a post with several pictures, a sideways swipe
+      // turns the page (decided on release); otherwise any drag closes the full view.
+      if (fullViewSV.value && shotCount <= 1) runOnJS(exitFullView)();
     })
     .onUpdate((e) => {
       if (committed.value || dragExitsFullView.value || pinching.value) return;
@@ -272,6 +282,13 @@ function DeckCardView({
         x.value = withSpring(0);
         y.value = withSpring(0);
         topProgress.value = withSpring(0);
+        if (dragExitsFullView.value && shotCount > 1) {
+          const sideways = Math.abs(e.translationX) > Math.abs(e.translationY);
+          const far = Math.abs(e.translationX) > PAGE_SWIPE || Math.abs(e.velocityX) > VELOCITY_THRESHOLD;
+          // Swipe left = next picture, right = the one before; up/down closes the full view.
+          if (sideways && far) runOnJS(turnPage)(e.translationX < 0 ? 1 : -1);
+          else runOnJS(exitFullView)();
+        }
         return;
       }
       const up =

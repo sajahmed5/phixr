@@ -30,8 +30,19 @@ export function isStoragePath(value: string): boolean {
  */
 export async function signMediaPaths(paths: string[]): Promise<Map<string, string>> {
   const map = new Map<string, string>();
-  const unique = [...new Set(paths.filter(isStoragePath))];
+  const now = Date.now();
+  const unique = [...new Set(paths.filter(isStoragePath))].filter((k) => {
+    // Reports 137–140: links signed earlier this session are reused, so coming back to a
+    // screen skips a trip to the server and its pictures come straight off the phone.
+    const hit = signedCache.get(k);
+    if (hit && hit.until - now > REUSE_MARGIN_MS) {
+      map.set(k, hit.url);
+      return false;
+    }
+    return true;
+  });
   if (unique.length === 0) return map;
+  const fresh = new Map<string, string>();
 
   if (await mediaCdnEnabled()) {
     // sign_media raises on more than 300 keys (and the error was previously swallowed,
@@ -40,21 +51,55 @@ export async function signMediaPaths(paths: string[]): Promise<Map<string, strin
       const { data, error } = await supabase.rpc('sign_media', { _keys: unique.slice(i, i + SIGN_BATCH) });
       if (error) break; // fall through to Supabase signing for the rest
       for (const row of (data ?? []) as { key: string; url: string }[]) {
-        if (row.key && row.url) map.set(row.key, row.url);
+        if (row.key && row.url) fresh.set(row.key, row.url);
       }
     }
   }
 
-  const rest = unique.filter((k) => !map.has(k));
-  if (rest.length === 0) return map;
-  const { data, error } = await supabase.storage
-    .from(MEDIA_BUCKET)
-    .createSignedUrls(rest, SIGNED_URL_TTL);
-  if (error || !data) return map;
-  for (const row of data) {
-    if (row.signedUrl && row.path) map.set(row.path, row.signedUrl);
+  const rest = unique.filter((k) => !fresh.has(k));
+  if (rest.length > 0) {
+    const { data, error } = await supabase.storage
+      .from(MEDIA_BUCKET)
+      .createSignedUrls(rest, SIGNED_URL_TTL);
+    if (!error && data) {
+      for (const row of data) {
+        if (row.signedUrl && row.path) fresh.set(row.path, row.signedUrl);
+      }
+    }
   }
+  for (const [k, url] of fresh) {
+    map.set(k, url);
+    signedCache.set(k, { url, until: linkExpiry(url, now) });
+  }
+  trimSignedCache();
   return map;
+}
+
+/** Signed links handed out this session, by bucket key. */
+const signedCache = new Map<string, { url: string; until: number }>();
+/** Reuse a link only while it has at least this long left. */
+const REUSE_MARGIN_MS = 15 * 60 * 1000;
+const SIGNED_CACHE_MAX = 3000;
+
+/** When a signed link stops working: R2 links carry it (?e=, seconds); Supabase's last SIGNED_URL_TTL. */
+export function linkExpiry(url: string, now = Date.now()): number {
+  const m = url.match(/[?&]e=(\d+)/);
+  if (m && /^https:\/\/media\.phixrcdn\.com\//.test(url)) return Number(m[1]) * 1000;
+  return now + SIGNED_URL_TTL * 1000;
+}
+
+function trimSignedCache() {
+  if (signedCache.size <= SIGNED_CACHE_MAX) return;
+  // Oldest first (a Map keeps insertion order).
+  for (const k of signedCache.keys()) {
+    signedCache.delete(k);
+    if (signedCache.size <= SIGNED_CACHE_MAX) break;
+  }
+}
+
+/** Forget every signed link (on sign-out / switching account). */
+export function clearSignedLinks(): void {
+  signedCache.clear();
 }
 
 async function mediaCdnEnabled(): Promise<boolean> {
