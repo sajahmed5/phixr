@@ -42,6 +42,7 @@ import {
   type Story,
   type StoryViewer,
 } from '@/lib/stories';
+import { messagingErrorText } from '@/lib/messages';
 import { supabase } from '@/lib/supabase';
 import { AppTextInput } from '@/components/ui/app-text';
 import { NameWithTick } from '@/components/ui/tick';
@@ -233,8 +234,11 @@ export default function StoryViewerScreen() {
     try {
       await replyToStory(to.id, t);
       Alert.alert('Sent', 'Your reply was sent as a message.');
-    } catch {
-      Alert.alert(`Couldn’t send to ${to.name}`, 'They may not be taking messages, or you’re offline.');
+    } catch (e) {
+      Alert.alert(
+        `Couldn’t send to ${to.name}`,
+        messagingErrorText(e, 'They may not be taking messages, or you’re offline.'),
+      );
     }
   };
 

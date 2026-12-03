@@ -254,9 +254,12 @@ export class PostOutbox {
         this.update(p.id, { status: 'failed', error: e.message });
       } else if (!(e instanceof UploadFailed) && isPermanentServerError(e)) {
         void cancelVideo(p.id).catch(() => {});
+        const raw = (e as { message?: string }).message ?? '';
         this.update(p.id, {
           status: 'failed',
-          error: (e as { message?: string }).message || "This post couldn't be published.",
+          error: raw.includes('awaiting_parent')
+            ? 'A parent needs to agree to your account before you can post.'
+            : raw || "This post couldn't be published.",
         });
       } else {
         this.update(p.id, { status: 'waiting' });

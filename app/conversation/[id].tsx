@@ -80,6 +80,7 @@ export default function ConversationScreen() {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
   const { user } = useAuth();
+  const minor = useAuth().profile?.age_band === 'minor';
   const { ask } = useConfirmEmail();
   const meId = user?.id;
   const acting = typeof asBusiness === 'string' && asBusiness.length > 0 && asBusiness !== meId;
@@ -438,7 +439,11 @@ export default function ConversationScreen() {
               {detail?.type === 'group' ? 'Say hello to the group' : `Say hi to ${title || 'them'}`}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-              Messages you send will appear here.
+              {/* Ofcom ICU F2.4: an under-18's first message with someone reminds them of
+                  their options. */}
+              {minor
+                ? `This is your first message with ${detail?.type === 'group' ? 'this group' : title || 'them'}. If anything makes you uncomfortable, you can block or report them at any time from the ⋯ menu.`
+                : 'Messages you send will appear here.'}
             </ThemedText>
           </View>
         ) : null}

@@ -27,7 +27,7 @@ insert into public.profiles (id, handle, display_name, date_of_birth) values
   ('f7000000-0000-0000-0000-000000000013', 'ptf_a3',   'A3',   '1990-01-01'),
   ('f7000000-0000-0000-0000-000000000014', 'ptf_a4',   'A4',   '1990-01-01'),
   ('f7000000-0000-0000-0000-000000000015', 'ptf_a5',   'A5',   '1990-01-01'),
-  ('f7000000-0000-0000-0000-000000000021', 'ptf_kid',  'Kid',  '2011-06-01'),  -- a minor
+  ('f7000000-0000-0000-0000-000000000021', 'ptf_kid',  'Kid',  (now() - interval '16 years 2 months')::date),  -- a minor (16)
   ('f7000000-0000-0000-0000-000000000022', 'ptf_sus',  'Sus',  '1990-01-01'),  -- suspended
   ('f7000000-0000-0000-0000-000000000023', 'ptf_fol',  'Fol',  '1990-01-01'),  -- Val follows
   ('f7000000-0000-0000-0000-000000000024', 'ptf_req',  'Req',  '1990-01-01'),  -- Val asked to follow
@@ -35,6 +35,9 @@ insert into public.profiles (id, handle, display_name, date_of_birth) values
   ('f7000000-0000-0000-0000-000000000026', 'ptf_nop',  'Nop',  '1990-01-01');  -- no public post
 
 update public.profiles set account_status = 'suspended' where id = 'f7000000-0000-0000-0000-000000000022';
+-- Kid (16) starts private (every under-18 does) and has chosen public, so her posts can be
+-- "Everyone". (Under-16s would need a parent: 20261202120000_parent_approval.)
+update public.profiles set is_private = false where id = 'f7000000-0000-0000-0000-000000000021';
 update public.profiles set is_private = true where id = 'f7000000-0000-0000-0000-000000000024';
 insert into public.follows (follower_id, followee_id, status) values
   ('f7000000-0000-0000-0000-000000000001', 'f7000000-0000-0000-0000-000000000023', 'accepted'),
@@ -102,10 +105,13 @@ select ok(not exists (select 1 from public.get_suggested_accounts(50) s where s.
   'Onboarding no longer suggests a minor or a suspended account to an adult');
 reset role;
 
--- Tia, a minor: the shield only stops adults seeing minors.
+-- Tia, a minor in the UK: under-18s there are shown no people suggestions at all
+-- (20261202110000_teen_safety_rules, Ofcom ICU F1.2; switched per country by
+-- 20261202130000_country_teen_rules).
+update public.profiles set country = 'GB' where id = 'f7000000-0000-0000-0000-000000000002';
 select pg_temp.as_user('f7000000-0000-0000-0000-000000000002');
 set local role authenticated;
-select ok(position('ptf_kid' in pg_temp.ours(50)) > 0, 'Another minor can be suggested to a minor');
+select is(pg_temp.ours(50), '', 'A minor is shown no people suggestions');
 reset role;
 
 -- Who can call it.

@@ -29,6 +29,7 @@ import { VideoOverlays } from '@/components/video-overlays';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { useAuth } from '@/lib/auth-context';
+import { useMyTeenRules } from '@/lib/teen-rules';
 import { isBusinessProfile } from '@/lib/account-type';
 import { useOnline } from '@/lib/connectivity';
 import { useKeepFocusedVisible } from '@/lib/use-keep-focused-visible';
@@ -385,6 +386,15 @@ export default function ComposeScreen() {
     },
     [updateDraft, userId],
   );
+  // A private account's posts reach its followers only — the server stores "Everyone" as
+  // "Followers" for it — so the composer never sits on "Everyone" for one (a saved last
+  // choice, a continued draft, or an account that has just gone private).
+  const isPrivate = profile?.is_private === true;
+  const teenRules = useMyTeenRules(user?.id, profile?.age_band === 'minor');
+  const draftVisibility = composition?.draft.visibility;
+  useEffect(() => {
+    if (isPrivate && draftVisibility === 'public') updateDraft({ visibility: 'private', groupIds: [] });
+  }, [isPrivate, draftVisibility, updateDraft]);
   // Once posted, leave for Home; the app-wide banner reports completion.
   useEffect(() => {
     if (composition?.postedId) {
@@ -566,18 +576,20 @@ export default function ComposeScreen() {
           </View>
 
           {/* Audience (brief 4A): Everyone / Followers / Groups, defaulting to the
-              last choice (minors start on Followers). Group posts never enter the
+              last choice (minors start on Followers; private accounts get no Everyone). Group posts never enter the
               deck or search, and members see NO badge — the choice is the owner's
               secret. */}
           <View style={[styles.visRow, { borderColor: theme.border }]}>
             <ThemedText type="smallBold">Who can see this?</ThemedText>
             <View style={[styles.segment, { borderColor: theme.border }]}>
-              <VisOption
-                label="Everyone"
-                icon="earth"
-                active={draft.visibility === 'public'}
-                onPress={() => chooseAudience('public', [])}
-              />
+              {isPrivate ? null : (
+                <VisOption
+                  label="Everyone"
+                  icon="earth"
+                  active={draft.visibility === 'public'}
+                  onPress={() => chooseAudience('public', [])}
+                />
+              )}
               <VisOption
                 label="Followers"
                 icon="lock-closed"
@@ -647,9 +659,13 @@ export default function ComposeScreen() {
             ) : null}
             <ThemedText type="small" themeColor="textSecondary">
               {draft.visibility === 'public'
-                ? 'Anyone can discover this in the deck.'
+                ? profile?.age_band === 'minor'
+                  ? 'People who visit your profile can see it. It isn’t shown to adults in Home or Search.'
+                  : 'Anyone can discover this in the deck.'
                 : draft.visibility === 'private'
-                  ? 'Only your accepted followers can see it.'
+                  ? isPrivate
+                    ? 'Your account is private, so only your accepted followers can see it.'
+                    : 'Only your accepted followers can see it.'
                   : draft.groupIds.length === 0
                     ? 'Pick at least one group.'
                     : 'Only people in the chosen groups can see it. They are never told a group exists.'}
@@ -657,20 +673,28 @@ export default function ComposeScreen() {
           </View>
 
           {/* Location — off by default. Uses the photo's GPS or the device's, then offers
-              nearby places to tag; stores only a coarse area. */}
-          <LocationField
-            attachLocation={draft.attachLocation}
-            label={draft.locationLabel}
-            mediaGps={result?.suggestions.gps ?? media.gps ?? null}
-            onChange={(v) => updateDraft(v)}
-          />
+              nearby places to tag; stores only a coarse area. Under-18s search by name only,
+              with a warning (20261203120000). Hidden where a country switches teen locations
+              off (teen_no_location; the server drops it too). */}
+          {teenRules === null || teenRules.no_location ? null : (
+            <LocationField
+              minor={profile?.age_band === 'minor'}
+              attachLocation={draft.attachLocation}
+              label={draft.locationLabel}
+              mediaGps={result?.suggestions.gps ?? media.gps ?? null}
+              onChange={(v) => updateDraft(v)}
+            />
+          )}
 
           {/* Tags */}
           <TagPicker
             analysing={analysing}
             video={!!media.jobId}
             visionSuggestions={(result?.suggestions.labels ?? []).map((l) => l.name)}
-            geoSuggestions={(result?.suggestions.places ?? []).map((p) => p.name)}
+            // Place names from the photo's GPS are never suggested to under-18s.
+            geoSuggestions={
+              profile?.age_band === 'minor' ? [] : (result?.suggestions.places ?? []).map((p) => p.name)
+            }
             selected={draft.tags}
             onChange={(tags) => updateDraft({ tags })}
             onInputFocus={reveal}

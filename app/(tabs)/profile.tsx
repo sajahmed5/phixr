@@ -27,6 +27,7 @@ import { BRAND, TAB_BAR_CLEARANCE } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { isBusinessProfile } from '@/lib/account-type';
 import { useAuth } from '@/lib/auth-context';
+import { useMyTeenRules } from '@/lib/teen-rules';
 import { getBookmarks, getCollections, type Collection, type SavedPost } from '@/lib/bookmarks';
 import { useConfirmEmail } from '@/lib/confirm-email';
 import { getMySwipeCounts, getMySwipes, undoSwipe, type SwipedPost } from '@/lib/deck';
@@ -51,6 +52,8 @@ export default function ProfileScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const { profile: authProfile, user, refreshProfile } = useAuth();
+  // Where a teen's profile is for under-18s only (UK), a share link wouldn't open.
+  const teenRules = useMyTeenRules(user?.id, authProfile?.age_band === 'minor');
   const handle = authProfile?.handle;
   const isBusiness = isBusinessProfile(authProfile);
 
@@ -246,10 +249,12 @@ export default function ProfileScreen() {
           <View style={styles.actionsBlock}>
             <View style={styles.actions}>
               <PillButton label="Edit profile" onPress={() => router.push('/profile/edit')} />
-              <PillButton
-                label="Share profile"
-                onPress={() => void shareProfile(overview.handle, overview.display_name)}
-              />
+              {teenRules?.public_teens_only ? null : (
+                <PillButton
+                  label="Share profile"
+                  onPress={() => void shareProfile(overview.handle, overview.display_name)}
+                />
+              )}
               {overview.is_private || requestCount > 0 ? (
                 <IconPill
                   icon="person-add-outline"

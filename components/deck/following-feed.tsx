@@ -40,6 +40,8 @@ import { Button } from '@/components/ui/button';
 import { NameWithTick } from '@/components/ui/tick';
 import { BRAND, TAB_BAR_CLEARANCE } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
+import { useAuth } from '@/lib/auth-context';
+import { useMyTeenRules } from '@/lib/teen-rules';
 import { getBookmarkState } from '@/lib/bookmarks';
 import { fetchFollowingFeed, toggleFeedLike, totalLikes, type DeckCard } from '@/lib/deck';
 import { formatCount } from '@/lib/format';
@@ -79,6 +81,11 @@ const TAKE_OVER_MS = 120;
  */
 export function FollowingFeed() {
   const theme = useTheme();
+  // Where a teen's country switches suggestions off (UK: Ofcom ICU F1.2), they're shown none
+  // and find people by search. Hidden until the switches are known.
+  const { user, profile } = useAuth();
+  const teenRules = useMyTeenRules(user?.id, profile?.age_band === 'minor');
+  const noSuggestions = teenRules === null || teenRules.no_suggestions === true;
   const [layout, setLayout] = useState<LayoutState | null>(cachedFollowingLayout);
   useEffect(() => subscribeFollowingLayout(setLayout), []);
   // Board: the post popped up over the mosaic.
@@ -103,19 +110,21 @@ export function FollowingFeed() {
     navigation.setOptions({
       headerRight: () => (
         <View style={styles.headerButtons}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Find people to follow"
-            hitSlop={8}
-            onPress={() => setDiscover('more')}
-            style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-            <Ionicons name="person-add-outline" size={22} color={theme.text} />
-          </Pressable>
+          {noSuggestions ? null : (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Find people to follow"
+              hitSlop={8}
+              onPress={() => setDiscover('more')}
+              style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+              <Ionicons name="person-add-outline" size={22} color={theme.text} />
+            </Pressable>
+          )}
           <HeaderSearchButton />
         </View>
       ),
     });
-  }, [navigation, theme.text]);
+  }, [navigation, theme.text, noSuggestions]);
   // Goes up when the list starts again from the top, so a page asked for before that is dropped.
   const start = useRef(0);
   const shown = useRef<DeckCard[] | null>(null);
@@ -264,7 +273,7 @@ export function FollowingFeed() {
     setShareFor(card);
   }, []);
 
-  if (discover) {
+  if (discover && !noSuggestions) {
     return <PeopleToFollow key={discover} mode={discover} onDone={doneDiscovering} />;
   }
 
@@ -342,11 +351,11 @@ export function FollowingFeed() {
           header={
             <>
               <StoriesRail />
-              <SuggestedStrip onSeeAll={findPeople} />
+              {noSuggestions ? null : <SuggestedStrip onSeeAll={findPeople} />}
             </>
           }
           footer={footer}
-          empty={<FollowingEmpty onReload={refresh} onFindPeople={findPeople} />}
+          empty={<FollowingEmpty onReload={refresh} onFindPeople={noSuggestions ? undefined : findPeople} />}
           refreshing={refreshing}
           onRefresh={refresh}
           onEndReached={loadMore}
@@ -371,7 +380,7 @@ export function FollowingFeed() {
         data={cards}
         keyExtractor={(c) => c.id}
         ListHeaderComponent={<StoriesRail />}
-        ListEmptyComponent={<FollowingEmpty onReload={refresh} onFindPeople={findPeople} />}
+        ListEmptyComponent={<FollowingEmpty onReload={refresh} onFindPeople={noSuggestions ? undefined : findPeople} />}
         contentContainerStyle={{ paddingBottom: TAB_BAR_CLEARANCE }}
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={theme.textSecondary} />
@@ -395,7 +404,9 @@ export function FollowingFeed() {
               onLiked={(liked) => onLiked(item.id, liked)}
             />
             {/* "Suggested for you" after the third post (or the last, if fewer). */}
-            {index === Math.min(STRIP_AFTER, cards.length - 1) ? <SuggestedStrip onSeeAll={findPeople} /> : null}
+            {!noSuggestions && index === Math.min(STRIP_AFTER, cards.length - 1) ? (
+              <SuggestedStrip onSeeAll={findPeople} />
+            ) : null}
           </>
         )}
         ListFooterComponent={footer}

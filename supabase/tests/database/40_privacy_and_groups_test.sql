@@ -95,6 +95,10 @@ insert into public.audience_group_members (group_id, member_id)
 values ('e1000000-0000-0000-0000-00000000000e', 'b2222222-2222-2222-2222-222222222222');
 update public.profiles set is_private = false
  where id = 'a1111111-1111-1111-1111-111111111111';
+-- While her account was private, her "Everyone" post was stored as Followers-only
+-- (20261202100000_private_means_followers); now she's public it can be Everyone again.
+update public.posts set visibility = 'public'
+ where id = 'd3000000-0000-0000-0000-000000000003';
 
 -- ---------------------------------------------------------------------------
 -- As Bob, follower AND group member.

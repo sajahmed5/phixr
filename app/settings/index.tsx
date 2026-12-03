@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Application from 'expo-application';
-import { Stack, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { Children, Fragment, isValidElement, useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -34,6 +34,8 @@ import { useAuth } from '@/lib/auth-context';
 import { isBusinessProfile } from '@/lib/account-type';
 import { getAutoplayPreference, setAutoplayPreference, type AutoplayPreference } from '@/lib/autoplay';
 import { confirm, notify } from '@/lib/confirm';
+import { useMyTeenRules } from '@/lib/teen-rules';
+import { getMyParentApproval, getMyTeenApprovals, relationLabel, type MyParentApproval } from '@/lib/parent-approval';
 import { askSignOutScope } from '@/lib/sign-out';
 import { isSimulatingOffline, setSimulatedOffline } from '@/lib/connectivity';
 import {
@@ -68,7 +70,6 @@ export default function SettingsScreen() {
 
   const [isPrivate, setIsPrivate] = useState(profile?.is_private ?? false);
   const [simOffline, setSimOffline] = useState(isSimulatingOffline());
-  const [privacyPromptOpen, setPrivacyPromptOpen] = useState(false);
   // Posts that went private with the account, when it's made public again.
   const [bringBack, setBringBack] = useState(0);
   const [approveFollowers, setApproveFollowers] = useState(profile?.require_follow_approval ?? true);
@@ -118,15 +119,53 @@ export default function SettingsScreen() {
     void loadPrefs();
   }, [loadPrefs]);
 
+  // Where the country asks for it, a teen needs a parent to go public; parents see the teens
+  // they've approved.
+  const minor = profile?.age_band === 'minor';
+  const teenRules = useMyTeenRules(user?.id, minor);
+  const [parentInfo, setParentInfo] = useState<MyParentApproval | null>(null);
+  const [teenApprovals, setTeenApprovals] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      if (minor) void getMyParentApproval().then(setParentInfo).catch(() => {});
+      else void getMyTeenApprovals().then((a) => setTeenApprovals(a.length)).catch(() => {});
+    }, [minor]),
+  );
+  const needsParent = !!parentInfo?.under_16 && parentInfo.status !== 'approved';
+
   async function togglePrivacy(v: boolean) {
+    if (!v && minor) {
+      if (needsParent) {
+        router.push('/settings/parent-approval');
+        return;
+      }
+      // Ofcom ICU F2.2: say what going public means before a teen turns the protection off.
+      const ok = await confirm(
+        'Make your account public?',
+        teenRules?.public_teens_only
+          ? 'Other under-18s will be able to see your posts, find you in search and send you follow requests. Adults still can’t see your posts unless you accept them as a follower. You can go back to private at any time.'
+          : 'People who don’t follow you will be able to see your posts and send you follow requests. Adults still can’t message you. You can go back to private at any time.',
+        'Make it public',
+      );
+      if (!ok) return;
+    }
     setIsPrivate(v);
     try {
+      // Going private turns "Everyone" posts into "Followers" on the server (and remembers
+      // them); say how many. Going public offers to bring the remembered ones back.
+      const before = v ? await countPostsMadePrivate().catch(() => 0) : 0;
       await setPrivacy(v);
       reload();
-      // Going private doesn't hide existing PUBLIC posts (they still surface in the
-      // feed), so offer to make them private too.
-      if (v) setPrivacyPromptOpen(true);
-      else setBringBack(await countPostsMadePrivate().catch(() => 0));
+      const after = await countPostsMadePrivate().catch(() => 0);
+      if (v) {
+        const n = after - before;
+        if (n > 0) {
+          Alert.alert(
+            'Your account is private',
+            `${n === 1 ? 'Your public post is' : `Your ${n} public posts are`} now for followers only. If you go public again, you can make ${n === 1 ? 'it' : 'them'} public again.`,
+          );
+        }
+      } else setBringBack(after);
     } catch {
       setIsPrivate(!v);
     }
@@ -233,16 +272,43 @@ export default function SettingsScreen() {
         <Group title="Privacy">
           <ToggleRow
             label="Private account"
-            sublabel="Only accepted followers can see your posts."
+            sublabel={
+              needsParent
+                ? 'Where you live, accounts at your age stay private unless a parent agrees.'
+                : 'Only accepted followers can see your posts, old and new.'
+            }
             value={isPrivate}
             onValueChange={togglePrivacy}
           />
-          <ToggleRow
-            label="Share anonymous usage data"
-            sublabel="Helps improve Phixr. Never your identity, and never which posts you swipe."
-            value={shareUsage}
-            onValueChange={toggleUsage}
-          />
+          {parentInfo?.under_16 ? (
+            <LinkRow
+              icon="people-outline"
+              label={parentInfo.status === 'approved' ? 'Parent approval' : 'Ask a parent to make it public'}
+              sublabel={
+                parentInfo.status === 'pending'
+                  ? 'Waiting for your parent'
+                  : parentInfo.status === 'approved'
+                    ? `Allowed by ${parentInfo.parent_name ?? 'your parent'}${parentInfo.parent_relation ? ` (${relationLabel(parentInfo.parent_relation)})` : ''}`
+                    : undefined
+              }
+              onPress={() => router.push('/settings/parent-approval')}
+            />
+          ) : null}
+          {teenApprovals > 0 ? (
+            <LinkRow
+              icon="people-outline"
+              label="Teen accounts you approved"
+              onPress={() => router.push('/settings/teen-approvals')}
+            />
+          ) : null}
+          {teenRules?.no_tracking ? null : (
+            <ToggleRow
+              label="Share anonymous usage data"
+              sublabel="Helps improve Phixr. Never your identity, and never which posts you swipe."
+              value={shareUsage}
+              onValueChange={toggleUsage}
+            />
+          )}
           <ToggleRow
             label="Hide my likes"
             sublabel="Creators won't see your name in their likers lists or notifications. Your likes still count in totals."
@@ -426,11 +492,13 @@ export default function SettingsScreen() {
           {profile?.age_band !== 'minor' ? (
             <LinkRow icon="checkmark-circle-outline" label="Get verified" onPress={() => router.push('/verify')} />
           ) : null}
-          <LinkRow
-            icon="briefcase-outline"
-            label={isBusiness ? 'Business account' : 'Switch to a business account'}
-            onPress={() => router.push('/settings/business')}
-          />
+          {profile?.age_band !== 'minor' ? (
+            <LinkRow
+              icon="briefcase-outline"
+              label={isBusiness ? 'Business account' : 'Switch to a business account'}
+              onPress={() => router.push('/settings/business')}
+            />
+          ) : null}
           {isBusiness ? (
             <LinkRow
               icon="ribbon-outline"
@@ -510,25 +578,6 @@ export default function SettingsScreen() {
           Phixr {Application.nativeApplicationVersion ?? '1.0.0'} ({Application.nativeBuildVersion ?? '—'})
         </ThemedText>
       </ScrollView>
-      <ActionMenu
-        visible={privacyPromptOpen}
-        title="Your existing posts are still public. Make them private too?"
-        onClose={() => setPrivacyPromptOpen(false)}
-        options={[
-          {
-            label: 'Make all posts private',
-            onPress: async () => {
-              try {
-                const n = await setAllPostsVisibility('private');
-                Alert.alert('Done', n ? `${n} post${n === 1 ? '' : 's'} set to private.` : 'No public posts to change.');
-              } catch {
-                Alert.alert('Something went wrong', 'Could not update your posts. Try again.');
-              }
-            },
-          },
-          { label: 'Keep them public', onPress: () => {} },
-        ]}
-      />
       <ActionMenu
         visible={bringBack > 0}
         title={`${bringBack === 1 ? '1 post was' : `${bringBack} posts were`} made private with your account. Make ${bringBack === 1 ? 'it' : 'them'} public again?`}

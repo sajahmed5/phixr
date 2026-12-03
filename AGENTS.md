@@ -47,9 +47,12 @@ before writing any app code. APIs you remember may be gone or renamed.
   the database, tested in `50_ads_minors_test.sql`. Minors may receive only
   broad, unpersonalised ads. Keep it that way.
 - **Swipe anonymity** (SECURITY-REVIEW.md rule 1): no policy, view or
-  function may ever reveal to a post's owner who swiped or which way. Only
-  the aggregate like/skip counts are visible. Never write anything
-  swipe-attributable into the owner's `points_ledger`.
+  function may ever reveal to a post's owner who **skipped** (swiped left),
+  or anything swipe-attributable beyond the one exception below. Never write
+  anything swipe-attributable into the owner's `points_ledger`.
+  *Exception (Saj, 2 December 2026):* the owner's likers list
+  (`get_post_likers`) shows who **liked** their post, including by swiping
+  right — except people who chose "Hide my likes" and **never under-18s**.
 - **The points ledger is append-only** (SECURITY-REVIEW.md rule 2): clients
   cannot insert, update or delete ledger rows, and cannot write
   `points_balance` / `points_lifetime`. Points move only through the

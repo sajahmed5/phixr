@@ -21,6 +21,7 @@ import { FormMessage } from '@/components/ui/form-message';
 import { TextField } from '@/components/ui/text-field';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
+import { useAuth } from '@/lib/auth-context';
 import { mediaSource } from '@/lib/media';
 import { getPostForEdit, updatePost, type EditablePost } from '@/lib/posts';
 import { useKeepFocusedVisible } from '@/lib/use-keep-focused-visible';
@@ -34,6 +35,8 @@ export default function EditPostScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
+  // A private account's posts are followers-only; there's no "Everyone" to switch to.
+  const isPrivate = useAuth().profile?.is_private === true;
   const keyboard = useKeyboardHeight();
   const scrollRef = useRef<ScrollView>(null);
   const { reveal, scrollProps } = useKeepFocusedVisible(scrollRef);
@@ -148,15 +151,21 @@ export default function EditPostScreen() {
           <View style={[styles.toggleRow, { borderColor: theme.border }]}>
             <View style={styles.toggleText}>
               <ThemedText type="smallBold">
-                {visibility === 'groups' ? 'Shared with your groups' : 'Private post'}
+                {visibility === 'groups'
+                  ? 'Shared with your groups'
+                  : isPrivate
+                    ? 'Followers only'
+                    : 'Private post'}
               </ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
                 {visibility === 'groups'
                   ? 'Only followers in the groups you chose can see it. This can’t be changed after posting.'
-                  : 'Only your accepted followers can see it. Changes take effect immediately.'}
+                  : isPrivate
+                    ? 'Your account is private, so only your accepted followers can see it.'
+                    : 'Only your accepted followers can see it. Changes take effect immediately.'}
               </ThemedText>
             </View>
-            {visibility === 'groups' ? null : (
+            {visibility === 'groups' || isPrivate ? null : (
               <Switch
                 value={visibility === 'private'}
                 onValueChange={(v) => setVisibility(v ? 'private' : 'public')}

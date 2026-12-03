@@ -3,12 +3,13 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 
 import { ReportFab } from '@/components/report-issue';
+import { ThemedText } from '@/components/themed-text';
 import { AuthScreen } from '@/components/ui/auth-screen';
 import { Button } from '@/components/ui/button';
 import { FormMessage } from '@/components/ui/form-message';
 import { PickField } from '@/components/ui/pick-field';
 import { BRAND } from '@/constants/config';
-import { COUNTRIES, inSentence, isCountry, US_STATES } from '@/constants/countries';
+import { COUNTRIES, countryName, inSentence, isCountry, US_STATES } from '@/constants/countries';
 import { useAuth } from '@/lib/auth-context';
 import { countryError, keepMyCountry, phoneCountry, setMyCountry } from '@/lib/country';
 import { useAndroidBack } from '@/lib/use-android-back';
@@ -23,6 +24,8 @@ export default function CountryScreen() {
   const { seen: seenParam } = useLocalSearchParams<{ seen?: string }>();
   const seen = isCountry(seenParam) ? seenParam : null;
   const first = !profile?.country;
+  // Under-18s keep the country they set (20261202160000): only support can change it.
+  const locked = !first && profile?.age_band === 'minor';
   const [country, setCountry] = useState<string | null>(profile?.country ?? phoneCountry());
   const [usState, setUsState] = useState<string | null>(profile?.us_state ?? null);
   const [moved, setMoved] = useState(false);
@@ -59,7 +62,11 @@ export default function CountryScreen() {
         <AuthScreen
           key="asking"
           title={`Do you still live in ${inSentence(profile.country as string)}?`}
-          subtitle={`You’ve been in ${inSentence(seen)} for a while. If you’re only visiting, keep your choice.`}
+          subtitle={
+            locked
+              ? `You’ve been in ${inSentence(seen)} for a while. If you’ve moved, contact support — under-18s can’t change their country.`
+              : `You’ve been in ${inSentence(seen)} for a while. If you’re only visiting, keep your choice.`
+          }
           footer={
             <>
               {error ? <FormMessage tone="error">{error}</FormMessage> : null}
@@ -68,16 +75,18 @@ export default function CountryScreen() {
                 loading={busy}
                 onPress={() => void run(() => keepMyCountry(seen))}
               />
-              <Button
-                title={`No, I live in ${inSentence(seen)}`}
-                variant="secondary"
-                disabled={busy}
-                onPress={() => {
-                  setCountry(seen);
-                  if (seen === 'US') setMoved(true);
-                  else save(seen, 'asked');
-                }}
-              />
+              {locked ? null : (
+                <Button
+                  title={`No, I live in ${inSentence(seen)}`}
+                  variant="secondary"
+                  disabled={busy}
+                  onPress={() => {
+                    setCountry(seen);
+                    if (seen === 'US') setMoved(true);
+                    else save(seen, 'asked');
+                  }}
+                />
+              )}
             </>
           }>
           <Ionicons name="location-outline" size={40} color={BRAND.accent} />
@@ -95,24 +104,38 @@ export default function CountryScreen() {
           footer={
             <>
               {error ? <FormMessage tone="error">{error}</FormMessage> : null}
-              <Button
-                title={first ? 'Continue' : 'Save'}
-                loading={busy}
-                onPress={() => save(country, moved ? 'asked' : 'settings')}
-              />
+              {locked ? (
+                <Button title="Done" onPress={close} />
+              ) : (
+                <Button
+                  title={first ? 'Continue' : 'Save'}
+                  loading={busy}
+                  onPress={() => save(country, moved ? 'asked' : 'settings')}
+                />
+              )}
             </>
           }>
-          <PickField
-            label="Country"
-            placeholder="Choose your country"
-            options={COUNTRIES}
-            value={country}
-            onPick={(c) => {
-              setError(null);
-              setCountry(c);
-            }}
-          />
-          {country === 'US' ? (
+          {locked ? (
+            <>
+              <ThemedText type="smallBold">Country</ThemedText>
+              <ThemedText>{countryName(profile?.country)}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Under-18s can’t change their country. If you’ve moved, contact support.
+              </ThemedText>
+            </>
+          ) : (
+            <PickField
+              label="Country"
+              placeholder="Choose your country"
+              options={COUNTRIES}
+              value={country}
+              onPick={(c) => {
+                setError(null);
+                setCountry(c);
+              }}
+            />
+          )}
+          {!locked && country === 'US' ? (
             <PickField
               label="State"
               placeholder="Choose your state"

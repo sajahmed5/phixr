@@ -12,7 +12,8 @@ type Props = {
   /** Look again for posts. */
   onReload: () => void;
   /** Open People you might like. */
-  onFindPeople: () => void;
+  /** Opens People you might like. Left out for under-18s, who get no people suggestions. */
+  onFindPeople?: () => void;
 };
 
 /**
@@ -100,8 +101,13 @@ export function FollowingEmpty({ onReload, onFindPeople }: Props) {
           ? 'Your Following feed fills up with posts from people you follow.'
           : 'The accounts you follow haven’t shared anything yet. Follow a few more people, or check Home in the meantime.'}
       </ThemedText>
-      <Button title="Find people" onPress={onFindPeople} style={styles.stretch} />
-      <Button title="Search for people" variant="secondary" onPress={() => router.push('/search')} style={styles.stretch} />
+      {onFindPeople ? <Button title="Find people" onPress={onFindPeople} style={styles.stretch} /> : null}
+      <Button
+        title="Search for people"
+        variant={onFindPeople ? 'secondary' : 'primary'}
+        onPress={() => router.push('/search')}
+        style={styles.stretch}
+      />
     </View>
   );
 }
