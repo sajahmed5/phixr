@@ -10,7 +10,9 @@ import { FormMessage } from '@/components/ui/form-message';
 import { BRAND } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
 import { useIsBusiness } from '@/lib/account-type';
+import { listAccounts } from '@/lib/accounts';
 import { useAuth } from '@/lib/auth-context';
+import { confirm } from '@/lib/confirm';
 import { setAccountType } from '@/lib/business';
 
 type Use = 'personal' | 'business';
@@ -37,7 +39,7 @@ const OPTIONS: { key: Use; icon: keyof typeof Ionicons.glyphMap; title: string; 
 export default function OnboardingUseScreen() {
   const theme = useTheme();
   const router = useRouter();
-  const { reload } = useAuth();
+  const { reload, user, signOut, switchAccount } = useAuth();
   const isBusiness = useIsBusiness();
   const [choice, setChoice] = useState<Use>(isBusiness ? 'business' : 'personal');
   const [busy, setBusy] = useState(false);
@@ -64,9 +66,33 @@ export default function OnboardingUseScreen() {
     }
   };
 
+  // There's no step before this one (the account already exists), so back means "finish
+  // later": go back to another account on this phone, or sign out (report 124).
+  const finishLater = async () => {
+    if (busy) return;
+    const other = (await listAccounts()).find((a) => a.user_id !== user?.id);
+    if (other) {
+      const go = await confirm(
+        'Finish setting up later?',
+        `Go back to @${other.handle}. This account carries on from here next time you switch to it.`,
+        `Go to @${other.handle}`,
+        false,
+      );
+      if (go) await switchAccount(other.user_id);
+      return;
+    }
+    const leave = await confirm(
+      'Finish setting up later?',
+      'You’ll be signed out. Sign in again to carry on from here.',
+      'Sign out',
+    );
+    if (leave) await signOut();
+  };
+
   return (
     <AuthScreen
       brand
+      onBack={() => void finishLater()}
       title="How will you use Phixr?"
       subtitle="You can change this later in Settings."
       footer={

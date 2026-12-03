@@ -120,7 +120,8 @@ export function PeopleToFollow({ mode, onDone }: Props) {
   );
 
   const followed = countFollowed(accounts);
-  const showDone = mode === 'more' || followed > 0;
+  // With nobody to suggest (often the case for under-18s), Done is the way out (report 125).
+  const showDone = mode === 'more' || followed > 0 || (atEnd && accounts.length === 0);
 
   const header = (
     <View style={styles.header}>
