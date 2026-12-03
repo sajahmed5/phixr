@@ -19,6 +19,8 @@ holiday keeps the UK's rules; a visitor to the UK gets them while there; a VPN c
 - No targeted ads, boosts, business accounts, ad accounts or earnings for teens.
 - Teens are never suggested to adults, and teens' posts stay out of adults' discovery (Home,
   Search, tags, Local, map, Trending).
+- Teens are never shown adults in people suggestions ("People to follow", Find people, sign-up)
+  — Saj, 3 December 2026. Teens may be shown other teens unless the country switches that off.
 - Teens and adults can't message each other.
 - No exact place (venue) on teen posts.
 

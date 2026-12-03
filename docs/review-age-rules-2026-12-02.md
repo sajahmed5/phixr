@@ -54,4 +54,5 @@ callable because the posts read rule uses it. 8: age group and status removed fr
 - A teen accepting a follower was told "if you follow each other you can message" — wrong for adults.
 
 Decided by Saj: a teen's comment on a public post stays visible to everyone, as on Instagram (test 359).
-Still open: outside the UK, teens are shown adults in "People to follow".
+Decided by Saj (3 December): teens are never shown adults in people suggestions, in any country
+(20261203110000_teen_no_adult_suggestions).
