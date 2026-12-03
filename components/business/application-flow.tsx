@@ -6,6 +6,7 @@ import { ActivityIndicator, Keyboard, Pressable, StyleSheet, View } from 'react-
 import { ApplicationStatusView } from '@/components/business/application-status';
 import { ApplicationSummary } from '@/components/business/application-summary';
 import { CompanyMatch } from '@/components/business/company-match';
+import { ProofPanel } from '@/components/proof/proof-panel';
 import { ThemedText } from '@/components/themed-text';
 import { AuthScreen } from '@/components/ui/auth-screen';
 import { Button } from '@/components/ui/button';
@@ -37,6 +38,7 @@ import {
 import { useAuth } from '@/lib/auth-context';
 import { companyProblem, sameCompanyName, useCompanyLookup } from '@/lib/company-lookup';
 import { registerFor } from '@/lib/company-register';
+import { findAreas } from '@/lib/location';
 import { useTeamNews } from '@/lib/use-team-news';
 import { useAndroidBack } from '@/lib/use-android-back';
 
@@ -46,7 +48,7 @@ import { useAndroidBack } from '@/lib/use-android-back';
  * leaving part-way loses nothing. Used at sign-up and from Settings.
  */
 
-type Step = 'company' | 'works' | 'areas' | 'review';
+type Step = 'company' | 'works' | 'areas' | 'proof' | 'review';
 
 const TYPE_IDEAS = ['Restaurant or café', 'Shop', 'Care', 'Health & beauty', 'Trades', 'Events'];
 
@@ -102,6 +104,10 @@ export function ApplicationFlow({
     us_state: profile?.us_state ?? null,
   }));
   const [area, setArea] = useState('');
+  // Towns matching what's typed in Areas, so a typo becomes a real place.
+  const [areaHints, setAreaHints] = useState<{ q: string; names: string[] }>({ q: '', names: [] });
+  // A live video is needed before it can be sent (Saj, 3 December).
+  const [hasVideo, setHasVideo] = useState(false);
   // The company number they've said is theirs.
   const [ours, setOurs] = useState('');
   // The legal name we filled in for that number, and what was there before.
@@ -157,8 +163,8 @@ export function ApplicationFlow({
       ? ['works', 'areas']
       : ['works']
     : goes
-      ? ['company', 'works', 'areas', 'review']
-      : ['company', 'works', 'review'];
+      ? ['company', 'works', 'areas', 'proof', 'review']
+      : ['company', 'works', 'proof', 'review'];
   const at = step ?? 'company';
   const index = Math.max(0, steps.indexOf(at));
 
@@ -172,6 +178,30 @@ export function ApplicationFlow({
   // Android's back button moves back a step (only while this screen is in front).
   const focused = useIsFocused();
   useAndroidBack(focused && step !== null && index > 0, back);
+
+  // Suggest towns as they type an area. Only the newest answer counts.
+  const typedArea = area.trim();
+  useEffect(() => {
+    if (at !== 'areas' || typedArea.length < 3) return;
+    let alive = true;
+    const t = setTimeout(() => {
+      findAreas(typedArea)
+        .then((found) => {
+          if (!alive) return;
+          const names = [...new Set(found.map((a) => a.name.split(',')[0].trim()).filter(Boolean))].slice(0, 5);
+          setAreaHints({ q: typedArea, names });
+        })
+        .catch(() => {});
+    }, 350);
+    return () => {
+      alive = false;
+      clearTimeout(t);
+    };
+  }, [at, typedArea]);
+  const hints =
+    at === 'areas' && areaHints.q === typedArea
+      ? areaHints.names.filter((n) => !form.areas.some((a) => a.toLowerCase() === n.toLowerCase()))
+      : [];
 
   if (loading || loadError) {
     return (
@@ -264,6 +294,7 @@ export function ApplicationFlow({
     }
     if (at === 'works' && form.works.length === 0) return 'Choose at least one.';
     if (at === 'works' && approved && !websiteOk(form.website)) return 'Check the website address.';
+    if (at === 'proof' && !hasVideo) return 'Record your live video first.';
     if (at === 'areas') {
       const n = areasWith(form.areas, area).length;
       if (n === 0) return 'Add at least one area.';
@@ -352,6 +383,11 @@ export function ApplicationFlow({
     areas: {
       title: 'Areas you cover',
       subtitle: 'Once you’re approved these show on your profile. They never add pins to the map.',
+    },
+    proof: {
+      title: 'Show it’s real',
+      subtitle:
+        'Record a short live video: say the numbers to the selfie camera, then show your business. Documents help too.',
     },
     review: { title: 'Check and send', subtitle: 'We reply within 2 working days. You can post while you wait.' },
   };
@@ -576,6 +612,26 @@ export function ApplicationFlow({
               ) : null
             }
           />
+          {hints.length > 0 ? (
+            <View style={styles.chips} accessibilityLabel="Suggested towns">
+              {hints.map((n) => (
+                <Chip
+                  key={n}
+                  label={n}
+                  trailingIcon="add"
+                  onPress={() => {
+                    const nextAreas = areasWith(form.areas, n);
+                    if (nextAreas.length > MAX_AREAS) {
+                      setError(`You can add up to ${MAX_AREAS} areas.`);
+                      return;
+                    }
+                    set({ areas: nextAreas });
+                    setArea('');
+                  }}
+                />
+              ))}
+            </View>
+          ) : null}
           <View style={styles.chips}>
             {form.areas.map((a) => (
               <Chip
@@ -588,6 +644,19 @@ export function ApplicationFlow({
             ))}
           </View>
         </>
+      ) : null}
+
+      {at === 'proof' ? (
+        <ProofPanel
+          subject="company"
+          subjectId={null}
+          name={form.trading_name.trim() || 'your business'}
+          onChange={(all) => {
+            const has = all.some((p) => p.kind === 'video');
+            setHasVideo(has);
+            if (has) setError(null);
+          }}
+        />
       ) : null}
 
       {at === 'review' ? <ApplicationSummary fields={form} /> : null}

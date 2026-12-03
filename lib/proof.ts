@@ -60,6 +60,22 @@ async function begin(
 export const beginVideo = (subject: ProofSubject, subjectId: string | null, at: Coords) =>
   begin(subject, subjectId, 'video', null, at);
 
+/**
+ * Clip 2 of a business video, on the back camera. Asked for straight after clip 1 (the
+ * numbers, to the selfie camera) is recorded: the server allows only seconds between them.
+ */
+export async function continueVideo(first: Started, at: Coords): Promise<Started> {
+  const { data, error } = await supabase.rpc('continue_proof', {
+    _first: first.id,
+    _lat: at?.lat ?? null,
+    _lon: at?.lon ?? null,
+  });
+  if (error) throw error;
+  const started = data as Started;
+  if (!started.key) throw new Error('proof: no key');
+  return started;
+}
+
 /** Straight after recording stops: the server allows only a few minutes. */
 export async function videoRecorded(id: string, at: Coords): Promise<void> {
   const { error } = await supabase.rpc('recorded_proof', { _id: id, _lat: at?.lat ?? null, _lon: at?.lon ?? null });

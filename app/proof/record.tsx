@@ -14,6 +14,7 @@ import { confirm, notify } from '@/lib/confirm';
 import { getCurrentCoords } from '@/lib/location';
 import {
   beginVideo,
+  continueVideo,
   prepareVideo,
   proofError,
   uploadVideo,
@@ -25,7 +26,7 @@ import {
 import { useAndroidBack } from '@/lib/use-android-back';
 
 const WALKTHROUGH = [
-  'Say the five numbers on screen.',
+  'Say the five numbers on screen, to the selfie camera.',
   'Outside: the street sign or the shops next door.',
   'Your sign and front door.',
   'Go where only staff can: unlock the back door, or walk into the kitchen, office or stock room.',
@@ -33,7 +34,10 @@ const WALKTHROUGH = [
 ];
 
 const SHOTS: Record<ProofSubject, string[]> = {
-  company: ['Say the five numbers on screen.', 'Show something only your business has: the office, letterhead or stock.'],
+  company: [
+    'Say the five numbers on screen, to the selfie camera.',
+    'Show something only your business has: the office, letterhead or stock.',
+  ],
   // A walkthrough, like Google asks for: where it is, then that you run it. A customer or a
   // worker could film the inside, so the last two steps ask for staff-only and owner-only things.
   claim: WALKTHROUGH,
@@ -42,7 +46,14 @@ const SHOTS: Record<ProofSubject, string[]> = {
   person: ['Look at the camera so we can see your face, and say the five numbers on screen clearly.'],
 };
 
-type Stage = 'ready' | 'starting' | 'recording' | 'checking' | 'uploading' | 'retry';
+/** A business video is two clips: the numbers to the selfie camera, then the back camera. */
+const twoClipsFor = (subject: ProofSubject) => subject !== 'person';
+/** How long the camera gets to turn round between the clips. */
+const FLIP_MS = 900;
+
+type Clip = { started: Started; uri: string; mp4?: string; sent?: boolean };
+
+type Stage = 'ready' | 'starting' | 'recording' | 'switching' | 'checking' | 'uploading' | 'retry';
 
 /**
  * Records proof inside Phixr only: no gallery, one take. The numbers come from the server
@@ -59,9 +70,16 @@ export default function RecordProofScreen() {
 
   const [camPerm, requestCam] = useCameraPermissions();
   const [micPerm, requestMic] = useMicrophonePermissions();
+  const twoClips = twoClipsFor(subject);
+  const [facing, setFacing] = useState<'front' | 'back'>(subject === 'person' || twoClips ? 'front' : 'back');
   const [stage, setStage] = useState<Stage>('ready');
   const [started, setStarted] = useState<Started | null>(null);
   const [left, setLeft] = useState(VIDEO_SECONDS[subject]);
+  // What's left when clip 2 starts, read outside render.
+  const leftRef = useRef(left);
+  useEffect(() => {
+    leftRef.current = left;
+  }, [left]);
   // Which shot they're on while recording (tap Next step as they go).
   const [step, setStep] = useState(0);
   const shots = SHOTS[subject];
@@ -69,15 +87,17 @@ export default function RecordProofScreen() {
   const [error, setError] = useState<string | null>(null);
   const [camReady, setCamReady] = useState(false);
   const camera = useRef<CameraView>(null);
-  // `mp4` is kept once made, so trying again doesn't compress it again.
-  const take = useRef<{ started: Started; uri: string; mp4?: string } | null>(null);
+  // The clips once recorded. `mp4` and `sent` are kept, so trying again doesn't redo them.
+  const take = useRef<Clip[] | null>(null);
   const cancelled = useRef(false);
+  // Next step on the numbers step ends clip 1 so the camera can turn round.
+  const toClipTwo = useRef(false);
   const focused = useIsFocused();
 
   // Leaving the app mid-take ends it: one unbroken take.
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
-      if (s !== 'active' && stage === 'recording') {
+      if (s !== 'active' && (stage === 'recording' || stage === 'switching')) {
         cancelled.current = true;
         camera.current?.stopRecording();
       }
@@ -86,20 +106,27 @@ export default function RecordProofScreen() {
   }, [stage]);
 
   useEffect(() => {
-    if (stage !== 'recording') return;
+    if (stage !== 'recording' && stage !== 'switching') return;
     const t = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
     return () => clearInterval(t);
   }, [stage]);
 
   const send = async () => {
-    if (!take.current) return;
+    const clips = take.current;
+    if (!clips) return;
     setStage('uploading');
     setError(null);
     setProgress(0);
     try {
-      const t = take.current;
-      t.mp4 ??= await prepareVideo(t.uri, setProgress);
-      await uploadVideo(t.started, t.mp4);
+      for (const [i, c] of clips.entries()) {
+        c.mp4 ??= await prepareVideo(c.uri, (p) => setProgress((i + p) / clips.length));
+      }
+      // Clip 2 first: clip 1 only shows as sent once both have arrived.
+      for (const c of [...clips].reverse()) {
+        if (c.sent) continue;
+        await uploadVideo(c.started, c.mp4!);
+        c.sent = true;
+      }
       take.current = null;
       notify('Video sent', 'The Phixr team will look at it with the rest of your request.');
       router.back();
@@ -109,11 +136,18 @@ export default function RecordProofScreen() {
     }
   };
 
+  const recordClip = (seconds: number) =>
+    camera.current!.recordAsync({
+      maxDuration: Math.max(5, seconds),
+      ...(Platform.OS === 'ios' ? { codec: 'avc1' as const } : {}),
+    });
+
   const record = async () => {
     if (stage !== 'ready' || !camera.current) return;
     setStage('starting');
     setError(null);
     cancelled.current = false;
+    toClipTwo.current = false;
     let s: Started;
     try {
       // Asked only for a place, to compare with the place. The position isn't kept.
@@ -129,14 +163,33 @@ export default function RecordProofScreen() {
     setLeft(VIDEO_SECONDS[subject]);
     setStage('recording');
     try {
-      const video = await camera.current.recordAsync({
-        maxDuration: VIDEO_SECONDS[subject],
-        ...(Platform.OS === 'ios' ? { codec: 'avc1' as const } : {}),
-      });
-      if (cancelled.current || !video?.uri) throw new Error('stopped');
+      const first = await recordClip(VIDEO_SECONDS[subject]);
+      if (cancelled.current || !first?.uri) throw new Error('stopped');
+      if (!toClipTwo.current) {
+        // One clip: a person's video, or the time ran out on the numbers step.
+        setStage('checking');
+        await videoRecorded(s.id, atPlace ? await getCurrentCoords() : null);
+        take.current = [{ started: s, uri: first.uri }];
+        await send();
+        return;
+      }
+      // Clip 2: the camera turns round and carries on, within seconds.
+      setStage('switching');
+      await videoRecorded(s.id, null);
+      const s2 = await continueVideo(s, null);
+      setFacing('back');
+      await new Promise((r) => setTimeout(r, FLIP_MS));
+      if (cancelled.current || !camera.current) throw new Error('stopped');
+      setStep(1);
+      setStage('recording');
+      const second = await recordClip(leftRef.current);
+      if (cancelled.current || !second?.uri) throw new Error('stopped');
       setStage('checking');
-      await videoRecorded(s.id, atPlace ? await getCurrentCoords() : null);
-      take.current = { started: s, uri: video.uri };
+      await videoRecorded(s2.id, atPlace ? await getCurrentCoords() : null);
+      take.current = [
+        { started: s, uri: first.uri },
+        { started: s2, uri: second.uri },
+      ];
       await send();
     } catch (e) {
       take.current = null;
@@ -146,12 +199,33 @@ export default function RecordProofScreen() {
           : proofError(e),
       );
       setStarted(null);
+      setFacing(subject === 'person' || twoClips ? 'front' : 'back');
       setStage('ready');
     }
   };
 
+  const nextStep = () => {
+    if (twoClips && step === 0) {
+      toClipTwo.current = true;
+      camera.current?.stopRecording();
+      return;
+    }
+    setStep((n) => n + 1);
+  };
+
+  const finish = async () => {
+    const sure = await confirm(
+      'Finish recording?',
+      'Have you shown everything? Once you finish, the video is sent and you can’t add to it.',
+      'Finish and send',
+      false,
+      'Keep recording',
+    );
+    if (sure) camera.current?.stopRecording();
+  };
+
   const leave = async () => {
-    if (stage === 'recording') {
+    if (stage === 'recording' || stage === 'switching') {
       cancelled.current = true;
       camera.current?.stopRecording();
       return;
@@ -198,15 +272,16 @@ export default function RecordProofScreen() {
   }
 
   const live = stage === 'recording';
+  const turning = stage === 'switching';
   return (
     <ThemedView style={[styles.fill, { paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
       {header}
       <View style={styles.preview}>
-        {focused && (stage === 'ready' || stage === 'starting' || live) ? (
+        {focused && (stage === 'ready' || stage === 'starting' || live || turning) ? (
           <CameraView
             ref={camera}
             style={StyleSheet.absoluteFill}
-            facing={subject === 'person' ? 'front' : 'back'}
+            facing={facing}
             mode="video"
             videoQuality="720p"
             videoBitrate={3_000_000}
@@ -217,7 +292,14 @@ export default function RecordProofScreen() {
             <ActivityIndicator color="#fff" />
           </View>
         )}
-        {live && started?.numbers ? (
+        {turning ? (
+          <View style={styles.numbers}>
+            <ThemedText type="smallBold" style={styles.numbersHint}>
+              Turning the camera round…
+            </ThemedText>
+          </View>
+        ) : null}
+        {live && step === 0 && started?.numbers ? (
           <View style={styles.numbers} accessible accessibilityLabel={`Say these numbers: ${started.numbers}`}>
             <ThemedText type="small" style={styles.numbersHint}>
               Say these numbers
@@ -227,14 +309,14 @@ export default function RecordProofScreen() {
             </ThemedText>
           </View>
         ) : null}
-        {live ? (
+        {live || turning ? (
           <View style={styles.timer}>
             <ThemedText type="smallBold" style={styles.numbersHint}>
               {left}s left
             </ThemedText>
           </View>
         ) : null}
-        {live && shots.length > 1 ? (
+        {(live || turning) && shots.length > 1 ? (
           <View style={styles.stepBadge}>
             <ThemedText type="smallBold" style={styles.numbersHint}>
               Step {step + 1} of {shots.length}
@@ -264,6 +346,11 @@ export default function RecordProofScreen() {
                 </ThemedText>
               );
             })}
+            {twoClips ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                Step 1 uses the selfie camera. When you tap Next step, the camera turns round.
+              </ThemedText>
+            ) : null}
             {subject !== 'person' ? (
               <ThemedText type="small" themeColor="textSecondary">
                 Don&apos;t film customers, cards or ID.
@@ -278,17 +365,17 @@ export default function RecordProofScreen() {
         {/* One button that moves on: "Next step" until the last step, then "Finish". */}
         {live ? (
           step < shots.length - 1 ? (
-            <Button title="Next step" onPress={() => setStep((n) => n + 1)} />
+            <Button title="Next step" onPress={nextStep} />
           ) : (
-            <Button title="Finish" onPress={() => camera.current?.stopRecording()} />
+            <Button title="Finish" onPress={() => void finish()} />
           )
         ) : stage === 'retry' ? (
           <Button title="Try sending again" onPress={send} />
         ) : stage === 'ready' || stage === 'starting' ? (
           <Button title="Start recording" onPress={record} loading={stage === 'starting'} disabled={!camReady} />
         ) : null}
-        {stage === 'ready' || live || stage === 'retry' ? (
-          <Button title={live ? 'Stop and start again' : 'Cancel'} variant="secondary" onPress={() => void leave()} />
+        {stage === 'ready' || live || turning || stage === 'retry' ? (
+          <Button title={live || turning ? 'Stop and start again' : 'Cancel'} variant="secondary" onPress={() => void leave()} />
         ) : null}
       </View>
     </ThemedView>
