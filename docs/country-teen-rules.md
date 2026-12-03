@@ -22,7 +22,11 @@ holiday keeps the UK's rules; a visitor to the UK gets them while there; a VPN c
 - Teens are never shown adults in people suggestions ("People to follow", Find people, sign-up)
   — Saj, 3 December 2026. Teens may be shown other teens unless the country switches that off.
 - Teens and adults can't message each other.
-- No exact place (venue) on teen posts.
+- Teens may tag a place on a post (Saj, 3 December 2026 — like Instagram, so teens can share
+  food pictures with each other), but never automatically: no location unless they search for a
+  place by name for that post, after a warning; their phone's and photo's position are never used,
+  not even for suggested tags. Adults never see teens' posts on place pages, the map or Local;
+  other teens do. See "Location and UK law" below.
 
 - Teens' notifications wait overnight, 10pm–7am in their own time zone (security alerts still come
   through; everything is in the bell). Covers the UK's planned midnight–6am curfew for 16–17s.
@@ -35,7 +39,7 @@ holiday keeps the UK's rules; a visitor to the UK gets them while there; a VPN c
 | `teen_follow_invite_only` | Adults can't ask to follow a teen; the teen invites them. |
 | `teen_no_suggestions` | No people suggestions to or of teens at all (teen to teen too). |
 | `teen_dm_friends_only` | Only people a teen follows and who follow them back can start a chat with them. |
-| `teen_no_location` | No area on teen posts. |
+| `teen_no_location` | No place or area on teen posts at all. Off everywhere since 3 December 2026 (was on for the UK). |
 | `teen_public_teens_only` | A public teen is public to under-18s only; adults who aren't accepted followers see name and photo; share links refuse. |
 | `parent_public_below` | Under this age, going public needs a parent (by Phixr account or email). |
 | `parent_join_below` | Under this age, joining needs a parent: the account waits — invisible, unable to post, follow or message — until a parent agrees (by their Phixr account or email). Unanswered for 14 days, it's deleted. The parent can later pause or delete it. |
@@ -46,7 +50,7 @@ holiday keeps the UK's rules; a visitor to the UK gets them while there; a VPN c
 
 | Where | Values | Why (to confirm) |
 |---|---|---|
-| **United Kingdom** | min 16; all five teen switches on | Under-16 social media ban: regulations due by end of 2026, in force Spring 2027 ([GOV.UK](https://www.gov.uk/government/publications/fact-sheet-new-rules-to-protect-children-online/fact-sheet-new-rules-to-protect-children-online)). Phixr launches after, so follows it now. Ofcom safety defaults for child users (Illegal Content Code ICU F1) for 16–17s. |
+| **United Kingdom** | min 16; every teen switch on except `teen_no_location` (off since 3 Dec 2026) | Under-16 social media ban: regulations due by end of 2026, in force Spring 2027 ([GOV.UK](https://www.gov.uk/government/publications/fact-sheet-new-rules-to-protect-children-online/fact-sheet-new-rules-to-protect-children-online)). Phixr launches after, so follows it now. Ofcom safety defaults for child users (Illegal Content Code ICU F1) for 16–17s. |
 | Australia | min 16 | Social Media Minimum Age Act, in force December 2025. |
 | Indonesia | min 16 | Under-16 restriction from March 2026. |
 | Malaysia | min 16 | Under-16 rule during 2026. |
@@ -93,3 +97,18 @@ From the UK every account also gets the UK's rules (the connection counts). Two 
   accounts.
 - **A VPN on the phone**, for the few things that happen before an account exists (sign-up ages,
   the waiting-for-parent start): set it to the country being tested and keep it on.
+
+## Location and UK law (3 December 2026, for the lawyer to confirm)
+
+- **Ofcom Illegal Content Code ICU F1.6** (services at high risk of grooming, or large and at
+  medium risk): where a service has *automated* location display, the **default** must keep a child
+  user's location information "not visible to other users". "Location information" is defined as a
+  device's position from its own data (GPS, Wi-Fi). ICU F2.2: a child may change a default only after
+  being told the risks.
+- **ICO Children's Code standard 10**: geolocation off by default; options that make a child's
+  location visible to others go back to off at the end of each session; an obvious sign when it's on.
+- **How Phixr meets them**: a teen's post has no location unless they add one for that post; they
+  search by name (the device's and photo's position are never used); a warning says who will see it
+  before it's added; each new post starts with none. Adults never see teens' posts on place pages,
+  the map or Local (`teen_posts_in_adult_deck` = 0).
+

@@ -37,6 +37,7 @@ export function LocationPicker({
   onClose,
   onSelect,
   only,
+  searchHint,
   onlyNote,
 }: {
   visible: boolean;
@@ -47,6 +48,8 @@ export function LocationPicker({
   only?: (place: NearbyPlace) => boolean;
   /** Shown when `only` leaves nothing to pick. */
   onlyNote?: string;
+  /** Replaces the "turn on location" hint when the picker opens with no position. */
+  searchHint?: string;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -124,7 +127,7 @@ export function LocationPicker({
           <View style={styles.center}>
             <Ionicons name="search" size={36} color={theme.textSecondary} />
             <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
-              Search for a place, town or country. Turn on location to see what’s nearby.
+              {searchHint ?? 'Search for a place, town or country. Turn on location to see what’s nearby.'}
             </ThemedText>
           </View>
         ) : failed ? (
