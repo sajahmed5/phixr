@@ -9,12 +9,14 @@ import { Button } from '@/components/ui/button';
 import { FormMessage } from '@/components/ui/form-message';
 import { BRAND, TAB_BAR_CLEARANCE } from '@/constants/config';
 import { useTheme } from '@/hooks/use-theme';
+import { useHideOthersLikeCounts } from '@/lib/wellbeing';
 import { useAuth } from '@/lib/auth-context';
 import {
   appendPage,
   countFollowed,
   fetchPeopleToFollow,
-  fetchThumbnails,
+  fetchThumbnailsWithLikes,
+  type ThumbWithLikes,
   myFollowStatuses,
   PEOPLE_PAGE,
   setFollow,
@@ -41,7 +43,9 @@ export function PeopleToFollow({ mode, onDone }: Props) {
   const uid = user?.id;
 
   const [accounts, setAccounts] = useState<SuggestedAccount[]>([]);
-  const [thumbs, setThumbs] = useState<Record<string, string[]>>({});
+  const [thumbs, setThumbs] = useState<Record<string, ThumbWithLikes[]>>({});
+  // Like counts on the pictures, unless you hide other people's counts (Saj, 3 December).
+  const hideCounts = useHideOthersLikeCounts();
   const [loading, setLoading] = useState(false);
   const [atEnd, setAtEnd] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -61,7 +65,7 @@ export function PeopleToFollow({ mode, onDone }: Props) {
       shown.current = next;
       setAccounts(next);
       if (page.length < PEOPLE_PAGE) setAtEnd(true);
-      const more = await fetchThumbnails(page.map((a) => a.id)).catch(() => ({}));
+      const more = await fetchThumbnailsWithLikes(page.map((a) => a.id)).catch(() => ({}));
       setThumbs((prev) => ({ ...prev, ...more }));
     } catch {
       setFailed(true);
@@ -177,7 +181,9 @@ export function PeopleToFollow({ mode, onDone }: Props) {
         renderItem={({ item }) => (
           <SuggestedAccountCard
             account={item}
-            thumbnails={thumbs[item.id] ?? []}
+            thumbnails={(thumbs[item.id] ?? []).map((t) => t.uri)}
+            likes={(thumbs[item.id] ?? []).map((t) => t.likes)}
+            hideCounts={hideCounts}
             busy={busyIds.has(item.id)}
             onToggleFollow={() => void toggleFollow(item)}
             onOpen={() => router.push({ pathname: '/u/[handle]', params: { handle: item.handle } })}
