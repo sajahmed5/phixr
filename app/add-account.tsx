@@ -11,9 +11,8 @@ import { TextField } from '@/components/ui/text-field';
 import { listAccounts } from '@/lib/accounts';
 import { useAuth } from '@/lib/auth-context';
 import { getClientSettings, settingNumber } from '@/lib/settings';
-import { supabase } from '@/lib/supabase';
 import { useCooldown } from '@/lib/use-cooldown';
-import { validateEmail } from '@/lib/validation';
+import { validateLoginId } from '@/lib/login-id';
 
 const RESET_COOLDOWN_SECONDS = 60;
 
@@ -25,7 +24,7 @@ const RESET_COOLDOWN_SECONDS = 60;
  */
 export default function AddAccountScreen() {
   const router = useRouter();
-  const { reload, releaseForNewAccount, sendPasswordReset } = useAuth();
+  const { reload, releaseForNewAccount, sendPasswordReset, signIn } = useAuth();
   const cooldown = useCooldown();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -50,19 +49,18 @@ export default function AddAccountScreen() {
     setResetSent(false);
     try {
       if (!(await guardLimit())) return;
-      const existing = await listAccounts();
       // The vault holds the current account already; signing in swaps the
       // ACTIVE session only. If it fails, the previous session is untouched.
-      const { data, error: err } = await supabase.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-      if (err || !data.session) {
-        setError('Wrong email or password.');
+      // (Signing in to an account that's already linked just becomes a switch.)
+      // `email` may be a username: see lib/handle-login.ts.
+      const { error: err } = await signIn(email, password);
+      if (err) {
+        setError(
+          err.status === 429 || /connect/i.test(err.message)
+            ? err.message
+            : 'Wrong email, username or password.',
+        );
         return;
-      }
-      if (existing.some((a) => a.user_id === data.session!.user.id)) {
-        // Already linked — this just became a switch.
       }
       reload();
       router.dismissTo('/');
@@ -79,8 +77,8 @@ export default function AddAccountScreen() {
     if (busy || cooldown.active) return;
     setError(null);
     setResetSent(false);
-    if (validateEmail(email)) {
-      setError('Enter the account’s email above, then tap Forgot password.');
+    if (validateLoginId(email)) {
+      setError('Enter the account’s email or username above, then tap Forgot password.');
       return;
     }
     setBusy(true);
@@ -121,10 +119,12 @@ export default function AddAccountScreen() {
           device — switch between them from your profile.
         </ThemedText>
         <TextField
-          label="Email"
+          label="Email or username"
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="email-address"
+          textContentType="username"
+          placeholder="you@example.com or @username"
           value={email}
           onChangeText={setEmail}
         />
@@ -148,7 +148,7 @@ export default function AddAccountScreen() {
         {error ? <FormMessage tone="error">{error}</FormMessage> : null}
         {resetSent ? (
           <FormMessage tone="success">
-            If an account exists for that address, a reset link is on its way. Open it on this
+            If that account exists, a reset link is on its way to its email. Open it on this
             phone to choose a new password. If it’s not in your inbox, check Junk or Spam.
           </FormMessage>
         ) : null}

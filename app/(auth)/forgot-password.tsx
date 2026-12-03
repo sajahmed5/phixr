@@ -10,7 +10,7 @@ import { FormMessage } from '@/components/ui/form-message';
 import { TextField } from '@/components/ui/text-field';
 import { useAuth } from '@/lib/auth-context';
 import { useCooldown } from '@/lib/use-cooldown';
-import { validateEmail } from '@/lib/validation';
+import { validateLoginId } from '@/lib/login-id';
 
 const RESET_COOLDOWN_SECONDS = 60;
 
@@ -25,12 +25,12 @@ export default function ForgotPasswordScreen() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const emailError = touched ? validateEmail(email) : null;
+  const emailError = touched ? validateLoginId(email) : null;
 
   async function onSubmit() {
     setTouched(true);
     setError(null);
-    if (validateEmail(email) || cooldown.active) return;
+    if (validateLoginId(email) || cooldown.active) return;
 
     setSubmitting(true);
     // redirectTo makes the emailed link reopen the app on /reset-password, where the
@@ -51,7 +51,7 @@ export default function ForgotPasswordScreen() {
   return (
     <AuthScreen
       title="Reset password"
-      subtitle="We'll email you a link to set a new password."
+      subtitle="Enter your email or username. We'll email you a link to set a new password."
       onBack={() => router.back()}
       footer={
         <Button
@@ -64,22 +64,22 @@ export default function ForgotPasswordScreen() {
       {error ? <FormMessage tone="error">{error}</FormMessage> : null}
       {sent ? (
         <FormMessage tone="success">
-          If an account exists for that address, a reset link is on its way. If it’s not in your inbox, check Junk or Spam.
+          If that account exists, a reset link is on its way to its email. If it’s not in your inbox, check Junk or Spam.
         </FormMessage>
       ) : null}
 
       <TextField
-        label="Email"
+        label="Email or username"
         value={email}
         onChangeText={setEmail}
         onBlur={() => setTouched(true)}
         error={emailError}
         autoCapitalize="none"
-        autoComplete="email"
+        autoCorrect={false}
+        autoComplete="username"
         keyboardType="email-address"
-        textContentType="emailAddress"
-        inputMode="email"
-        placeholder="you@example.com"
+        textContentType="username"
+        placeholder="you@example.com or @username"
         returnKeyType="go"
         onSubmitEditing={onSubmit}
       />

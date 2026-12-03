@@ -11,7 +11,7 @@ import { listAccounts, type LinkedAccount } from '@/lib/accounts';
 import { useAuth } from '@/lib/auth-context';
 import { useTheme } from '@/hooks/use-theme';
 import { useCooldown } from '@/lib/use-cooldown';
-import { validateEmail } from '@/lib/validation';
+import { parseLoginId, validateLoginId } from '@/lib/login-id';
 
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -53,14 +53,14 @@ export default function LoginScreen() {
     }
   }
 
-  const emailError = touched.email ? validateEmail(email) : null;
+  const emailError = touched.email ? validateLoginId(email) : null;
   const passwordError = touched.password && !password ? 'Enter your password.' : null;
 
   async function onSubmit() {
     setTouched({ email: true, password: true });
     setFormError(null);
     setResendNote(null);
-    if (validateEmail(email) || !password) return;
+    if (validateLoginId(email) || !password) return;
 
     setSubmitting(true);
     setUnverified(false);
@@ -74,7 +74,11 @@ export default function LoginScreen() {
       setUnverified(true);
       setFormError('Your email address is not verified yet.');
     } else if (message.includes('invalid login credentials')) {
-      setFormError('Email or password is incorrect.');
+      setFormError(
+        parseLoginId(email).kind === 'handle'
+          ? 'Username or password is incorrect.'
+          : 'Email or password is incorrect.',
+      );
     } else {
       setFormError(error.message);
     }
@@ -146,17 +150,17 @@ export default function LoginScreen() {
       ) : null}
 
       <TextField
-        label="Email"
+        label="Email or username"
         value={email}
         onChangeText={setEmail}
         onBlur={() => setTouched((t) => ({ ...t, email: true }))}
         error={emailError}
         autoCapitalize="none"
-        autoComplete="email"
+        autoCorrect={false}
+        autoComplete="username"
         keyboardType="email-address"
-        textContentType="emailAddress"
-        inputMode="email"
-        placeholder="you@example.com"
+        textContentType="username"
+        placeholder="you@example.com or @username"
         returnKeyType="next"
       />
 
