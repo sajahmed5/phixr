@@ -1,6 +1,7 @@
 /**
  * Whether videos may play by themselves on the Following Board (muted tiles).
- * The choice is in Settings → Display; it starts as Wi-Fi only.
+ * The choice is in Settings → Display. It starts as Always (report 134, Saj 3 December:
+ * "videos should auto play"); Wi-Fi only and Never are there for anyone saving data.
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
@@ -17,13 +18,14 @@ export type AutoplayPreference = 'wifi' | 'always' | 'never';
 
 const KEY = 'phixr.board.autoplay';
 
-let pref: AutoplayPreference = 'wifi';
+let pref: AutoplayPreference = 'always';
 const listeners = new Set<(p: AutoplayPreference) => void>();
 
 /** Load the persisted value once (call at startup). */
 export async function loadAutoplayPreference(): Promise<void> {
   const v = await AsyncStorage.getItem(KEY).catch(() => null);
-  if (v === 'always' || v === 'never') {
+  // Only a choice someone made is stored, so a saved Wi-Fi only is kept.
+  if (v === 'wifi' || v === 'never') {
     pref = v;
     listeners.forEach((l) => l(v));
   }

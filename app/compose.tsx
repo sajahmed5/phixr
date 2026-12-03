@@ -1,7 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Image } from 'expo-image';
-import { useNavigation, useRouter } from 'expo-router';
+import { useFocusEffect, useNavigation, useRouter } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -333,6 +333,21 @@ export default function ComposeScreen() {
   useEffect(() => {
     if (!composition && !leaving.current) router.back();
   }, [composition, router]);
+
+  // Report 143: a group made via "Create a group" shows up as soon as you're back here.
+  // (The first load is the audience default below; this only refreshes after that.)
+  useFocusEffect(
+    useCallback(() => {
+      if (!defaultApplied.current) return;
+      let alive = true;
+      void listGroups()
+        .then((gs) => alive && setGroups(gs))
+        .catch(() => {});
+      return () => {
+        alive = false;
+      };
+    }, []),
+  );
 
   // Audience default (brief 4A): the user's LAST choice, except under-18s
   // always start on Followers. Groups re-default to the last-picked set only

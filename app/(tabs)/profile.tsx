@@ -14,6 +14,7 @@ import {
   View,
 } from 'react-native';
 
+import { PostStatsBadge } from '@/components/ui/post-stats-badge';
 import { AccountSwitcher } from '@/components/account-switcher';
 import { MessagesButton } from '@/components/messages-button';
 import { NotificationBellButton } from '@/components/notification-bell-button';
@@ -46,7 +47,15 @@ import { recheckTick } from '@/lib/ticks';
 import { useVideoJobs } from '@/lib/use-video-jobs';
 
 type Tab = 'posts' | 'liked' | 'skipped' | 'saved';
-type Cell = { id: string; thumbnail_url: string; media_type: 'image' | 'video'; media_count?: number; visibility?: string };
+type Cell = {
+  id: string;
+  thumbnail_url: string;
+  media_type: 'image' | 'video';
+  media_count?: number;
+  visibility?: string;
+  /** Your own posts only (report 141). */
+  stats?: { likes?: number; comments?: number; skips?: number };
+};
 type VisFilter = 'all' | 'public' | 'private';
 
 export default function ProfileScreen() {
@@ -87,7 +96,7 @@ export default function ProfileScreen() {
       const ov = await getProfileOverview(handle);
       setOverview(ov);
       if (ov) {
-        setPosts(await getProfilePosts(ov.id).catch(() => []));
+        setPosts(await getProfilePosts(ov.id, { withCounts: true }).catch(() => []));
       }
     } catch {
       setHeadError(true);
@@ -180,7 +189,14 @@ export default function ProfileScreen() {
     tab === 'posts'
       ? (posts ?? [])
           .filter((p) => visFilter === 'all' || isPrivatePost(p.visibility) === (visFilter === 'private'))
-          .map((p) => ({ id: p.id, thumbnail_url: p.thumbnail_url, media_type: p.media_type, media_count: p.media_count, visibility: p.visibility }))
+          .map((p) => ({
+            id: p.id,
+            thumbnail_url: p.thumbnail_url,
+            media_type: p.media_type,
+            media_count: p.media_count,
+            visibility: p.visibility,
+            stats: { likes: p.like_count, comments: p.comment_count, skips: p.skip_count },
+          }))
       : tab === 'saved'
         ? (saved ?? []).map((s) => ({ id: s.id, thumbnail_url: s.thumbnail_url, media_type: s.media_type }))
         : (tab === 'liked' ? liked ?? [] : skipped ?? []).map((s) => ({
@@ -399,6 +415,9 @@ export default function ProfileScreen() {
               <View style={[styles.badge, styles.lockBadge]}>
                 <Ionicons name="lock-closed" size={12} color="#fff" />
               </View>
+            ) : null}
+            {item.stats ? (
+              <PostStatsBadge likes={item.stats.likes} comments={item.stats.comments} skips={item.stats.skips} />
             ) : null}
             {tab === 'liked' || tab === 'skipped' ? (
               <Pressable

@@ -731,8 +731,8 @@ function AutoplayRow() {
   const theme = useTheme();
   const [pref, setPref] = useState<AutoplayPreference>(getAutoplayPreference());
   const options: { v: AutoplayPreference; title: string }[] = [
-    { v: 'wifi', title: 'Wi-Fi' },
     { v: 'always', title: 'Always' },
+    { v: 'wifi', title: 'Wi-Fi' },
     { v: 'never', title: 'Never' },
   ];
   return (
