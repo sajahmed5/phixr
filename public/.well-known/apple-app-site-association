@@ -30,5 +30,10 @@
         ]
       }
     ]
+  },
+  "webcredentials": {
+    "apps": [
+      "TDHZ6G2S84.com.phixr.app"
+    ]
   }
 }
