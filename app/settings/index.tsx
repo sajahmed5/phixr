@@ -269,6 +269,40 @@ export default function SettingsScreen() {
           ) : null}
         </Group>
 
+        <Group title="Discovery">
+          <ThemedText type="small" themeColor="textSecondary" style={styles.rowPad}>
+            Search radius
+          </ThemedText>
+          <View style={styles.radii}>
+            {RADII.map((m) => (
+              <Pressable
+                key={m}
+                onPress={() => changeRadius(m)}
+                accessibilityRole="button"
+                style={[
+                  styles.radius,
+                  {
+                    borderColor: radius === m ? BRAND.accent : theme.border,
+                    backgroundColor: radius === m ? BRAND.accent : 'transparent',
+                  },
+                ]}>
+                <ThemedText
+                  type="small"
+                  style={{ color: radius === m ? BRAND.onAccent : theme.text, fontWeight: '600' }}>
+                  {m} mi
+                </ThemedText>
+              </Pressable>
+            ))}
+          </View>
+        </Group>
+
+        <Group title="Display">
+          <AppearanceRow />
+          <FollowingLayoutRow />
+          <AutoplayRow />
+        </Group>
+
+        {/* Privacy sits after Discovery and Display (report 142). */}
         <Group title="Privacy">
           <ToggleRow
             label="Private account"
@@ -342,39 +376,6 @@ export default function SettingsScreen() {
             disabled={isPrivate}
             onValueChange={(v) => toggleFollowApproval(!v)}
           />
-        </Group>
-
-        <Group title="Discovery">
-          <ThemedText type="small" themeColor="textSecondary" style={styles.rowPad}>
-            Search radius
-          </ThemedText>
-          <View style={styles.radii}>
-            {RADII.map((m) => (
-              <Pressable
-                key={m}
-                onPress={() => changeRadius(m)}
-                accessibilityRole="button"
-                style={[
-                  styles.radius,
-                  {
-                    borderColor: radius === m ? BRAND.accent : theme.border,
-                    backgroundColor: radius === m ? BRAND.accent : 'transparent',
-                  },
-                ]}>
-                <ThemedText
-                  type="small"
-                  style={{ color: radius === m ? BRAND.onAccent : theme.text, fontWeight: '600' }}>
-                  {m} mi
-                </ThemedText>
-              </Pressable>
-            ))}
-          </View>
-        </Group>
-
-        <Group title="Display">
-          <AppearanceRow />
-          <FollowingLayoutRow />
-          <AutoplayRow />
         </Group>
 
         <Group title="Notifications">
