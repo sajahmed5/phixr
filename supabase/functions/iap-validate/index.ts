@@ -17,7 +17,10 @@
 // store transaction).
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 
+import { verifyAppleTransaction } from '../_shared/apple-jws.ts';
 import { withSentry } from '../_shared/sentry.ts';
+
+const BUNDLE_ID = Deno.env.get('APPLE_BUNDLE_ID') ?? 'com.phixr.app';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -27,6 +30,17 @@ const CORS = {
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'content-type': 'application/json' } });
+}
+
+/**
+ * Test purchases (TestFlight sandbox, Google licence testers) cost nothing, so they only
+ * count while the iap_allow_test_purchases setting is 1 - on for testing, off at launch.
+ * Fails closed: no setting means test purchases are refused.
+ */
+// deno-lint-ignore no-explicit-any
+async function testPurchasesAllowed(svc: any): Promise<boolean> {
+  const { data } = await svc.from('platform_settings').select('value').eq('key', 'iap_allow_test_purchases').maybeSingle();
+  return Number(data?.value ?? 0) >= 1;
 }
 
 const PRODUCT_IMPRESSIONS: Record<string, number> = {
@@ -61,8 +75,27 @@ type Body = {
   };
 };
 
-/** Apple verifyReceipt (production first, 21007 → sandbox), per Apple docs. */
+/**
+ * Apple. The app (expo-iap, StoreKit 2) sends each purchase as a signed JWS record; we
+ * check Apple's signature on it ourselves (_shared/apple-jws.ts) - no Apple keys needed.
+ * An old-style base64 app receipt still goes to verifyReceipt as before.
+ */
 async function verifyApple(receipt: string, productId: string) {
+  if (/^eyJ[\w-]*\.[\w-]+\.[\w-]+$/.test(receipt)) {
+    const t = await verifyAppleTransaction(receipt, { bundleId: BUNDLE_ID, productId });
+    if (!t) return { configured: true as const, ok: false as const, detail: 'signature or contents not valid' };
+    return {
+      configured: true as const,
+      ok: true as const,
+      transactionId: t.transactionId,
+      quantity: t.quantity,
+      test: t.environment !== 'Production',
+      // Apple gives the price in thousandths of the currency unit (24990 = 24.99).
+      pricePence: typeof t.price === 'number' ? Math.round(t.price / 10) : null,
+      currency: t.currency ? t.currency.toLowerCase() : null,
+      raw: { environment: t.environment, purchase_date_ms: t.purchaseDate, format: 'jws' },
+    };
+  }
   const secret = Deno.env.get('APPLE_SHARED_SECRET');
   if (!secret) return { configured: false as const };
   const payload = { 'receipt-data': receipt, password: secret, 'exclude-old-transactions': true };
@@ -87,6 +120,9 @@ async function verifyApple(receipt: string, productId: string) {
     ok: true as const,
     transactionId: String(txn.transaction_id),
     quantity: Number(txn.quantity ?? 1) || 1,
+    test: res.environment === 'Sandbox',
+    pricePence: null,
+    currency: null,
     raw: { environment: res.environment, purchase_date_ms: txn.purchase_date_ms },
   };
 }
@@ -141,7 +177,11 @@ async function verifyGoogle(purchaseToken: string, productId: string) {
     ok: true as const,
     transactionId: String(res.orderId ?? purchaseToken),
     quantity: Number(res.quantity ?? 1) || 1,
-    raw: { purchaseTimeMillis: res.purchaseTimeMillis, acknowledged: res.acknowledgementState },
+    // purchaseType 0 = a licence tester's test purchase (no money taken).
+    test: res.purchaseType === 0,
+    pricePence: null,
+    currency: null,
+    raw: { purchaseTimeMillis: res.purchaseTimeMillis, acknowledged: res.acknowledgementState, purchaseType: res.purchaseType },
   };
 }
 
@@ -183,10 +223,11 @@ Deno.serve(
           : await verifyGoogle(body.receipt, body.productId);
       if (!v.configured) return json({ error: 'iap_not_configured' }, 503);
       if (!v.ok) return json({ error: 'receipt_invalid', detail: v.detail }, 402);
+      if (v.test && !(await testPurchasesAllowed(svc))) return json({ error: 'test_purchase_refused' }, 402);
       const { data: sponsoredId, error } = await svc.rpc('fulfil_sponsor_order', {
         _order_id: order.id,
         _provider_ref: `${body.platform}:${v.transactionId}`,
-        _paid_amount_pence: null, // the store's price; it reports it separately
+        _paid_amount_pence: v.pricePence, // what the store charged, where it says (Apple)
         _weeks_paid: v.quantity,
       });
       if (error) {
@@ -206,6 +247,7 @@ Deno.serve(
         : await verifyGoogle(body.receipt, body.productId);
     if (!verdict.configured) return json({ error: 'iap_not_configured' }, 503);
     if (!verdict.ok) return json({ error: 'receipt_invalid', detail: verdict.detail }, 402);
+    if (verdict.test && !(await testPurchasesAllowed(svc))) return json({ error: 'test_purchase_refused' }, 402);
 
     const { data: boostId, error } = await svc.rpc('create_boost_from_iap', {
       _user_id: uid,
@@ -217,8 +259,8 @@ Deno.serve(
       _provider: body.platform,
       _transaction_id: `${body.platform}:${verdict.transactionId}`,
       _product_id: body.productId,
-      _amount_pence: null, // store price is in the store's report; recorded when webhooks land
-      _currency: null,
+      _amount_pence: verdict.pricePence, // what the store charged, where it says (Apple)
+      _currency: verdict.currency,
       _raw: verdict.raw,
     });
     if (error) {

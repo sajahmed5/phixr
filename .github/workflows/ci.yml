@@ -46,8 +46,11 @@ jobs:
         with:
           deno-version: v2.x
 
+      # Every helper test, not just secret_test: Stripe webhook signatures, Apple's signed
+      # purchases and the rest. npm packages are fetched by Deno itself (the repo's
+      # node_modules is the app's, not the functions').
       - name: Shared helper tests
-        run: deno test supabase/functions/_shared/secret_test.ts
+        run: deno test --node-modules-dir=none --no-lock supabase/functions/_shared/
 
   db:
     name: Database tests (pgTAP)
